@@ -128,8 +128,10 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   above the `keyboardLayoutGuide`; a-Shell's browsers that show the page are blanked. The page keeps out of the safe-area sides. a-Shell's browser (bar hidden, as 1.5.0) only where that cannot be (no runtime, a failed step).
   Presented at every start, an update too; closed with the terminal at every end, handed to the next build at an
   update. The tab bar is at `max(12px, inset - 20px)` (14 pt on a phone): low, not where a home swipe starts (no
-  scroll edge behind it: alpha.7's showed nothing on the device). A field near a page's
-  bottom gets its scroll and room before the keyboard comes (`nav.js`): WebKit pans the document else.
+  scroll edge behind it: alpha.7's showed nothing on the device). Nothing scrolls before
+  the keyboard comes (ucoooa, 2026-12-26: the guessed pre-scroll bounced pages whose field was already in
+  sight); once the view has shrunk over the keyboard, a field left out of sight is revealed smoothly
+  (`nav.js`), and one already in sight is left alone.
 - **Setting**: every row's icon a light-grey tile with a black glyph, the same on every page. Its rows:
   Sources, Modules, Pairing and loopback, Other devices, Added certificates, Install options, JIT scripts;
   Appearance, Shortcuts; Storage, Check for updates; and the version centred at the bottom. Source's top:

@@ -2675,15 +2675,17 @@ class PageScripts(unittest.TestCase):
         self.assertIn('t("No apps installed yet")', page["mine.js"])
         self.assertNotIn('t("No apps installed yet.")', page["mine.js"])
 
-    def test_every_field_one_keyboard_and_smooth_room(self):
+    def test_every_field_one_keyboard_and_reveal_after_keyboard(self):
         # Every typed field asks for the one email keyboard (ucoooa,
         # 2026-12-26), so the keyboard never changes kind between fields:
         # switching kinds jumped the page and misplaced the caret. The
         # exceptions are the six-digit code (numeric), the password
         # question (type password, its secure keyboard) and switches
-        # (no keyboard). A field near a page's bottom glides up with the
-        # keyboard instead of jumping, and the resize reveal neither
-        # re-scrolls a field already in sight nor jumps.
+        # (no keyboard). Nothing scrolls at focus: the guessed pre-scroll
+        # bounced pages whose field was already in sight (ucoooa's video,
+        # 2026-12-26). Once the view has shrunk over the keyboard, the
+        # resize reveal glides a field left out of sight into view and
+        # leaves one already in sight alone.
         import glob, re
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
         fields = []
@@ -2699,8 +2701,9 @@ class PageScripts(unittest.TestCase):
             self.assertNotIn('type="search"', field, f"{name}: {field}")
         with open(os.path.join(root, "nav.js"), encoding="utf-8") as f:
             nav = f.read()
-        self.assertIn('sc.scrollTo({ top: to, behavior: calm.matches ? "auto" : "smooth" })', nav)
-        self.assertNotIn("sc.scrollTop = to", nav)
+        self.assertNotIn("sc.scrollTo", nav.split("// ---------------------------------------------------------------- typing")[1])
+        self.assertNotIn("unroom", nav)
+        self.assertNotIn("keyboardH", nav)
         self.assertIn('a.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" })', nav)
         self.assertIn("r.top < 0 || r.bottom > innerHeight", nav)
 
