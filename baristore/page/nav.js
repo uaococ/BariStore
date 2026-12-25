@@ -863,101 +863,24 @@ const typable = (el) => !!el?.matches?.("input:not([type=checkbox]):not([type=ra
 function checkTyping() {
   const a = document.activeElement, typing = typable(a) && a.isConnected;
   document.body.classList.toggle("typing", typing);
-  // The room a field near the bottom was given (below) is not taken back here: taking it back as the
-  // keyboard goes clamps the scroll and the page jumps. The next field's focus takes it back, under
-  // its own measured scroll.
+  if (!typing) unroom();       // the room a field near the bottom was given (below), gone with its focus
 }
 document.addEventListener("focusin", checkTyping);
 document.addEventListener("focusout", () => setTimeout(checkTyping, 0));
 visualViewport?.addEventListener("resize", checkTyping);
-/** iOS paints the caret on a layer of its own, placed from where the field was, and that layer does not
- *  follow the keyboard coming, going or changing kind under a focused field: it is left a line off the
- *  field's words (the sign-in password field, ucoooa, 2026-12-26 — tapped straight it was right, reached
- *  from the email field with the keyboard already up it sat below the card, and stayed there with the
- *  keyboard gone). So while the keyboard settles the caret is muted (caret-color: transparent, the one
- *  handle the page has on that layer), and once nothing has moved for a beat its colour is given back —
- *  the colour change itself makes WebKit hand the selection view its geometry anew — with a reflow and
- *  the selection taken elsewhere and back in the same step. An empty field has nowhere else to take the
- *  selection (0 is the only offset), so for it the colour's return is the repaint; the first fix returned
- *  early there and never repainted an empty password field at all. Typing ends the mute at once: a
- *  keystroke re-syncs the layer itself. The six-box code's caret is hidden by design and left alone. */
-let caretMuted = null, caretTimer = 0, composing = false;
-function unmuteCaret() {
-  if (!caretMuted) return;
-  caretMuted.field.style.caretColor = caretMuted.color;
-  caretMuted = null;
-}
-function settleCaret() {
-  caretTimer = 0;
-  const field = caretMuted?.field;
-  if (!field) return;
-  unmuteCaret();
-  if (document.activeElement !== field || composing) return;
-  void field.offsetHeight;
-  field.getBoundingClientRect();
-  if (field.selectionStart === null || field.selectionStart === undefined) return;
-  const start = field.selectionStart, end = field.selectionEnd, dir = field.selectionDirection;
-  const probe = start > 0 ? 0 : Math.min(1, field.value.length);
-  field.setSelectionRange(probe, probe);
-  void field.offsetHeight;
-  field.setSelectionRange(start, end, dir || undefined);
-}
-function holdCaret(field) {
-  if (!typable(field) || field.closest(".otp")) return;
-  if (caretMuted?.field !== field) {
-    unmuteCaret();
-    caretMuted = { field, color: field.style.caretColor };
-    field.style.caretColor = "transparent";
-  }
-  clearTimeout(caretTimer);
-  caretTimer = setTimeout(settleCaret, 350);
-}
-document.addEventListener("focusin", (e) => holdCaret(e.target));
-// A switch between fields is muted at the touch, before the focus (and the keyboard's change of kind)
-// moves anything: muted only at focusin, the first frames of the jump still showed the caret astray.
-document.addEventListener("touchstart", (e) => {
-  const t = e.target;
-  if (typable(t) && t !== document.activeElement && typable(document.activeElement)) holdCaret(t);
-}, { passive: true });
-/** The jump itself, on a switch to a field already in sight: nothing of ours scrolls then (the room
- *  below is not taken, the resize scroll is skipped), but WebKit reveals the newly focused field by
- *  panning its scroll box, and the whole page hops and comes back, leaving the caret layer behind.
- *  The page's scroll is held where it was for the switch's beat, so the screen does not move at all;
- *  a field that does need room takes the scroll below and is not held. */
-let scrollHeld = null;
-document.addEventListener("scroll", (e) => {
-  if (scrollHeld && e.target === scrollHeld.sc && Date.now() < scrollHeld.until
-      && scrollHeld.sc.scrollTop !== scrollHeld.top)
-    scrollHeld.sc.scrollTop = scrollHeld.top;
-}, true);
-document.addEventListener("focusout", (e) => {
-  if (caretMuted?.field === e.target && !typable(e.relatedTarget)) { clearTimeout(caretTimer); unmuteCaret(); }
-});
-document.addEventListener("input", (e) => {
-  if (caretMuted?.field === e.target) { clearTimeout(caretTimer); unmuteCaret(); }
-});
-document.addEventListener("compositionstart", () => { composing = true; });
-document.addEventListener("compositionend", (e) => { composing = false; holdCaret(e.target); });
-visualViewport?.addEventListener("resize", () => holdCaret(document.activeElement));
-// The web view gets smaller over the keyboard: the field typed in stays in sight (the page's own boxes scroll, not
-// the document). One already in sight is not scrolled to: the scroll itself was the page's shake on a field
-// tapped with the keyboard up, and it left the caret behind.
+// The web view gets smaller over the keyboard: the field typed in stays in sight (the page's own boxes scroll, not the document).
 addEventListener("resize", () => requestAnimationFrame(() => {
   const a = document.activeElement;
   if (typable(a)) {
     if (innerHeight < seenH) keyboardH = seenH - innerHeight;
-    const r = a.getBoundingClientRect();
-    if (r.top < 0 || r.bottom > innerHeight)
-      a.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
-    holdCaret(a);
+    a.scrollIntoView({ block: "nearest" });
   } else seenH = innerHeight;
 }));
 /** A field near the bottom of a page: at focus the web view is still as
  *  tall as before the keyboard, so the field lies where the keyboard will be and WebKit reveals it by panning the whole
  *  document, a pan that stays once the view has shrunk. So before the keyboard comes, the field's page is scrolled the
  *  least that puts the field's bottom ROOM px above the keyboard's top (the height seen last, else 45 % of the view), and
- *  its content given the room it lacks: WebKit has nothing to reveal. The scroll glides with the keyboard
- *  rising: done at once it was the page's bounce on the certificate password field (ucoooa, 2026-12-26). */
+ *  its content given the room it lacks while the field has the focus: WebKit has nothing to reveal. */
 function unroom() {
   if (!roomed) return;
   roomed.pc.style.paddingBottom = roomed.inline;
@@ -970,11 +893,7 @@ document.addEventListener("focusin", (e) => {
   if (!sc) return;
   const view = Math.max(seenH, innerHeight);
   const lacks = field.getBoundingClientRect().bottom + ROOM - (innerHeight - (innerHeight < seenH ? 0 : keyboardH || view * .45));
-  if (lacks <= 0) {
-    if (innerHeight < seenH) scrollHeld = { sc, top: sc.scrollTop, until: Date.now() + 400 };
-    return;
-  }
-  scrollHeld = null;
+  if (lacks <= 0) return;
   const pc = sc.firstElementChild;
   if (!pc) return;
   const to = sc.scrollTop + lacks, more = to + sc.clientHeight - (pc.offsetTop + pc.offsetHeight);
@@ -982,5 +901,5 @@ document.addEventListener("focusin", (e) => {
     roomed = { pc, inline: pc.style.paddingBottom };
     pc.style.paddingBottom = `calc(${getComputedStyle(pc).paddingBottom} + ${Math.ceil(more)}px)`;
   }
-  sc.scrollTo({ top: to, behavior: calm.matches ? "auto" : "smooth" });
+  sc.scrollTop = to;
 });

@@ -39,7 +39,9 @@ function confirmSignOut() {
 /** Setting › Apple ID, the one account page (ucoooa, 2026-12-26: no page
  *  between Setting and the sign-in form): signed out, the form itself;
  *  signed in, the account, its App IDs and certificates, sign in again and
- *  sign out. The Anisette server row is on it either way. */
+ *  sign out. The Anisette server row is on it either way. The email field is
+ *  type text, not email: one keyboard for both fields, so switching between
+ *  them does not rebuild the keyboard under the page (ucoooa, 2026-12-26). */
 VIEWS.account = () => {
   const st = S.setup;
   if (st.signed_in) return pageHtml(t("Apple ID"), `<div class="card"><div class="li"><div class="grow"><div class="ell b" dir="auto">${esc(st.name || st.email)}</div><div class="muted small ell" dir="auto">${esc(st.name ? st.email : st.team_name || st.team)}</div></div></div></div>
@@ -50,7 +52,7 @@ VIEWS.account = () => {
   return pageHtml(t("Apple ID"), `<p class="foot" style="padding-top:0">${t("Sign in with your Apple ID. A free one is enough.")}</p>
     ${st.devmode === false ? `<div class="notice">${t("Developer Mode is off: turn it on in {0} (the device restarts).", t("Settings › Privacy & Security › Developer Mode"))}</div>` : ""}
     <div class="card" style="margin-top:20px">
-      <input class="field" id="email" type="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Apple ID email")}" value="${esc(st.email)}">
+      <input class="field" id="email" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Apple ID email")}" value="${esc(st.email)}">
       <input class="field" id="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Password")}"
         onkeydown="if(event.key==='Enter')login()"></div>
     <div class="foot" style="padding-left:16px;padding-right:16px">${t("Your password stays on this device and is never saved.")}</div>
