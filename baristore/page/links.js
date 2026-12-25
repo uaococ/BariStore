@@ -7,7 +7,7 @@ const WINDOW = new URLSearchParams(location.search).get("w") || "";
 let linkShown = 0;
 function checkLink() {
   const l = S?.link;
-  if (!l || l.window !== WINDOW || needsSetup() || closed) return;
+  if (!l || l.window !== WINDOW || closed) return;
   if (S.task || S.question || adding || viewer || menu || exitOpen || alertBox && alertBox.link !== l.id) return;
   if (l.step !== "ready") {
     if (!alertBox) {

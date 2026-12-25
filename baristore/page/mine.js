@@ -95,7 +95,7 @@ VIEWS.home_apps = (p) => {
 let pull = null, checkingUpdates = false;
 const PULL_AT = 64;
 function pullLayer() {
-  return (tab === "apps" || tab === "featured" || tab === "options") && !needsSetup() && stack().length === 1 && cur().kind === "home" && !overlayParts() && !exitOpen && !closed
+  return (tab === "apps" || tab === "featured" || tab === "options") && stack().length === 1 && cur().kind === "home" && !overlayParts() && !exitOpen && !closed
     ? topLayer() : null;
 }
 function pullShow(layer, dy, spinning) {
@@ -435,7 +435,7 @@ function retrySignIn() {
 /** The App IDs (Apple ID page, install pages): asked for when shown and not known yet. */
 async function loadAppIds(asked) {
   if (S.app_ids) appIdsError = "";
-  if (appIdsLoading || appIdsError || (tab !== "apps" && !["account", "appids"].includes(cur().kind) && !asked) || needsSetup() || !S.setup.signed_in || S.app_ids) return;
+  if (appIdsLoading || appIdsError || (tab !== "apps" && !["account", "appids"].includes(cur().kind) && !asked) || !S.setup.signed_in || S.app_ids) return;
   appIdsLoading = true;
   const r = await act("app_ids");
   appIdsLoading = false;

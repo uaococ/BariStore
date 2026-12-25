@@ -27,9 +27,8 @@ On an iPhone or iPad with iOS 27 or newer:
    curl -fsSL https://raw.githubusercontent.com/uaococ/BariStore/main/docs/install.sh | sh
    ```
 
-4. Type `baristore`. The store opens and guides you through the rest.
+4. Type `baristore`. The store opens; pair and sign in (or add a certificate) in Setting.
 
-Coming from Open Minis or rootshell? [Switching to a-Shell](docs/switching.md).
 
 ## Use
 
@@ -104,6 +103,6 @@ you like) and Open an app with JIT.
   language setting and no proxy setting.
 
 More: [BariStore Shortcuts](docs/shortcut.md) · [How it works](docs/how-it-works.md) ·
-[Pairing in a-Shell](docs/pairing.md) · [About users on Minis & rootshell](docs/switching.md)
+[Pairing in a-Shell](docs/pairing.md)
 
 MIT licence ([LICENSE](LICENSE)). Not affiliated with Apple.

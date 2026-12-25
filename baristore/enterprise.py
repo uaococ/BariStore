@@ -1,5 +1,5 @@
 """Signing with a certificate of the user's own instead of an Apple ID
-(setup's "Use an enterprise certificate", owner, 1.2.4-alpha.2): a .p12 (its
+(Setting › Certificates, owner, 1.2.4-alpha.2): a .p12 (its
 certificate and key) and the .mobileprovision made for it, usually an
 enterprise (in-house) profile for every device and every App ID of the team
 (`TEAM.*`). Nothing is asked of Apple: the profile gives the team, the

@@ -29,8 +29,7 @@ in **Add to Home Screen**.
 
 ## Add to the Home Screen with a profile
 
-Setting › Shortcuts › **BariStore on the Home Screen** or **Open an app with JIT** › **Add to Home Screen** (and the
-last screen of setup, for BariStore): BariStore makes a configuration profile with a Web Clip, whose address is
+Setting › Shortcuts › **BariStore on the Home Screen** or **Open an app with JIT** › **Add to Home Screen**: BariStore makes a configuration profile with a Web Clip, whose address is
 the URL scheme of the app it runs in (`ashellplus://baristore` in a-Shell; for JIT a link,
 `ashellplus://baristore%20open%20jit%20APP`, or `lcjit` for an app in LiveContainer; `ashellmini` in a-Shell mini:
 both apps take `ashell`, and iOS may open the other one), and hands it to Safari. Then **Settings › Profile

@@ -111,7 +111,7 @@ VIEWS.account = () => {
     <div class="card" style="margin-top:22px"><button class="li tap" onclick="actShown('reauthenticate')"><span class="grow t center">${t("Sign in again")}</span></button>
       <button class="li tap danger" onclick="confirmSignOut()"><span class="grow t center">${t("Sign out")}</span></button></div>`
     : `<div class="card"><div class="li"><div class="grow muted">${t("Not signed in.")}</div>
-      <button class="get fill" onclick="signIn()">${t("Sign in")}</button></div></div>
+      <button class="get fill" onclick="push({kind:'signin'})">${t("Sign in")}</button></div></div>
     <div class="card ics" style="margin-top:22px">${anisette}</div>`;
   return pageHtml(t("Apple ID"), body);
 };
@@ -205,7 +205,7 @@ function pairingFileRow(kind, icon, title, has, state) {
 VIEWS.pairing = (p) => {
   const st = S.setup, check = p.pairCheck || PAIR_CHECKING;
   return pageHtml(t("Pairing and loopback"), `<div class="card ics">
-      ${pairingFileRow("classic", "wifi", "Classic pairing (no loopback)", st.classic_paired, check.classic)}
+      ${pairingFileRow("classic", "link", "Classic pairing (no loopback)", st.classic_paired, check.classic)}
       <button class="li status tap" onclick="OPEN.pairing(cur());render()">${sq("wifi")}<div class="grow">${t("Wi-Fi direct channel")}</div>${stateChip(check.direct)}</button></div>
     <div class="card ics">
       ${pairingFileRow("remote", "link", "Remote pairing (loopback)", st.paired, check.remote)}

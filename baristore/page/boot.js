@@ -30,7 +30,7 @@ async function poll() {
     for (const [k, v] of Object.entries(pendingSettings)) {
       if (s.settings) s.settings[k] = v;
     }
-    const wasSetup = S && needsSetup(), before = S;
+    const before = S;
     S = s;
     followProgram();
     if (s.modules_rev && s.modules_rev !== mods.rev) await moduleCall("model", {}, false);
@@ -40,7 +40,6 @@ async function poll() {
     if (want !== LANG_CODE) await useLanguage(want);
     const was = before?.task;
     if (s.task ? s.task.done && !(was?.done && was.started_ms === s.task.started_ms) : was && !was.done) retrySignIn();
-    if (wasSetup && !needsSetup()) { stacks.setup = [{ kind: "setup" }]; motion = "tab"; }
     // Only what shows over the page changed (a task's step, its progress): that alone is drawn again (M15).
     if (booted && before && !motion && overOnly(before, s)) {
       // A task's progress shows in the page too now (a pill, an install button, the top
@@ -174,7 +173,7 @@ function readLast() {
   restoreScroll();
   if (exitOpen) { drawExit(); showExit(); }
   await fresh;
-  check();
+  checkConnection();
   act("front");
   // Keep the elapsed time moving even when iOS sends no new percentage.
   function tick() {
@@ -203,8 +202,4 @@ function readLast() {
     act("front");
   });
   addEventListener("pagehide", () => { saveNav(); keepLast(); hidden(true); });
-  // Setup's first step moves on by itself once the loopback VPN answers.
-  setInterval(() => {
-    if (S && needsSetup() && !S.setup.paired && S.setup.vpn !== true && !S.task) check();
-  }, 4000);
 })();

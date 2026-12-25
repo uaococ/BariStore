@@ -113,12 +113,12 @@ def read_text(name, default=""):
 # What settings.json may hold, with the defaults: the page's theme, the
 # install defaults (Use main profile, one App ID for an app and its
 # extensions, issues 26-28: "on", "off", or "" as the team is, on for a
-# free one and off for a paid one (feature 14)), whether setup is done,
+# free one and off for a paid one (feature 14)),
 # the anisette server chosen in Setting ("" = automatic) and the anisette
 # servers the user added. Keys no longer here (language, proxy) in an old
 # settings.json are ignored.
 DEFAULTS = {"theme": "system", "oled": True, "increased_memory": False,
-            "remove_extensions": False, "file_access": False, "remove_watch": False, "install_main_profile": "", "setup_done": False,
+            "remove_extensions": False, "file_access": False, "remove_watch": False, "install_main_profile": "",
             "anisette": "", "anisette_servers": [], "fallback_auto": True, "fallback_manual": False,
             "jit_scripts": {}}
 

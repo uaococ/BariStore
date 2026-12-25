@@ -20,7 +20,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import ashell, bridge as bridge_mod, icons, install, links, state, store, switch
+from . import ashell, bridge as bridge_mod, icons, install, links, state, store
 from .apple import anisette, gsa, portal
 from .device import session as session_mod
 from .log import line as log
@@ -34,7 +34,7 @@ PIECE = 4 << 20
 # The page's files (baristore/page/index.html loads them) and what each is.
 PAGE_FILES = {name: kind for kind, names in (
     ("text/css; charset=utf-8", ("base.css", "screens.css")),
-    ("text/javascript; charset=utf-8", ("core.js", "nav.js", "dialogs.js", "setup.js", "store.js", "sources.js",
+    ("text/javascript; charset=utf-8", ("core.js", "nav.js", "dialogs.js", "account.js", "store.js", "sources.js",
                                         "mine.js", "options.js", "links.js", "modules.js", "boot.js"))) for name in names}
 class Server(ThreadingHTTPServer):
     daemon_threads = True
@@ -245,17 +245,6 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=self.server.web.quit_if_left, args=(app.hidden_at,), daemon=True,
                                  name="left").start()
             return self._send(204)
-        if route == "/api/switch":
-            # Setup's "Switching from another version?": the switch file's
-            # text (or a file found in a-Shell's folder) and its password.
-            body = self._body(switch.MOST + (1 << 20))
-            if body is None:
-                return
-            try:
-                request = json.loads(body or b"null")
-            except ValueError:
-                request = None
-            return self._json(switch_in(app, request if isinstance(request, dict) else {}))
         if route == "/api/program":
             return self._program(app)
         # A module's package comes in one (modules.PACK, in base64).
@@ -622,27 +611,13 @@ def _options(r):
 # "task: start" line says it.
 QUIET = frozenset((
     "answer", "check", "cache_size", "front", "history", "bridge_bar", "window_shows", "app_ids",
-    "ipa_info", "check_self_update", "check_updates", "refresh_sources", "lc_apps", "certificates", "kept_certificates", "switch_files",
+    "ipa_info", "check_self_update", "check_updates", "refresh_sources", "lc_apps", "certificates", "kept_certificates",
     "catalog_refresh", "copy", "dismiss", "wait_check", "link_done", "open_shortcuts", "pairing_check",
     "pair", "login", "reauthenticate", "sources_import", "install", "install_local", "ipa_fetch", "lc_install", "lc_install_local",
     "sign_again", "refresh", "refresh_all", "delete", "jit", "add_home", "update_app", "update_all", "update", "place_pairing",
     "revoke_certificate", "export_certificate", "import_certificate", "lc_certificate"))
 BUSY = "BariStore is busy with another task: try again once it ends."
 
-
-def switch_in(app, r):
-    from .app import TaskError
-    log("page: switch_in")
-    try:
-        done = app.switch_in(_s(r, "text"), _s(r, "password"), _s(r, "path"))
-    except TaskError as e:
-        log("switch: %s" % e)
-        return {"ok": False, "message": str(e)}
-    except Exception as e:
-        log("switch: failed: %r" % e)
-        return {"ok": False, "message": "The switch failed: %s" % (str(e) or type(e).__name__)}
-    done["ok"] = True
-    return done
 
 
 def device_action(app, op, r, started):
@@ -937,8 +912,6 @@ def action(app, r, web):
         if name == "place_pairing":
             bid = _s(r, "bundle_id")
             return started("Pairing file", lambda a: a.place_pairing(bid))
-        if name == "switch_files":
-            return {"ok": True, "files": switch.found()}
         if name == "import_pairing":
             try:
                 return ok(app.import_pairing(_s(r, "kind"), _s(r, "data")))

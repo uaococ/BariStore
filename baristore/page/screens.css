@@ -118,22 +118,14 @@
 .scicon { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 .scicon img { flex: none; width: 60px; height: 60px; border-radius: 14px; -webkit-touch-callout: default; }
 
-/* ---------------------------------------------------------------- setup */
-.setup { min-height: 100vh; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto;
+/* ---------------------------------------------------------------- blocked (below iOS 27) */
+.blocked { min-height: 100vh; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto;
   padding: calc(14px + env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom)); }
-.setup .top { display: flex; align-items: center; gap: 10px; min-height: 40px; }
-.setup .top img { width: 34px; height: 34px; border-radius: 9px; }
-.setup .top b { font-size: 17px; }
-.steps { display: flex; gap: 6px; margin-inline-start: auto; }
-.steps i { width: 8px; height: 8px; border-radius: 4px; background: var(--line); transition: width .35s var(--spring), background-color .3s; }
-.steps i.done { background: var(--acc); opacity: .45; }
-.steps i.on { width: 24px; background: var(--acc); }
-.setup h1 { font-size: 30px; font-weight: 780; letter-spacing: -.025em; line-height: 1.15; margin: 20px 0 0; }
-.setup .lead { color: var(--muted); font-size: 16px; margin: 6px 0 0; }
-.setup .card, .setup .notice { margin-left: 0; margin-right: 0; }
-.setup .end { margin-top: auto; padding-top: 22px; display: flex; flex-direction: column; gap: 10px; }
-/* Pair later (owner, 2026-12-24): small and grey, centred above Start pairing. */
-.setup .textbtn.later { color: var(--muted); font-size: 14px; font-weight: 500; padding: 6px 16px; }
+.blocked .top { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.blocked .top img { width: 34px; height: 34px; border-radius: 9px; }
+.blocked .top b { font-size: 17px; }
+.blocked h1 { font-size: 30px; font-weight: 780; letter-spacing: -.025em; line-height: 1.15; margin: 20px 0 0; }
+.blocked .lead { color: var(--muted); font-size: 16px; margin: 6px 0 0; }
 select:focus, select:focus-visible { outline: none; }
 .status { display: flex; align-items: center; gap: 12px; }
 

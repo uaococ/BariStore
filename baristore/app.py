@@ -12,7 +12,7 @@ import traceback
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-from . import VERSION, ashell, devices, enterprise, held, home, http, install, lcapps, links, state, store, switch, texts
+from . import VERSION, ashell, devices, enterprise, held, home, http, install, lcapps, links, state, store, texts
 from .apple import anisette, gsa, portal as portal_mod
 from .device import classic as classic_mod, jit, jsjit, rppairing, services, session as session_mod
 from .device.tcp import TcpError
@@ -336,8 +336,6 @@ class Ready:
 class App:
     def __init__(self, reading=False):
         """`reading`: only to read (`baristore log`): nothing is changed, no task found stopped, no file removed."""
-        if not reading:
-            switch.recover()
         self.lock = threading.RLock()
         from .modules import Manager
         self.modules = Manager()
@@ -673,7 +671,7 @@ class App:
     def sign_in_again(self, renew):
         """A new Xcode token from Apple with the saved session (`renew`: the
         developer services refused the old one), else the Apple ID's
-        password asked on the page and a sign-in as setup's, the team kept.
+        password asked on the page and a sign-in again, the team kept.
         A command's question is cancelled: it says to open BariStore."""
         why, end = "Apple ended the saved sign-in of %s. Enter its password to sign in again.", \
             "Apple ended the saved sign-in. Sign in again in Setting."
@@ -739,7 +737,7 @@ class App:
 
     def check_route(self, airplane=False, force=False, loopback=False):
         """Wi-Fi (or Airplane Mode, with `airplane`: JIT) and the loopback VPN,
-        noted for setup's first step. Direct classic needs neither VPN."""
+        noted for the page. Direct classic needs neither VPN."""
         if not loopback and not airplane and flow.load_classic_record() and netinfo.direct_candidates():
             with self.lock:
                 self.i["setup"]["vpn"] = True
@@ -3780,46 +3778,6 @@ class App:
             self.catalog_at = 0
             self.refresh_again = False
         return "Offline sources cleared."
-
-    def switch_in(self, text, password, path=""):
-        """Setup's "Switching from another version?": the file BariStore on
-        Open Minis or rootshell made (switch.py) opened with its password and
-        put in place of what this store keeps; setup is then done. A file
-        taken from a-Shell's folder is deleted once it worked."""
-        try:
-            if path:
-                text = switch.read_found(path)
-            payload = switch.open_file(text, password)
-            files = switch.checked(payload)
-        except switch.SwitchError as e:
-            raise TaskError(str(e))
-        if not self.busy_lock.acquire(blocking=False):
-            raise TaskError("BariStore is busy with another task: try again once it ends.")
-        try:
-            with self.apple_lock:
-                self.apple_pair = None
-            self._close_open_sessions()
-            switch.put_in_place(files)
-            self.clear_offline()
-            with self.lock:
-                rev = self.i["catalog_rev"] + 1
-                self.i = self._fresh_inner()
-                self.i["catalog_rev"] = rev
-                setup = dict(self.i["setup"])
-        finally:
-            self.busy_lock.release()
-        origin, what, when = switch.summary(payload, files)
-        log("switch: took over %d files from %s %s%s: %s" % (len(files), origin, payload.get("version") or "",
-                                                              when, what))
-        deleted = False
-        if path:
-            try:
-                os.remove(path)
-                deleted = True
-            except OSError:
-                pass
-        return {"origin": origin, "what": what, "deleted": deleted,
-                "done": bool(setup["paired"] and setup["signed_in"])}
 
     def clear_cache(self):
         """Setting › Clear cache: pictures, the catalog copy and the IPAs no

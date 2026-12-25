@@ -16,6 +16,7 @@ import struct
 import subprocess
 import sys
 import threading
+from unittest import mock
 import time
 import unittest
 import uuid
@@ -1548,7 +1549,10 @@ class Finding(unittest.TestCase):
         # sing-box's and mihomo's loopback-address hands back TCP and no datagram: the check asks
         # both at once (1.4.0-alpha.4 asked UDP alone and said "not connected").
         self.assertTrue(session.tcp_echo("127.0.0.1", b"BariStore 1", 1.0))
-        self.assertFalse(session.tcp_echo("192.0.2.1", b"BariStore 1", 0.3), "nothing there")
+        # Nothing there, simulated locally: the connect is refused without
+        # dialing any real unreachable address.
+        with mock.patch.object(socket.socket, "connect", side_effect=ConnectionRefusedError):
+            self.assertFalse(session.tcp_echo("127.0.0.1", b"BariStore 1", 0.3), "nothing there")
         real = session.LOOPBACK, session.udp_echo, session.tcp_echo
         self.addCleanup(lambda: (setattr(session, "LOOPBACK", real[0]), setattr(session, "udp_echo", real[1]),
                                  setattr(session, "tcp_echo", real[2])))

@@ -59,9 +59,6 @@ curl -fsSL https://raw.githubusercontent.com/uaococ/BariStore/main/docs/install.
 `#!/usr/bin/env python3` runs through Python. Then `baristore` opens the store. Outside a-Shell (Open Minis's and
 rootshell's old install lines reach the same address) it installs nothing and says where BariStore went.
 
-Coming from BariStore on Open Minis or rootshell, setup's **Switching from another version?** takes the file
-their Setting › Switch to a-Shell made instead of setting up: [switching.md](switching.md).
-
 | Command | |
 |---|---|
 | `baristore` | the store (or, when one runs, its page) |
@@ -257,7 +254,7 @@ work is done.
   Apple ID, export the certificate there and import it here (Setting › Apple ID › Certificates). **Export to
   BariStore on another device** makes it a `.bscert`, the same file: sent by AirDrop, a `.p12` opens in Settings as
   a profile to install, a `.bscert` stays in Files.
-- **A certificate instead** (setup's last link, Setting › Added certificates, or a link): a .p12 and its
+- **A certificate instead** (Setting › Certificates, or a link): a .p12 and its
   .mobileprovision, an enterprise one or another.
   BariStore checks they belong together, are not expired and cover this device, then signs every app with that
   profile and its entitlements, asking Apple nothing (`enterprise.py`). Each profile signs every app under

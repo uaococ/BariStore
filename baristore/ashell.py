@@ -45,7 +45,7 @@ def app_name():
 @functools.lru_cache(maxsize=1)
 def ios_version():
     """The device's iOS or iPadOS version ("27.2.1"), read before anything
-    else (setup refuses below iOS 27, where RemotePairing cannot pair: owner,
+    else (the blocked page refuses below iOS 27, where RemotePairing cannot pair: owner,
     1.4.0); None where it cannot be read. SystemVersion.plist, which an app
     can read, else the Darwin version (25 is iOS 26, 26 is iOS 27)."""
     import plistlib

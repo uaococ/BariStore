@@ -2609,7 +2609,8 @@ class ReadJson(unittest.TestCase):
             "theme": "dark", "swipe": "bridge", "keep_id": "yes", "news_off": "all", "jit_scripts": [],
             "anisette_servers": [7, "https://a.example"], "language": None, "setup_done": True}))
         s = state.settings()
-        self.assertEqual((s["theme"], s["jit_scripts"], s["setup_done"]), ("dark", {}, True))
+        self.assertEqual((s["theme"], s["jit_scripts"]), ("dark", {}))
+        self.assertNotIn("setup_done", s)
         self.assertNotIn("language", s)
         self.assertNotIn("news_off", s)
         self.assertNotIn("keep_id", s)
@@ -2817,7 +2818,7 @@ class PageScripts(unittest.TestCase):
                             "baristore", "page")
         with open(os.path.join(root, "options.js")) as f:
             options = f.read()
-        with open(os.path.join(root, "setup.js")) as f:
+        with open(os.path.join(root, "account.js")) as f:
             setup = f.read()
         self.assertIn('paired_unverified: ["", t("Not verified")]', options)
         self.assertIn('paired_none: ["warn", t("Not paired")]', options)
@@ -2983,13 +2984,13 @@ class PageScripts(unittest.TestCase):
                          page["mine.js"])
         self.assertIn("background: var(--card); color: var(--text); white-space: nowrap; }",
                       page["screens.css"])
-        self.assertIn('<button class="textbtn later" onclick="setupDone()">${t("Pair later")}</button>',
-                      page["setup.js"])
-        self.assertIn(".setup .textbtn.later { color: var(--muted); font-size: 14px;",
-                      page["screens.css"])
-        self.assertIn("return S && !S.settings.setup_done && (!S.setup.paired || !signers().length || signingIn);",
-                      page["nav.js"])
-        self.assertNotIn('t("All set")', page["setup.js"])
+        # No setup wizard (ucoooa, 2026-12-25): a fresh install opens the
+        # store, sign-in is a page pushed from Setting › Apple ID, and
+        # below iOS 27 the blocked page holds the whole store.
+        self.assertNotIn("needsSetup", page["nav.js"])
+        self.assertIn("VIEWS.signin", page["account.js"])
+        self.assertIn("blockedHtml", page["account.js"])
+        self.assertNotIn("switchin", page["account.js"])
         self.assertNotIn("donemark", page["screens.css"])
         self.assertNotIn("homebox", page["screens.css"])
         # The wheel pinned to the pill's centre (owner, 2026-12-24).

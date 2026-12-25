@@ -1,19 +1,12 @@
 "use strict";
 // ---------------------------------------------------------------- pages
 /** Each tab keeps its own pages, as iOS's navigation does: its home and what was opened from it. A page is a plain
- *  object ({kind, …}) and keeps its own state (what it loaded). Setup has pages of its own. Each page is a layer of its own (`.pg`) that scrolls in its own box: the page under the one shown is
+ *  object ({kind, …}) and keeps its own state (what it loaded). Each page is a layer of its own (`.pg`) that scrolls in its own box: the page under the one shown is
  *  there, drawn, so a swipe back shows it from its first frame, and each keeps its scroll. */
 const TABS = ["featured", "apps", "options"];
 let tab = "featured", motion = "";
-const stacks = { featured: [{ kind: "home" }], apps: [{ kind: "home" }], options: [{ kind: "home" }], setup: [{ kind: "setup" }] };
-/** Setup holds the page until it is done or skipped (owner, 2026-12-24:
- *  Pair later goes straight to the store, pairing waits in Setting); a
- *  sign-in asked for from Setting (signingIn) holds it too. Paired with a
- *  signer and nothing skipped needs no setup, done flag or not: there is
- *  no completion page any more. */
-function needsSetup() { return S && !S.settings.setup_done && (!(S.setup.paired || S.setup.classic_paired) || !signers().length || signingIn); }
-const rootName = () => needsSetup() ? "setup" : tab;
-const stack = () => stacks[rootName()];
+const stacks = { featured: [{ kind: "home" }], apps: [{ kind: "home" }], options: [{ kind: "home" }] };
+const stack = () => stacks[tab];
 const cur = () => { const s = stack(); return s[s.length - 1]; };
 /** The direction a swipe back goes: right, left in a right-to-left language. */
 const sign = () => document.documentElement.dir === "rtl" ? -1 : 1;
@@ -47,7 +40,7 @@ const topLayer = () => layerOf(cur());
  *  the one under it while a slide shows it). */
 function syncLayers() {
   const live = new Set();
-  for (const k of [...TABS, "setup"]) stacks[k].forEach((p, i) => { if (k === rootName() || i === 0) live.add(p); });
+  for (const k of TABS) stacks[k].forEach((p, i) => { if (k === tab || i === 0) live.add(p); });
   for (const el of [...views().children]) if (!live.has(el.page)) el.remove();
   const s = stack();
   let prev = null;
@@ -208,7 +201,7 @@ function startSlide(kind, top, under, from, to, then, dir = kind === "exit" || k
   if (under) { if (under.hidden) showLayer(under); under.classList.add("under"); }
   document.body.classList.add("sliding");
   // Between a tab's home and a page over it, the tab bar comes and goes with the page.
-  document.body.classList.toggle("tabslide", (kind === "back" || kind === "push") && stack().length === 2 && !needsSetup());
+  document.body.classList.toggle("tabslide", (kind === "back" || kind === "push") && stack().length === 2);
   place();
   if (to !== null) animate();
 }
@@ -575,7 +568,7 @@ addEventListener("popstate", async (e) => {
 const KEPT = { app: ["key", "v", "offer"], sources: ["q"], source: ["url"],
 addipa: ["url"], local: ["ipa"], enterprises: [], enterprise: [],
   updates: [], appids: [], account: [], pairing: [], install: [], appearance: [],
-  shortcuts: [], storage: [], certs: [], anisette: [], home: [], lcapps: [],
+  shortcuts: [], storage: [], certs: [], anisette: [], signin: [], home: [], lcapps: [],
   lcapp: ["id"], scripts: [], modules: [], module: ["id"], modfolder: ["id"],
   moddevice: ["module", "id"], devices: [] };
 function saveNav() {
@@ -650,8 +643,7 @@ function appBarMid(app, name) {
 }
 /** A page's name, for the ‹ of the page over it. */
 function pageTitle(p) {
-  if (p.kind === "home") return needsSetup() ? "BariStore" : tabName(tab);
-  if (p.kind === "setup") return "BariStore";
+  if (p.kind === "home") return tabName(tab);
   if (p.kind === "app") return appOf(p.key)?.name || t("Back");
   if (p.kind === "source") return C.sources.find((x) => x.url === p.url)?.name || t("Sources");
   if (p.kind === "lcapp") return lcAppOf(p.id)?.name || t("Back");
@@ -664,7 +656,7 @@ const TITLES = {
   account: () => t("Apple ID"), pairing: () => t("Pairing and loopback"), install: () => t("Install options"), appearance: () => t("Appearance"),
   shortcuts: () => t("Shortcuts"), storage: () => t("Storage"),
   lcapps: () => t("In LiveContainer"), scripts: () => t("JIT scripts"), enterprises: () => t("Certificates"), certs: () => t("Apple certificates"), anisette: () => t("Anisette server"),
-  enterprise: () => t("Add a certificate"), switchin: () => t("Switching to {0}", APP),
+  enterprise: () => t("Add a certificate"), signin: () => t("Sign in"),
 };
 /** The bar's line and title come once the page is scrolled; an app page's icon and name, once its head is gone. */
 function lineNav(el) {
@@ -681,7 +673,13 @@ const tabName = (k) => ({ featured: t("Source"), apps: t("Apps"), options: "Sett
 let booted = false, chromeMade = false, selfChecked = false;
 /** A row dragged or swiped (Sources) is not drawn again under the finger: once let go, the page is. */
 let heldRender = false, lateRender = false;
-/** Draws the page open (setup's, or the tab's top page), then the tab bar and what floats over it. A tab's home
+/** Below iOS 27 the blocked page holds the whole store: no tabs, no pages under it. */
+function drawBlocked(top) {
+  const pc = top.querySelector(".pc"), bar = top.querySelector(".pbar");
+  if (bar) bar.innerHTML = "";
+  pc.innerHTML = blockedHtml();
+}
+/** Draws the page open (the tab's top page; below iOS 27, the blocked page instead), then the tab bar and what floats over it. A tab's home
  *  comes in rising a little as it fades in (`motion` "tab"); a page slides (above). */
 function render() {
   if (!S || !booted || closed) return;
@@ -692,18 +690,18 @@ function render() {
   if (sorting || rowSwipe?.on) { heldRender = true; renderOverlay(); return; }
   heldRender = false;
   applyTheme();
-  const setup = needsSetup();
-  document.body.classList.toggle("bare", setup);
+  const blocked = !!oldIos();
+  document.body.classList.toggle("bare", blocked);
   syncLayers();
   for (const el of views().children) el.stale = true;
   const top = topLayer();
-  draw(cur());
+  if (blocked) drawBlocked(top); else draw(cur());
   if (motion === "tab" && !calm.matches) {
     top.classList.remove("tabin"); void top.offsetWidth; top.classList.add("tabin");
     setTimeout(() => top.classList.remove("tabin"), 300);
   }
   motion = "";
-  document.body.classList.toggle("deep", !setup && stack().length > 1);
+  document.body.classList.toggle("deep", !blocked && stack().length > 1);
   makeChrome();
   renderOverlay();
   loadAppIds();
@@ -714,9 +712,9 @@ function render() {
 }
 /** The floating tab bar (an iPad's sidebar), made once; a redraw moves its lens and its badges only. */
 function makeChrome() {
-  const tabs = $("#tabs"), side = $("#side"), setup = needsSetup();
-  tabs.hidden = side.hidden = setup;
-  if (setup) return;
+  const tabs = $("#tabs"), side = $("#side"), blocked = !!oldIos();
+  tabs.hidden = side.hidden = blocked;
+  if (blocked) return;
   if (!chromeMade) {
     tabs.innerHTML = '<span class="lens"></span>' + TABS.map((k) =>
       `<button data-t="${k}" onclick="switchTab(this.dataset.t)" aria-label="${tabName(k)}">${tabIcon(k)}<span>${tabName(k)}</span></button>`).join("");
