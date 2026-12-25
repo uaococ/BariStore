@@ -229,7 +229,7 @@ def source_doc(name, *apps, identifier=""):
 
 
 def clear_sources():
-    for name in ("sources.json", "defaults-seen", "catalog.json"):
+    for name in ("sources.json", "catalog.json"):
         try:
             os.remove(state.path(name))
         except OSError:

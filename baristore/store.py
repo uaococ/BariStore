@@ -1,6 +1,6 @@
-"""The catalog: uaococ's AltSource (OWN) first, then every app from the
-user's other AltSources,
-in the order the sources were added and each source lists them. An app
+"""The catalog: every app from the user's AltSources (uaococ's, OWN, first
+when the user has added it), in the order the sources were added and each
+source lists them. An app
 offered by several sources keeps one entry with one version per source,
 so the user picks where it comes from.
 
@@ -23,8 +23,10 @@ from concurrent.futures import ThreadPoolExecutor
 from . import VERSION, http, state
 from .log import line as log
 
-# uaococ's AltSource (owner, 2026-12-24), in place of BariStore's own
-# altsource branch: a default source, listed first, removed as any other.
+# uaococ's AltSource: no source is preloaded (ucoooa, 2026-12-26: a fresh
+# install has none, the user adds their own); this address is still known
+# because an app installed from it, or from 1.4.2's picks, follows to it
+# (install.installed), and a list that has it shows it first.
 OWN = "https://raw.githubusercontent.com/uaococ/source/main/apps.json"
 
 
@@ -35,33 +37,12 @@ def is_own(url):
     return url == OWN or url.startswith("https://github.com/") and url.endswith("/releases")
 
 
-# Open-source, widely used AltSources, each the project's own: preloaded on
-# first run; one removed stays removed.
-DEFAULT_SOURCES = [
-    (OWN, "uaococ"),
-    ("https://community-apps.sidestore.io/sidecommunity.json", "SideStore Community"),
-    ("https://stikdebug.xyz/index.json", "StikDebug"),
-    ("https://alt.getutm.app", "UTM"),
-    ("https://provenance-emu.com/apps.json", "Provenance"),
-    ("https://raw.githubusercontent.com/Aidoku/Aidoku/altstore/apps.json", "Aidoku"),
-    ("https://xitrix.github.io/iTorrent/AltStore.json", "iTorrent"),
-    ("https://raw.githubusercontent.com/chachillie/Flycast-iOS/main/flycast-ios.json", "Flycast"),
-    # Husk, AetherPS4, Utsuro, Henge… (the source Leviidev's README names).
-    ("https://raw.githubusercontent.com/Leviidev/Husk/main/altsource.json", "Leviidev"),
-    # 1.3.4 (owner): the addresses their READMEs and site give.
-    ("https://ios.armsx2.net/apps.json", "ARMSX2"),
-    ("https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store.json", "Nuvio"),
-    ("https://github.com/luqmanfadlli/NuvioMobile-Enhanced/raw/refs/heads/enhanced/store.json", "Nuvio Enhanced"),
-    # 1.4.3 (owner): new and talked about, each with a source of its own.
-    ("https://raw.githubusercontent.com/imxieyi/Kernarium/main/sideload/source.json", "Andarium"),
-    ("https://raw.githubusercontent.com/fspecii/LinPad/main/release/source.json", "LinPad"),
-]
-
-# Defaults taken out of the lists they joined. Stremio's (owner, 1.4.3) was
-# no project's own source and is for AltStore PAL (Apple's encrypted
-# packages). BariStore's own altsource (owner, 2026-12-24) is replaced by
-# uaococ's source above: a list that has it loses it once, and an app
-# installed from it follows to uaococ's (install.installed).
+# Addresses an installed app's origin may still name: Stremio's (owner,
+# 1.4.3) was no project's own source and is for AltStore PAL (Apple's
+# encrypted packages); BariStore's own altsource (owner, 2026-12-24) was
+# replaced by uaococ's source above, and an app installed from either
+# follows to uaococ's (install.installed). A list that has one keeps it:
+# the user's list is theirs (ucoooa, 2026-12-26).
 RETIRED = ["https://gorlev.github.io/stremio-altstore/stremio-ios.json",
            "https://raw.githubusercontent.com/uaococ/BariStore/altsource/apps.json"]
 
@@ -122,15 +103,15 @@ Built = collections.namedtuple("Built", "catalog listed gen")
 
 
 def sources():
-    """The user's sources, in the order shown. A default source added in a
-    later version joins an existing list once (`defaults-seen` records which
-    were offered), so one the user removed stays removed (uaococ's too);
-    one the list has under another address does not join. A retired default
-    leaves a list it joined, once. What it cannot read it leaves out (M11)."""
+    """The user's sources, in the order shown. No source is preloaded
+    (ucoooa, 2026-12-26): no list yet, an empty list and a list that
+    cannot be read are all no sources, and nothing is ever added to or
+    taken from a list the user has. What it cannot read it leaves out
+    (M11)."""
     with _lock:
         raw = state.read_json(state.path("sources.json"))
         if not isinstance(raw, list):
-            return [dict(source(u, nm, n=k), error=_errors.get(u, "")) for k, (u, nm) in enumerate(DEFAULT_SOURCES)]
+            return []
         listed, have = [], set()
         # A list from before 1.5.0 had the own source shown first wherever it was.
         old = not any(isinstance(d, dict) and "n" in d for d in raw)
@@ -141,27 +122,13 @@ def sources():
                     and d["url"].startswith(("https://", "http://"))) or address(d["url"]) in have:
                 continue
             n = d.get("n")
-            s = source(d["url"], _text(d, "name") or default_name(d["url"]) or _host(d["url"]),
+            s = source(d["url"], _text(d, "name") or _host(d["url"]),
                        _text(d, "identifier"), [u for u in _list(d, "also") if isinstance(u, str)],
                        d.get("off") is True, n if isinstance(n, int) and not isinstance(n, bool) else k,
                        _text(d, "icon"))
+            s["error"] = _errors.get(s["url"], "")
             listed.append(s)
             have.update(address(u) for u in [s["url"]] + s["also"])
-        seen = state.read_text("defaults-seen").splitlines()
-        new = [(u, nm) for u, nm in DEFAULT_SOURCES if u not in seen]
-        retired = [address(u) for u in RETIRED if u in seen]
-        if new or retired:
-            listed = [x for x in listed if address(x["url"]) not in retired]
-            for u, nm in new:
-                if listed_as(listed, u) is None:
-                    put(listed, source(u, nm, n=_next_n(listed)))
-            try:
-                save_sources(listed)
-            except SourceError as e:
-                # A read-only home should not prevent startup. Mutations still report failure.
-                log("store: %s" % e)
-        for x in listed:
-            x["error"] = _errors.get(x["url"], "")
         return listed
 
 
@@ -199,10 +166,6 @@ def current():
 
 
 
-def default_name(url):
-    return next((n for u, n in DEFAULT_SOURCES if address(u) == address(url)), None)
-
-
 def save_sources(listed):
     """The user's sources. Errors are not kept: an error saved by an earlier
     run showed as soon as the page opened, before the new fetch had even
@@ -213,18 +176,9 @@ def save_sources(listed):
         return d
 
     with _lock:
-        seen = "\n".join(u for u, _ in DEFAULT_SOURCES)
-        previous = state.read_text("defaults-seen")
         try:
-            if previous != seen:
-                state.write_private(state.path("defaults-seen"), seen)
             state.write_private(state.path("sources.json"), json.dumps([saved(s) for s in listed], indent=2))
         except OSError as e:
-            if previous != seen and state.read_text("defaults-seen") == seen:
-                try:
-                    state.write_private(state.path("defaults-seen"), previous)
-                except OSError:
-                    pass
             raise SourceError("Could not save sources. Check free space and try again.") from e
 
 
@@ -483,7 +437,7 @@ def read_source(url, c=None):
     if not isinstance(doc, dict) or not isinstance(doc.get("apps"), list):
         log("store: %s: not an AltSource" % url)
         raise SourceError("It is not an AltSource.")
-    s = source(url, _text(doc, "name") or default_name(url) or _host(url))
+    s = source(url, _text(doc, "name") or _host(url))
     name, apps = parse_source(doc, s)
     return {"url": url, "name": name, "identifier": _text(doc, "identifier"), "icon": _text(doc, "iconURL"),
             "apps": apps, "at": time.time()}

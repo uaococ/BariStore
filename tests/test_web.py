@@ -217,7 +217,7 @@ class Web(unittest.TestCase):
         (E22), dragged, removed; the page sees each by `catalog_rev`."""
         import shutil
         from baristore import http as http_mod, store
-        for name in ("sources.json", "defaults-seen", "catalog.json"):
+        for name in ("sources.json", "catalog.json"):
             if os.path.exists(state.path(name)):
                 os.remove(state.path(name))
         shutil.rmtree(state.path("sources"), ignore_errors=True)

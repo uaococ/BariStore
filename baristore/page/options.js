@@ -7,10 +7,6 @@ function confirmEnterpriseStop(serial) {
       if (r.ok) toast(t("Certificate removed."));
     } });
 }
-function confirmSignOut() {
-  ask({ title: "Sign out?", message: "BariStore forgets this Apple ID session. Installed apps stay.", ok: "Sign out", danger: true,
-    run: () => act("sign_out") });
-}
 /** The account at the top of Setting: its initials, the Apple ID and its team. */
 function accountCard() {
   const st = S.setup;
@@ -100,20 +96,6 @@ VIEWS.home_options = () => {
       ${navRow("push({kind:'storage'})", sq("box"), t("Storage"), cacheBytes != null ? mb(cacheBytes + ipaBytes + offlineBytes) : "")}
       ${selfUpdateRow()}</div>
     <div class="foot verfoot">BariStore ${ver(S.version)}</div>`;
-};
-VIEWS.account = () => {
-  const st = S.setup, set = S.settings;
-  const anisette = navRow("push({kind:'anisette'})", sq("server"), t("Anisette server"),
-    esc(set.anisette ? set.anisette.replace(/^https?:\/\//, "") : t("Automatic")));
-  const body = st.signed_in ? `<div class="card"><div class="li"><div class="grow"><div class="ell b" dir="auto">${esc(st.name || st.email)}</div><div class="muted small ell" dir="auto">${esc(st.name ? st.email : st.team_name || st.team)}</div></div></div></div>
-    <div class="card ics" style="margin-top:22px">${navRow("push({kind:'appids'})", sq("idc"), t("App IDs"),
-      S.app_ids?.list && S.app_ids.free ? t("{0} of {1} left", S.app_ids.left, S.app_ids.max) : "")}${navRow("push({kind:'certs'})", sq("cert"), t("Apple certificates"))}${anisette}</div>
-    <div class="card" style="margin-top:22px"><button class="li tap" onclick="actShown('reauthenticate')"><span class="grow t center">${t("Sign in again")}</span></button>
-      <button class="li tap danger" onclick="confirmSignOut()"><span class="grow t center">${t("Sign out")}</span></button></div>`
-    : `<div class="card"><div class="li"><div class="grow muted">${t("Not signed in.")}</div>
-      <button class="get fill" onclick="push({kind:'signin'})">${t("Sign in")}</button></div></div>
-    <div class="card ics" style="margin-top:22px">${anisette}</div>`;
-  return pageHtml(t("Apple ID"), body);
 };
 /** Setting › Certificates (owner, 2026-12-25): the + at the top right adds one (Source's own +);
  *  each certificate is one large card of its five facts, swiped whole to remove it. No list page,
@@ -213,18 +195,18 @@ VIEWS.pairing = (p) => {
     ${foot(st.classic_paired && st.paired
       ? t("Both channels are ready: Wi-Fi or Personal Hotspot uses the direct connection first, otherwise it falls back to the loopback.")
       : st.classic_paired
-      ? t("Direct connection over Wi-Fi or Personal Hotspot is ready. Pair on this device too for the loopback when neither is there.")
-      : t("Direct connection needs a classic pairing file exported once over USB from a computer. Pairing on this device makes the remote pairing, for the loopback only. Both can stay."))}
+      ? t("Direct connection over Wi-Fi or Personal Hotspot is ready. Pair remotely on this device too for the loopback when neither is there.")
+      : t("Direct connection needs a classic pairing file exported once over USB from a computer. Pairing remotely on this device makes the remote pairing, for the loopback only. Both can stay."))}
     ${st.devmode === false ? `<div class="notice">${t("Developer Mode is off: turn it on in {0} (the device restarts).", t("Settings › Privacy & Security › Developer Mode"))}</div>` : ""}
     <div class="card ics" style="margin-top:22px">
       ${st.paired ? `<button class="li tap act" onclick="exportPairing()">${sq("share")}<span class="grow t">${t("Export remote pairing file")}</span></button>` : ""}
-      <button class="li tap act" onclick="startPairing()">${sq("refresh")}<span class="grow t">${t(st.paired ? "Redo remote pairing" : "Pair on this device")}</span></button></div>`);
+      <button class="li tap act" onclick="startPairing()">${sq("refresh")}<span class="grow t">${t(st.paired ? "Redo remote pairing" : "Pair remotely on this device")}</span></button></div>`);
 };
 function removePairing(kind) {
   ask({ title: kind === "classic" ? t("Remove the classic pairing?") : t("Remove the remote pairing?"),
     message: kind === "classic"
       ? "The direct connection stops until the file is imported again. The remote pairing stays."
-      : "The loopback stops until this device is paired again. The classic pairing stays.",
+      : "The loopback stops until this device is paired remotely again. The classic pairing stays.",
     ok: "Remove", danger: true, run: async () => {
       const r = await act("remove_pairing", { kind });
       if (!r.ok) { toast(r.message, true); return; }

@@ -568,7 +568,7 @@ addEventListener("popstate", async (e) => {
 const KEPT = { app: ["key", "v", "offer"], sources: ["q"], source: ["url"],
 addipa: ["url"], local: ["ipa"], enterprises: [], enterprise: [],
   updates: [], appids: [], account: [], pairing: [], install: [], appearance: [],
-  shortcuts: [], storage: [], certs: [], anisette: [], signin: [], home: [], lcapps: [],
+  shortcuts: [], storage: [], certs: [], anisette: [], home: [], lcapps: [],
   lcapp: ["id"], scripts: [], modules: [], module: ["id"], modfolder: ["id"],
   moddevice: ["module", "id"], devices: [] };
 function saveNav() {
@@ -656,7 +656,7 @@ const TITLES = {
   account: () => t("Apple ID"), pairing: () => t("Pairing and loopback"), install: () => t("Install options"), appearance: () => t("Appearance"),
   shortcuts: () => t("Shortcuts"), storage: () => t("Storage"),
   lcapps: () => t("In LiveContainer"), scripts: () => t("JIT scripts"), enterprises: () => t("Certificates"), certs: () => t("Apple certificates"), anisette: () => t("Anisette server"),
-  enterprise: () => t("Add a certificate"), signin: () => t("Sign in"),
+  enterprise: () => t("Add a certificate"),
 };
 /** The bar's line and title come once the page is scrolled; an app page's icon and name, once its head is gone. */
 function lineNav(el) {

@@ -57,7 +57,7 @@ class Answer:
 
 def clear_sources():
     """No list, no source read yet: as at a first start."""
-    for name in ("sources.json", "defaults-seen", "catalog.json"):
+    for name in ("sources.json", "catalog.json"):
         try:
             os.remove(store.state.path(name))
         except OSError:
@@ -314,42 +314,29 @@ class Sources(unittest.TestCase):
         self.assertNotEqual(store.address("https://example.com/apps.json"), store.address("https://example.com/Apps.json"))
         self.assertNotEqual(store.address("https://example.com/a.json?v=1"), store.address("https://example.com/a.json"))
 
-    def test_new_defaults_join_once_and_never_twice(self):
-        old = [u for u, _ in store.DEFAULT_SOURCES[1:9]] + store.RETIRED
-        mine = [{"url": u, "name": n} for u, n in store.DEFAULT_SOURCES[1:9]] + [
-            {"url": "http://ios.armsx2.net/apps.json/", "name": "ARMSX2 iOS"},
-            {"url": "https://gorlev.github.io/stremio-altstore/stremio-ios.json", "name": "Stremio"},
-            {"url": "https://raw.githubusercontent.com/luqmanfadlli/NuvioMobile-Enhanced/enhanced/store.json",
-             "name": "Nuvio Enhanced (Unofficial)"},
-            {"url": store.RETIRED[1], "name": "BariStore"}]   # the old own source, retired for uaococ's
+    def test_no_preloaded_sources_and_a_list_is_the_users(self):
+        # No source is preloaded (ucoooa, 2026-12-26): a fresh install has
+        # none, an empty list stays empty, and nothing joins or leaves a
+        # list the user already has -- a retired address in it stays too.
+        self.assertEqual(store.sources(), [])
+        store.save_sources([])
+        self.assertEqual(store.sources(), [])
+        mine = [{"url": "https://community-apps.sidestore.io/sidecommunity.json", "name": "SideStore Community", "n": 0},
+                {"url": "http://ios.armsx2.net/apps.json/", "name": "ARMSX2 iOS", "n": 1},
+                {"url": store.RETIRED[0], "name": "Stremio", "n": 2},
+                {"url": store.RETIRED[1], "name": "BariStore", "n": 3}]
         store.state.write_private(store.state.path("sources.json"), json.dumps(mine))
-        store.state.write_private(store.state.path("defaults-seen"), "\n".join(old))
-        listed = store.sources()
-        # The retired defaults leave the list they joined; the new ones join,
-        # uaococ's among them (owner, 2026-12-24).
         self.assertEqual(store.OWN, "https://raw.githubusercontent.com/uaococ/source/main/apps.json")
-        self.assertEqual(store.default_name(store.OWN), "uaococ")
-        self.assertEqual([s["url"] for s in listed],
-                         [store.OWN] + [s["url"] for s in mine if s["url"] not in store.RETIRED] + [
-            "https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store.json",
-            "https://raw.githubusercontent.com/imxieyi/Kernarium/main/sideload/source.json",
-            "https://raw.githubusercontent.com/fspecii/LinPad/main/release/source.json"])
-        self.assertEqual(store.default_name("https://ios.armsx2.net/apps.json/"), "ARMSX2")
-        # uaococ's is listed first.
-        self.assertEqual([(s["url"], s.get("own")) for s in store.sources()][:2],
-                         [(store.OWN, True), (mine[0]["url"], None)])
-        # Removed, it stays removed; uaococ's too.
-        store.save_sources([s for s in listed if "LinPad" not in s["url"] and not s.get("own")])
-        listed = store.sources()
-        self.assertFalse(any("LinPad" in s["url"] or s.get("own") for s in listed))
-        self.assertEqual([s["url"] for s in store.sources()], [s["url"] for s in listed])
-        # Added again by the user, a retired one stays; uaococ's is its own again, first.
+        self.assertEqual([x["url"] for x in store.sources()], [x["url"] for x in mine])
+        self.assertEqual([x["url"] for x in store.sources()], [x["url"] for x in mine])
+        # Added by the user, uaococ's is its own again, listed first.
         with Fetches(lambda url: doc("Again")):
-            store.add(store.RETIRED[0])
             store.add(store.OWN + "/")
-        self.assertIn(store.RETIRED[0], [s["url"] for s in store.sources()])
-        self.assertTrue(store.sources()[0]["own"])
-        self.assertEqual(store.sources()[-1]["url"], store.RETIRED[0])
+        self.assertEqual([(x["url"], x.get("own")) for x in store.sources()][:2],
+                         [(store.OWN + "/", True), (mine[0]["url"], None)])
+        # Removed, it stays removed: nothing is put back.
+        store.remove(store.OWN + "/")
+        self.assertEqual([x["url"] for x in store.sources()], [x["url"] for x in mine])
 
     def test_one_identifier_is_one_source(self):
         docs = {
@@ -572,12 +559,12 @@ class Sources(unittest.TestCase):
             {"url": "https://a.example/s.json", "name": "A", "n": 3, "off": "yes", "also": "x"},
             "https://b.example/s.json", {"url": 7}, {"url": "ftp://c.example/s.json"}, {"name": "D"},
             {"url": "https://e.example/s.json", "n": True}, {"url": "https://A.example/s.json/"}]))
-        store.state.write_private(store.state.path("defaults-seen"), "\n".join(u for u, _ in store.DEFAULT_SOURCES))
         self.assertEqual([(s["url"], s["name"], s["n"], s["off"], s["also"]) for s in store.sources()],
                          [("https://a.example/s.json", "A", 3, False, []),
                           ("https://e.example/s.json", "e.example", 5, False, [])])
+        # A list that cannot be read is no sources, never a preloaded set.
         store.state.write_private(store.state.path("sources.json"), "{not json")
-        self.assertEqual(len(store.sources()), len(store.DEFAULT_SOURCES))
+        self.assertEqual(store.sources(), [])
 
 
 class Install(unittest.TestCase):
@@ -1154,8 +1141,8 @@ class Anisette(unittest.TestCase):
         self.assertFalse(anisette.android_adi(self.info(OLD_MAC, "")))
 
     def test_baristores_source_not_answering_keeps_the_picks(self):
-        """The first run of 1.4.3 with BariStore's source not answering: 1.4.2's
-        picks, cached, stay, as that source's."""
+        """Uaococ's source, added by the user, not answering: 1.4.2's picks,
+        cached, stay, as that source's."""
         clear_sources()
         pick = {"source": "BariStore", "source_url": "https://github.com/LiveContainer/LiveContainer/releases",
                 "channel": "stable", "version": "3.8.0", "date": "", "url": "https://x/LiveContainer.ipa", "size": 0,
@@ -1170,10 +1157,7 @@ class Anisette(unittest.TestCase):
         saved = store.get
         store.get = get
         try:
-            # 1.4.2's list: BariStore's source joins it, once.
-            store.save_sources([])
-            store.state.write_private(store.state.path("defaults-seen"),
-                                      "\n".join(u for u, _ in store.DEFAULT_SOURCES if u != store.OWN))
+            store.save_sources([store.source(store.OWN, "uaococ")])
             catalog, listed, _ = store.refresh()
         finally:
             store.get = saved
@@ -2646,6 +2630,24 @@ class DeviceIds(unittest.TestCase):
 
 
 class PageScripts(unittest.TestCase):
+    def test_one_apple_id_page_and_remote_pairing_name(self):
+        # One Apple ID page (ucoooa, 2026-12-26): Setting's account card
+        # pushes it and the sign-in form is on it, no page between; the
+        # Anisette row is drawn the one way, its chosen server's address.
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
+        page = {}
+        for name in ("account.js", "nav.js", "options.js"):
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                page[name] = f.read()
+        self.assertNotIn("VIEWS.signin", page["account.js"])
+        self.assertNotIn("signin", page["nav.js"])
+        self.assertIn("VIEWS.account", page["account.js"])
+        self.assertNotIn("VIEWS.account", page["options.js"])
+        self.assertIn("function anisetteRow()", page["account.js"])
+        self.assertNotIn('t("Manual")', page["account.js"].split("VIEWS.anisette")[0])
+        self.assertIn("Pair remotely on this device", page["options.js"])
+        self.assertNotIn("Pair on this device", page["options.js"])
+
     def test_no_duplicate_top_level_names(self):
         # The page scripts share one global scope: a const in one file and a
         # function of the same name in another is a SyntaxError that kills
@@ -2985,10 +2987,8 @@ class PageScripts(unittest.TestCase):
         self.assertIn("background: var(--card); color: var(--text); white-space: nowrap; }",
                       page["screens.css"])
         # No setup wizard (ucoooa, 2026-12-25): a fresh install opens the
-        # store, sign-in is a page pushed from Setting › Apple ID, and
-        # below iOS 27 the blocked page holds the whole store.
+        # store, and below iOS 27 the blocked page holds the whole store.
         self.assertNotIn("needsSetup", page["nav.js"])
-        self.assertIn("VIEWS.signin", page["account.js"])
         self.assertIn("blockedHtml", page["account.js"])
         self.assertNotIn("switchin", page["account.js"])
         self.assertNotIn("donemark", page["screens.css"])

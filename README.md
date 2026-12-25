@@ -68,8 +68,7 @@ you like) and Open an app with JIT.
 - **JIT with one tap** for emulators and other JIT apps, inside LiveContainer too: tapping LiveContainer's
   row in Apps opens its apps with their updates, and opens one with JIT at once.
 - **JIT scripts:** each app gets the script it needs, as StikDebug's; import your own .js in Setting › JIT scripts.
-- **Sources and updates:** the default source is
-  [uaococ/source](https://raw.githubusercontent.com/uaococ/source/main/apps.json); add your own AltSources,
+- **Sources and updates:** no source is preloaded; add your own AltSources,
   any IPA from Files or a link, beta tracks per app. Import up to 500 sources at once (a TXT or JSON list),
   export them, drag them into your order, turn one off without removing it. A source's news and
   featured-apps list are ignored.

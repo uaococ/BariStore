@@ -25,18 +25,36 @@ function login() {
   letFocusGo();
   actShown("login", { email, password });
 }
-/** Setting › Apple ID › Sign in: its own page, pushed over the Apple ID page. */
-VIEWS.signin = () => {
+/** The Anisette server row, the one way it is shown (ucoooa, 2026-12-26): the
+ *  chosen server's own address, or Automatic when none is chosen. */
+function anisetteRow() {
+  const chosen = S.settings.anisette || "";
+  return navRow("push({kind:'anisette'})", sq("server"), t("Anisette server"),
+    esc(chosen ? chosen.replace(/^https?:\/\//, "") : t("Automatic")));
+}
+function confirmSignOut() {
+  ask({ title: "Sign out?", message: "BariStore forgets this Apple ID session. Installed apps stay.", ok: "Sign out", danger: true,
+    run: () => act("sign_out") });
+}
+/** Setting › Apple ID, the one account page (ucoooa, 2026-12-26: no page
+ *  between Setting and the sign-in form): signed out, the form itself;
+ *  signed in, the account, its App IDs and certificates, sign in again and
+ *  sign out. The Anisette server row is on it either way. */
+VIEWS.account = () => {
   const st = S.setup;
-  return pageHtml(t("Sign in"), `<p class="foot" style="padding-top:0">${t("Sign in with your Apple ID. A free one is enough.")}</p>
+  if (st.signed_in) return pageHtml(t("Apple ID"), `<div class="card"><div class="li"><div class="grow"><div class="ell b" dir="auto">${esc(st.name || st.email)}</div><div class="muted small ell" dir="auto">${esc(st.name ? st.email : st.team_name || st.team)}</div></div></div></div>
+    <div class="card ics" style="margin-top:22px">${navRow("push({kind:'appids'})", sq("idc"), t("App IDs"),
+      S.app_ids?.list && S.app_ids.free ? t("{0} of {1} left", S.app_ids.left, S.app_ids.max) : "")}${navRow("push({kind:'certs'})", sq("cert"), t("Apple certificates"))}${anisetteRow()}</div>
+    <div class="card" style="margin-top:22px"><button class="li tap" onclick="actShown('reauthenticate')"><span class="grow t center">${t("Sign in again")}</span></button>
+      <button class="li tap danger" onclick="confirmSignOut()"><span class="grow t center">${t("Sign out")}</span></button></div>`);
+  return pageHtml(t("Apple ID"), `<p class="foot" style="padding-top:0">${t("Sign in with your Apple ID. A free one is enough.")}</p>
     ${st.devmode === false ? `<div class="notice">${t("Developer Mode is off: turn it on in {0} (the device restarts).", t("Settings › Privacy & Security › Developer Mode"))}</div>` : ""}
     <div class="card" style="margin-top:20px">
       <input class="field" id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="${t("Apple ID email")}" value="${esc(st.email)}">
       <input class="field" id="password" type="password" autocomplete="current-password" placeholder="${t("Password")}"
         onkeydown="if(event.key==='Enter')login()"></div>
     <div class="foot" style="padding-left:16px;padding-right:16px">${t("Your password stays on this device and is never saved.")}</div>
-    <div class="card" style="margin-top:20px">${navRow("push({kind:'anisette'})", sq("server"), t("Anisette server"),
-      S.settings.anisette ? t("Manual") : t("Automatic"))}</div>
+    <div class="card ics" style="margin-top:20px">${anisetteRow()}</div>
     <div class="btns"><button class="btn" onclick="login()">${t("Sign in")}</button></div>`);
 };
 

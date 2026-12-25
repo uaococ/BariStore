@@ -4,8 +4,8 @@
 
 BariStore is an app store for iPhone and iPad that pairs with the device, signs apps with a free Apple ID (or a
 certificate) and installs them, with no computer. This is the **uaococ/BariStore fork**, based on BariStore
-1.6.7: black-and-white, Simplified Chinese only, three tabs (**Source**, **Apps**, **Setting**), the default
-source uaococ/source, and no official workflows running for it. It runs in **a-Shell** or **a-Shell mini**
+1.6.7: black-and-white, Simplified Chinese only, three tabs (**Source**, **Apps**, **Setting**), no
+preloaded source (ucoooa, 2026-12-26), and no official workflows running for it. It runs in **a-Shell** or **a-Shell mini**
 (holzschu/a-shell, App Store) since 1.3.0. How it works:
 `docs/how-it-works.md`; pairing: `docs/pairing.md`; Shortcuts: `docs/shortcut.md`; the old platforms:
 `docs/switching.md`.
@@ -227,10 +227,13 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
 - **Sources** (Setting › Sources): an address is read before it is added (one that does not answer or is no
   AltSource is not, E9), named as it names itself; one source is never listed twice (`store.address`, its
   `identifier`). Import up to 500 at once (pasted, TXT or JSON; "Add N sources?", read 8 at a time, those not read
-  listed at the end: S13, E22), export, drag into order, swipe to turn off (kept, not read, apps hidden) or remove,
-  Suggested to add the default source again. Import and Export are two buttons with icons side by side (E4).
-- **The default source** is uaococ/source (`https://raw.githubusercontent.com/uaococ/source/main/apps.json`),
-  removable like any other; there is no hourly-generated BariStore source and no altsource branch. A
+  listed at the end: S13, E22), export, drag into order, swipe to turn off (kept, not read, apps hidden) or remove.
+  Import and Export are two buttons with icons side by side (E4).
+- **No preloaded source** (ucoooa, 2026-12-26): a fresh install has none, the user adds their own, and a
+  list the user already has is never added to or taken from. uaococ/source
+  (`https://raw.githubusercontent.com/uaococ/source/main/apps.json`) is known only as an installed app's
+  origin and shown first when the user has added it; there is no hourly-generated BariStore source and
+  no altsource branch. A
   source's `featuredApps` and `news` are ignored: Source is one list, every app in the sources' own
   order (ucoooa, 2026-12-23).
 - **Apps** is grouped by how each app was signed: Apple ID above, Certificate below, then Its own

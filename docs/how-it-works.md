@@ -2,8 +2,8 @@
 
 BariStore does on one iPhone or iPad what sideloading tools do from a computer: it pairs with the device, signs
 apps with your Apple ID (or a certificate) and installs them. This is the uaococ/BariStore fork, based on
-BariStore 1.6.7: Simplified Chinese only, black and white, three tabs (Source, Apps, Setting), the default
-source uaococ/source, and no official workflows running for it. It runs in
+BariStore 1.6.7: Simplified Chinese only, black and white, three tabs (Source, Apps, Setting), no
+preloaded source, and no official workflows running for it. It runs in
 [a-Shell](https://apps.apple.com/app/id1473805438)'s own Python 3.13. Pairing in detail:
 [pairing.md](pairing.md); the Shortcuts: [shortcut.md](shortcut.md).
 
@@ -320,14 +320,13 @@ A free Apple ID's profiles last 7 days. **Refresh all** (at the Apple ID group i
 
 ## Sources, updates and other apps
 
-- **Sources** are AltStore-format JSON files, beta tracks included. The default source is uaococ/source
-  (`https://raw.githubusercontent.com/uaococ/source/main/apps.json`), removable like any other; there is
-  no hourly-generated BariStore source. A source's news and featured-apps list are ignored: Source is one
+- **Sources** are AltStore-format JSON files, beta tracks included. No source is preloaded
+  (ucoooa, 2026-12-26): a fresh install has none and the user adds their own; a list the user
+  already has is never added to or taken from. There is no hourly-generated BariStore source. A source's news and featured-apps list are ignored: Source is one
   list, every app in the sources' own order. Icons and screenshots are made small (Pillow) and kept.
 - **Setting › Sources:** add one (it is read first: one that does not answer or is no AltSource is not added),
   import up to 500 at once (pasted, or a TXT or JSON file; each read first), export them as a list, drag them into
-  your order, swipe one to turn it off (kept, not read, its apps hidden) or remove it,
-  and add the default source again. When a-Shell cannot reach the internet at all, Sources and Source say so
+  your order, and swipe one to turn it off (kept, not read, its apps hidden) or remove it. When a-Shell cannot reach the internet at all, Sources and Source say so
   once, instead of an error under every source. Pulling Source down at its top refreshes the sources.
 - **Updates** compare each installed app with its source and its track: only a newer version is an update.
   Apps has no Updates row or page: pulling Apps down at its top checks the sources and BariStore's own
