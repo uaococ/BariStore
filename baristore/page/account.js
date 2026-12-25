@@ -149,8 +149,7 @@ VIEWS.enterprise = (p) => {
   const file = (key, label, accept, icon) => `<button class="li tap" onclick="pickCertificateFile('${key}', '${accept}')">
       ${icon}<div class="grow"><div>${label}</div><div class="muted small ell">${esc(p[key + "Name"] || t("Not chosen"))}</div></div>
       ${p[key] || p[key + "Name"] && key === "archive" ? ic("check", "check") : `<span class="get">${t("Choose")}</span>`}</button>`;
-  return pageHtml(t("Add a certificate"), `<p class="foot" style="padding-top:0">${t("Sign apps with a certificate you have (a .p12 and the .mobileprovision made for it), beside or instead of an Apple ID: Install asks which signs. Nothing is sent to Apple. Apps last as long as the profile; JIT needs an Apple ID's certificate.")}</p>
-    <div class="card ics" style="margin-top:16px">${file("archive", t("Archive (.zip)"), ".zip,application/zip", sq("box"))}
+  return pageHtml(t("Add a certificate"), `<div class="card ics">${file("archive", t("Archive (.zip)"), ".zip,application/zip", sq("box"))}
       ${file("p12", t("Certificate (.p12)"), ".p12,application/x-pkcs12", sq("cert"))}
       ${file("profile", t("Profile (.mobileprovision)"), ".mobileprovision", sq("idc"))}</div>
     <div class="card" style="margin-top:12px"><input class="field" id="entpass" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false"

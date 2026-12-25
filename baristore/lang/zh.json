@@ -471,7 +471,6 @@
  "Search": "搜索",
  "Settings": "设置",
  "Settings › General › Software Update": "设置 › 通用 › 软件更新",
- "Sign apps with a certificate you have (a .p12 and the .mobileprovision made for it), beside or instead of an Apple ID: Install asks which signs. Nothing is sent to Apple. Apps last as long as the profile; JIT needs an Apple ID's certificate.": "用你已有的证书（.p12 和为它制作的 .mobileprovision）签名 App，可与 Apple ID 并用或代替它：安装时会询问用哪个签名。不会向 Apple 发送任何内容。App 的有效期与描述文件相同；JIT 需要 Apple ID 的证书。",
  "Sign apps with a certificate you have, beside or instead of an Apple ID. Install asks which signs.": "用你已有的证书签名 App，可与 Apple ID 并用或代替它。安装时会询问用哪个签名。",
  "Storage": "存储空间",
  "The file": "文件",
