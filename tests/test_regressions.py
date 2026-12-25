@@ -495,12 +495,18 @@ class Changes(unittest.TestCase):
                 if brought:
                     info["UIFileSharingEnabled"] = True
                     info["LSSupportsOpeningDocumentsInPlace"] = True
+                    # The document browser key shows the folder too.
+                    info["UISupportsDocumentBrowser"] = True
                 helpers.make_ipa(path, [("Payload/A.app/Info.plist", plistlib.dumps(info), 0o644),
                                         ("Payload/A.app/A", b"\xcf\xfa\xed\xfe" + b"\0" * 64, 0o755)])
                 ipa, main = install.read_ipa(path, install.Options(file_access=chosen), "TEAM",
                                              lambda *_: None, lambda *_: None)
                 self.assertEqual(main.info.get("UIFileSharingEnabled"), want)
                 self.assertEqual(main.info.get("LSSupportsOpeningDocumentsInPlace"), want)
+                if chosen is None:
+                    self.assertTrue(main.info["UISupportsDocumentBrowser"])
+                else:
+                    self.assertNotIn("UISupportsDocumentBrowser", main.info)
 
 
 if __name__ == "__main__":

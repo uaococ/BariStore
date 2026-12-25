@@ -524,12 +524,18 @@ def read_ipa(ipa_path, opts, team, status, progress):
         bundle.livecontainer_copy(ipa, opts.copy, team)
     main = ipa.main_app()
     # None: a record from before the switch existed; leave the IPA as it is.
+    # UISupportsDocumentBrowser shows the folder in Files too, so it is
+    # taken out either way: the switch writes the two keys above, and
+    # document-browser behaviour is the app's own to declare, not the
+    # switch's to add.
     info = dict(main.info)
-    for key in ("UIFileSharingEnabled", "LSSupportsOpeningDocumentsInPlace") if isinstance(opts.file_access, bool) else ():
-        if opts.file_access:
-            info[key] = True
-        else:
-            info.pop(key, None)
+    if isinstance(opts.file_access, bool):
+        for key in ("UIFileSharingEnabled", "LSSupportsOpeningDocumentsInPlace"):
+            if opts.file_access:
+                info[key] = True
+            else:
+                info.pop(key, None)
+        info.pop("UISupportsDocumentBrowser", None)
     if info != main.info:
         ipa.write_info(main.dir, info)
         main.info = info
