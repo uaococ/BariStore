@@ -2649,23 +2649,28 @@ class PageScripts(unittest.TestCase):
         self.assertNotIn("Pair on this device", page["options.js"])
 
     def test_signin_fields_one_keyboard_and_empty_words(self):
-        # One keyboard for both sign-in fields (ucoooa, 2026-12-26): the
-        # email field is type text, so switching to the password field does
-        # not rebuild the keyboard; both ask for no capitalising, correcting
-        # or spelling. No source added is said with no button onward; the
-        # Apps empty words carry no full stop.
+        # One keyboard for both sign-in fields (ucoooa, 2026-12-26): both
+        # are type text with the email keyboard, the password masked by CSS
+        # instead of type password, whose secure keyboard differs and whose
+        # switch jumped the page and misplaced the caret on the device; both
+        # ask for no capitalising, correcting or spelling. No source added
+        # is said with no button onward; the Apps empty words carry no full
+        # stop.
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
         page = {}
-        for name in ("store.js", "mine.js", "account.js"):
+        for name in ("store.js", "mine.js", "account.js", "base.css"):
             with open(os.path.join(root, name), encoding="utf-8") as f:
                 page[name] = f.read()
         lines = {f: [ln for ln in page["account.js"].splitlines() if f'id="{f}"' in ln][0]
                  for f in ("email", "password")}
-        self.assertIn('type="text"', lines["email"])
-        self.assertIn('type="password"', lines["password"])
         for line in lines.values():
-            for attr in ('autocapitalize="none"', 'autocorrect="off"', 'spellcheck="false"'):
+            for attr in ('type="text"', 'inputmode="email"', 'autocapitalize="none"',
+                         'autocorrect="off"', 'spellcheck="false"'):
                 self.assertIn(attr, line)
+        self.assertIn('autocomplete="username"', lines["email"])
+        self.assertIn('class="field masked"', lines["password"])
+        self.assertIn('autocomplete="current-password"', lines["password"])
+        self.assertIn(".field.masked { -webkit-text-security: disc; }", page["base.css"])
         self.assertIn('t("No source added yet")', page["store.js"])
         self.assertIn('t("No apps installed yet")', page["mine.js"])
         self.assertNotIn('t("No apps installed yet.")', page["mine.js"])

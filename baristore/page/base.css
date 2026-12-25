@@ -305,6 +305,7 @@ img.sq { border-radius: 8px; object-fit: cover; }
 .textbtn.bad { color: var(--bad); }
 .field { width: 100%; padding: 14px 16px; border-radius: 14px; border: 0; background: var(--card); outline: none; font-size: 17px; }
 .field:focus { box-shadow: inset 0 0 0 1.5px var(--acc); }
+.field.masked { -webkit-text-security: disc; }
 .card .field { border-radius: 0; background: none; padding: 14px 16px; }
 .card .field:focus { box-shadow: none; }
 .card .field + .field { background-image: linear-gradient(90deg, transparent 16px, color-mix(in srgb, var(--line) 50%, transparent) 16px, color-mix(in srgb, var(--line) 50%, transparent) calc(100% - 20px), transparent calc(100% - 20px)); background-size: 100% calc(2px / 3); background-repeat: no-repeat; }
