@@ -1,0 +1,22 @@
+{
+  "apiVersion": 1,
+  "id": "org.example.collection",
+  "author": "Example Workshop",
+  "name": "Collection",
+  "version": "1.0.0",
+  "featured": [
+    "com.kdt.livecontainer",
+    "com.SideStore.SideStore"
+  ],
+  "folder": [
+    "com.kdt.livecontainer",
+    "com.SideStore.SideStore"
+  ],
+  "settings": {
+    "featured": true,
+    "folder": true
+  },
+  "commands": {
+    "browse": "featured"
+  }
+}

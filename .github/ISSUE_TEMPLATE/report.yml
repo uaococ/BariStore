@@ -1,0 +1,37 @@
+name: Bug report or feature request
+description: Write the title and description in English. Machine translations are welcome.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **English only for the title and description.** Issues in other languages may be closed automatically.
+        Logs, screenshots and quoted errors can stay in their original language.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Issue type
+      options:
+        - Bug report
+        - Feature request
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Explain the problem or proposal in English. For bugs, include steps to reproduce and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Optional. Include versions, logs or screenshots. Remove personal information and secrets.
+  - type: checkboxes
+    id: language
+    attributes:
+      label: Language
+      options:
+        - label: I wrote the title and description in English.
+          required: true

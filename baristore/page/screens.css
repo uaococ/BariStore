@@ -1,0 +1,485 @@
+/* ---------------------------------------------------------------- featured */
+.shots, .chiprow { display: flex; overflow-x: auto; overscroll-behavior-x: none; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.shots::-webkit-scrollbar, .chiprow::-webkit-scrollbar { display: none; }
+.lock { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 0; position: relative; cursor: pointer; text-align: start; }
+.lock + .lock::before { content: ""; position: absolute; top: 0; inset-inline-start: 68px; inset-inline-end: 20px; height: calc(2px / 3); background: var(--line); opacity: .5; }
+/* Source rows at the Apps rows' smaller size (owner, 2026-12-24): the two
+   lists' names and subtitles match (.approw .b / .small). */
+.lock .nm { font-weight: 600; font-size: 15px; line-height: 1.25; }
+.lock .ds { color: var(--muted); font-size: 12px; line-height: 1.3; }
+.card .lock { padding: 9px 16px; }
+.card .lock + .lock::before { inset-inline-start: 84px; }
+.chiprow { gap: 8px; padding: 2px 20px 10px; scroll-snap-type: none; }
+.chiprow button { flex: none; padding: 5px 12px; border-radius: 999px; background: var(--bg); font-size: 13.5px; font-weight: 600; color: var(--muted);
+  transition: background-color .2s, color .2s; }
+.chiprow button.on { background: var(--acc); color: var(--bg); }
+
+/* ---------------------------------------------------------------- an app's page */
+.dhead { display: flex; gap: 14px; align-items: center; padding: 4px 16px 0; }
+.dhead .col { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.dhead h1 { overflow-wrap: anywhere; font-size: 24px; font-weight: 760; letter-spacing: -.02em; line-height: 1.15; margin: 0; }
+/* The name and its installed badge on one line; a long name wraps, the badge never squeezes. */
+.dhead .titlerow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dhead .titlerow h1 { min-width: 0; }
+.instpill { flex: none; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 600;
+  background: var(--card); color: var(--text); white-space: nowrap; }
+.instpill.upd { background: var(--good-bg); color: var(--good); }
+.dhead .sub { color: var(--muted); font-size: 14px; }
+.dhead .subrow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* The version and size under the name: small, grey, whole (it wraps, never ellipsises). */
+.dhead .vmeta { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; text-align: start; }
+.dhead button.vmeta { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.dhead .vmeta .chev { width: 14px; height: 14px; margin-inline: -2px; flex: none; }
+/* Two equal buttons under the head (owner, 2026-12-23): Install on Home Screen and Install to
+   LiveContainer, same width, height and words; one alone takes the row. */
+.installacts { display: flex; gap: 10px; padding: 14px 16px 0; }
+.installacts .btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 4px; gap: 6px; border-radius: 14px;
+  font-size: clamp(10.5px, 3.7vw, 14.5px); white-space: nowrap; }
+.installacts .btn svg.i { width: 20px; height: 20px; stroke-width: 2.1; flex: none; }
+/* My Apps' heads keep their centred column and stacked buttons. */
+.dhead.ins { align-items: stretch; padding-inline: 20px; }
+.dhead.ins .col { text-align: center; padding: 2px 0; }
+.dhead.ins .subrow { justify-content: center; }
+.dhead .acts { display: flex; flex-direction: column; gap: 4px; margin-top: auto; padding-top: 8px; max-width: 320px; width: 100%; align-self: center; }
+.dhead .btn.dl { min-height: 40px; padding: 0 12px; gap: 6px; border-radius: 13px; font-size: 16px; }
+.dhead .btn.dl svg.i { width: 20px; height: 20px; stroke-width: 2.1; }
+@media (min-width: 700px) {
+  .dhead.ins { justify-content: center; gap: 24px; }
+  .dhead.ins .col { flex: 0 1 320px; }
+  .installacts { max-width: 640px; margin-inline: auto; }
+}
+.lclink { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 24px; color: var(--acc); font-size: 13.5px; font-weight: 600; }
+.lclink svg.i { width: 18px; height: 18px; }
+.shots { gap: 10px; padding: 16px 20px 2px; scroll-padding: 0 20px; }
+.shots .pic { flex: none; position: relative; height: 400px; min-width: 150px; max-width: 82vw; border-radius: 22px; overflow: hidden;
+  background: var(--chip); scroll-snap-align: start; cursor: zoom-in; }
+.shots .pic img { display: block; height: 100%; width: auto; max-width: 82vw; object-fit: cover; }
+.shots .pic::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12); z-index: 1; pointer-events: none; }
+@media (min-width: 700px) { .shots .pic { height: min(520px, 60vh); } }
+.desc { padding: 16px 20px 0; font-size: 15px; line-height: 1.45; }
+.desc p { margin: 0; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.desc.open p { -webkit-line-clamp: unset; display: block; }
+.desc .morebtn { color: var(--acc); font-weight: 600; padding-top: 2px; }
+.desc h3 { font-size: 20px; font-weight: 720; margin: 0 0 6px; display: flex; gap: 8px; align-items: baseline; }
+.desc h3 small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-inline-start: auto; font-size: 13px; font-weight: 500; color: var(--muted); }
+.adv { margin: 18px 16px 0; }
+.installcard { margin-top: 14px; }
+.adv > .li { min-height: 62px; }
+.adv .open { padding: 0 14px 16px; }
+.adv .open .lab { padding: 14px 2px 6px; }
+.adv .open .card { margin: 0; background: var(--bg); }
+.flip { transition: transform .3s var(--spring); }
+.flip.up { transform: rotate(180deg); }
+
+/* ---------------------------------------------------------------- my apps */
+/* Pulled down at its top to check for updates: the spinner over the page, the page following. */
+.pullmark { position: absolute; z-index: 1; top: calc(6px + env(safe-area-inset-top)); left: 0; right: 0;
+  display: grid; place-items: center; opacity: 0; pointer-events: none; }
+.pullmark .spin { position: relative; left: auto; top: auto; }
+/* A count in a circle: tabular figures, each in a cell of one width, so a 1 stands in its middle. */
+.li .val .n { min-width: 24px; height: 24px; border-radius: 12px; background: var(--acc); color: var(--bg); font-size: 13px; display: grid;
+  place-items: center; padding: 0 7px; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* App rows all share one separator (owner, 2026-12-24: the certificate
+   shelf's line looked shorter than the Apple ID shelf's): no thin-row
+   exception, every .card.apps line starts under the app name. */
+.mine { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* ---------------------------------------------------------------- options */
+.acct { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; text-align: start; }
+.avatar { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 22px;
+  background: var(--soft); color: var(--acc); flex: none; }
+.install-options .li > .grow > :first-child { line-height: 1.25; }
+.install-options .li .small { margin-top: 3px; line-height: 1.35; }
+.install-info { margin: 8px 26px 0; }
+@media (max-width: 379px) {
+  .install-options .li { gap: 8px; padding-inline: 12px; --sep: 50px; }
+  .install-options .li > .grow > :first-child { font-size: 15px; }
+}
+.sclist { margin: 12px 16px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.shortcut { background: var(--card); border-radius: 22px; padding: 10px 16px; }
+.shortcut .rowopen { width: 100%; }
+.shortcut p { margin: 0; }
+.actions { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; counter-reset: a; }
+.actions li { counter-increment: a; position: relative; background: var(--chip); border-radius: 12px; padding: 9px 12px; padding-inline-start: 34px; }
+.actions li::before { content: counter(a); position: absolute; inset-inline-start: 12px; top: 9px; font-weight: 700; color: var(--acc); }
+.actions li.plain { counter-increment: none; background: none; padding: 0; }
+.actions li.plain::before { content: none; }
+.shortcut select.pick { max-width: 100%; margin-top: 12px; }
+.shortcut .addhome { margin-top: 14px; }
+.shortcut .addhome + p { margin-top: 8px; }
+.shortcut .disc { display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 8px; padding: 10px 0 2px; font-size: 15px; font-weight: 600; color: var(--acc); text-align: start; }
+.actions li.row { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.actions li.row::before { top: 50%; transform: translateY(-50%); }
+.actions .cmd { background: var(--card); }
+.turn { transition: rotate .3s var(--spring); }
+.turn.on { rotate: 90deg; }
+[dir="rtl"] .turn.on { rotate: -90deg; }
+/* BariStore's icon for the Shortcut, to be kept with a long press (owner, 1.4.0-alpha.2). */
+.scicon { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.scicon img { flex: none; width: 60px; height: 60px; border-radius: 14px; -webkit-touch-callout: default; }
+
+/* ---------------------------------------------------------------- setup */
+.setup { min-height: 100vh; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto;
+  padding: calc(14px + env(safe-area-inset-top)) 22px calc(22px + env(safe-area-inset-bottom)); }
+.setup .top { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.setup .top img { width: 34px; height: 34px; border-radius: 9px; }
+.setup .top b { font-size: 17px; }
+.steps { display: flex; gap: 6px; margin-inline-start: auto; }
+.steps i { width: 8px; height: 8px; border-radius: 4px; background: var(--line); transition: width .35s var(--spring), background-color .3s; }
+.steps i.done { background: var(--acc); opacity: .45; }
+.steps i.on { width: 24px; background: var(--acc); }
+.setup h1 { font-size: 30px; font-weight: 780; letter-spacing: -.025em; line-height: 1.15; margin: 20px 0 0; }
+.setup .lead { color: var(--muted); font-size: 16px; margin: 6px 0 0; }
+.setup .card, .setup .notice { margin-left: 0; margin-right: 0; }
+.setup .end { margin-top: auto; padding-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+/* Pair later (owner, 2026-12-24): small and grey, centred above Start pairing. */
+.setup .textbtn.later { color: var(--muted); font-size: 14px; font-weight: 500; padding: 6px 16px; }
+select:focus, select:focus-visible { outline: none; }
+.status { display: flex; align-items: center; gap: 12px; }
+
+.wait { display: flex; align-items: center; gap: 8px; justify-content: center; color: var(--muted); font-size: 14px; }
+.wait .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); animation: blink 1.6s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+/* Settings, drawn: where Pair with BariStore is. Its colours are Settings' own in either mode. */
+.illu { margin-top: 18px; border-radius: 26px; background: var(--card); padding: 12px; position: relative; }
+.illu .scr { border-radius: 18px; background: #F2F2F2; color: #000; overflow: hidden; font-size: 13px; position: relative; }
+.illu .top2 { display: flex; align-items: center; gap: 2px; padding: 10px 10px 6px; color: #111114; }
+.illu .top2 svg.i { width: 18px; height: 18px; stroke-width: 2.4; }
+.illu .top2 b { flex: 1; text-align: center; color: #000; font-size: 14px; margin-inline-end: 40px; }
+.illu .grp { margin: 6px 10px; border-radius: 11px; background: #fff; overflow: hidden; }
+.illu .r { display: flex; align-items: center; padding: 9px 11px; gap: 8px; position: relative; }
+.illu .r + .r::before { content: ""; position: absolute; top: 0; inset-inline-start: 11px; inset-inline-end: 0; height: .5px; background: rgba(60,60,67,.25); }
+.illu .msw { width: 34px; height: 21px; border-radius: 11px; background: #34C759; margin-inline-start: auto; position: relative; flex: none; }
+.illu .msw::after { content: ""; position: absolute; inset-inline-end: 2px; top: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; }
+.illu .hl { color: #111114; font-weight: 600; }
+.illu .grp:has(.tap) { overflow: visible; }
+.illu .tap { position: absolute; inset-inline-start: 22%; top: 50%; width: 44px; height: 44px; margin: -22px; border-radius: 50%;
+  border: 3px solid #FFB300; animation: tap 1.6s ease-out infinite; }
+@keyframes tap { 0% { transform: scale(.7); opacity: 1; } 70%, 100% { transform: scale(1.25); opacity: 0; } }
+.illu .cap { font-size: 11px; color: #8A8A8E; padding: 2px 21px 10px; }
+.codebox { margin-top: 14px; border-radius: 24px; padding: 14px; text-align: center; background: var(--soft); }
+.codebox .eyebrow { color: var(--acc); }
+.codebox .code { font: 700 44px/1.1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .14em; color: var(--acc); margin-top: 4px; direction: ltr; }
+
+/* ---------------------------------------------------------------- the tab bar, floating; an iPad's sidebar */
+#tabs { position: fixed; z-index: 20; left: 0; right: 0; margin: 0 auto; bottom: max(12px, calc(env(safe-area-inset-bottom) - 20px));
+  width: min(360px, calc(100% - 28px)); height: 62px; padding: 5px; border-radius: 999px; display: flex; background: var(--bar);
+  box-shadow: var(--float); touch-action: none; user-select: none; -webkit-user-select: none; }
+#tabs[hidden] { display: none; }
+/* A tab's home's only: it sinks away as a page slides over the home, and rises with the home (nav.js, place). */
+#tabs { transition: opacity .25s, transform .3s var(--ease); }
+body.deep #tabs { opacity: 0; transform: translateY(24px); pointer-events: none; }
+body.tabslide #tabs { transition: none; }
+body.typing #tabs { visibility: hidden; }
+#tabs button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 10px; font-weight: 600; color: var(--muted); border-radius: 999px; position: relative; z-index: 1; transition: color .25s; }
+#tabs button span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+#tabs button svg.i { width: 25px; height: 25px; stroke-width: 1.8; transition: transform .45s var(--bounce); }
+#tabs button.on { color: var(--acc); }
+#tabs button.press svg.i { transform: scale(.82); transition-duration: .12s; }
+#tabs .lens { position: absolute; top: 5px; bottom: 5px; left: 0; width: 0; border-radius: 999px; background: var(--soft);
+  transition: transform .5s var(--spring); }
+#tabs.dragging .lens { transition: none; }
+.badge { position: absolute; top: 3px; left: 50%; margin-left: 5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+#side { display: none; }
+@media (min-width: 900px) {
+  #tabs { display: none; }
+  #views { inset-inline-start: calc(290px + env(safe-area-inset-left)); }
+  [dir="rtl"] #views { inset-inline-start: calc(290px + env(safe-area-inset-right)); }
+  body.bare #views { left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
+  .pg > .sc > .pc, .pg.deep > .sc > .pc { padding-bottom: 40px; }
+  #side { display: flex; position: fixed; top: 0; bottom: 0; inset-inline-start: 0; z-index: 20; width: calc(290px + env(safe-area-inset-left)); flex-direction: column; gap: 4px;
+    padding: calc(20px + env(safe-area-inset-top)) 14px 18px calc(14px + env(safe-area-inset-left)); background: var(--side); box-shadow: inset -.5px 0 0 var(--line); }
+  [dir="rtl"] #side { width: calc(290px + env(safe-area-inset-right)); padding: calc(20px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 18px 14px;
+    box-shadow: inset .5px 0 0 var(--line); }
+  #side[hidden] { display: none; }
+  #side .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; font-weight: 760; font-size: 20px; }
+  #side .brand img { width: 36px; height: 36px; border-radius: 10px; }
+  #side .it { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 12px; border-radius: 14px; font-weight: 600; font-size: 16px;
+    transition: background-color .2s, color .2s; }
+  #side .it svg.i { color: var(--acc); }
+  #side .it.on { background: var(--btn); color: var(--bg); }
+  #side .it.on svg.i { color: var(--bg); }
+  #side .it .n { margin-inline-start: auto; min-width: 22px; height: 22px; border-radius: 11px; background: var(--bad); color: #fff; font-size: 12px;
+    display: grid; place-items: center; padding: 0 6px; font-variant-numeric: tabular-nums; }
+  #side .ver { margin-top: auto; font-size: 12px; color: var(--muted); padding: 0 12px; }
+  .shots .pic img, .shots .pic { max-width: 60vw; }
+}
+
+/* ---------------------------------------------------------------- what floats over the page */
+/* The view ends at the keyboard's top, so an alert is centred in the space above it, as iOS's is. One taller than that
+   (a device on its side, the keyboard up) scrolls inside the overlay from its top, never cut: `margin: auto` centres
+   what fits and, unlike `place-items`, never pushes the rest above the top. The dim stays put as it scrolls. */
+.ov { position: fixed; inset: 0; z-index: 40; display: flex; overflow-y: auto; overscroll-behavior: contain; padding: 24px; }
+.ov::before { content: ""; position: fixed; inset: 0; background: var(--dim); animation: fade .25s ease-out both; }
+.ov > * { position: relative; flex: none; margin: auto; }
+.ov.out { pointer-events: none; }
+.ov.out::before { animation: fadeout .2s ease-in forwards; }
+.ov.out > * { animation: popout .2s ease-in forwards; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes fadeout { to { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: scale(1.1); } }
+@keyframes popout { to { opacity: 0; transform: scale(.94); } }
+/* An alert, iOS's: a title, a message, buttons side by side or one under another. */
+.alert { width: min(300px, 100%); display: flex; flex-direction: column; border-radius: 22px; background: var(--hud);
+  overflow: hidden; animation: pop .32s var(--spring) both; }
+.alert.wide { width: min(360px, 100%); }
+/* A link's addresses, whole and broken anywhere: a long one never widens the alert (E8). */
+.linkurl { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: var(--bg); color: var(--muted); font-size: 13px;
+  line-height: 1.35; text-align: start; overflow-wrap: anywhere; word-break: break-all; max-height: 30vh; overflow-y: auto; }
+.linkwait { position: relative; height: 34px; margin-top: 6px; }
+.alert .tx { padding: 20px 18px 16px; overflow-y: auto; text-align: center; }
+.alert h3 { font-size: 17px; font-weight: 650; margin: 0 0 4px; }
+.alert p { font-size: 14px; margin: 6px 0 0; }
+.alert .field { background: var(--bg); margin-top: 12px; padding: 11px 12px; font-size: 16px; }
+/* A two-factor code: six boxes in two threes, as iOS asks for Apple's code; one field under them takes the typing
+   (and the code iOS offers above the keyboard). */
+.otp { position: relative; display: flex; justify-content: center; gap: 7px; margin-top: 16px; direction: ltr; }
+.otp span { flex: 1; max-width: 42px; height: 52px; border-radius: 12px; background: var(--bg); display: grid; place-items: center;
+  font: 600 26px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--text); box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow .15s; }
+.otp span:nth-of-type(4) { margin-inline-start: 10px; }
+.otp span.on { box-shadow: inset 0 0 0 2px var(--acc); }
+.otp span.on:empty::after { content: ""; width: 2px; height: 26px; border-radius: 1px; background: var(--acc); animation: caret 1s steps(1) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+.otp input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; background: none; color: transparent;
+  caret-color: transparent; font-size: 16px; }
+.alert .acts { display: flex; border-top: .5px solid var(--line); flex: none; }
+.alert .acts button { flex: 1; min-width: 0; padding: 13px 8px; font-size: 17px; color: var(--acc); text-align: center; }
+.alert .acts button + button { border-inline-start: .5px solid var(--line); }
+.alert .acts.col { flex-direction: column; }
+.alert .acts.col button + button { border-inline-start: 0; border-top: .5px solid var(--line); }
+.alert .acts .main { font-weight: 650; }
+.alert .acts .bad { color: var(--bad); }
+/* A choice of rows (certificates, module installs, links), a row each. */
+.signers { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; text-align: start; }
+.signers .lab { padding: 0; font-size: 12.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; margin: 6px 4px 0; }
+.signer { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; border-radius: 16px; background: var(--bg); text-align: start; }
+.signer .sq { width: 36px; height: 36px; }
+.signer .facts2 { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
+.signer .facts2 span { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--chip); color: var(--text); white-space: nowrap; }
+.signer .facts2 span.low { color: var(--bad); }
+/* The task: a square in the middle, the app's icon in its ring. */
+.hud { width: 232px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 22px 16px 16px;
+  border-radius: 30px; background: var(--hud); text-align: center; animation: pop .35s var(--spring) both; overflow-y: auto; }
+.hud.wide { width: min(330px, 100%); }
+.hud .ring { width: 96px; height: 96px; margin-bottom: 10px; }
+/* Turned from where it rests (a quarter back): a turn to 360° from there jumped back each time (owner, alpha.2). */
+.ring > svg.run { animation: turn 1.1s linear infinite; transform-origin: 50% 50%; }
+@keyframes turn { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+.hud .ring .vl { transition: stroke-dashoffset .24s linear; }
+/* What no app is about (adding an IPA, BariStore starting again): its glyph alone, in the page's colours (owner,
+   1.4.0-alpha.2: no squircle there). */
+.hud .glyph { display: grid; place-items: center; color: var(--acc); }
+.hud .glyph svg.i { width: 34px; height: 34px; stroke-width: 1.8; }
+.hud > .glyph { margin: 6px 0 12px; color: var(--muted); }
+.hud > .glyph svg.i { width: 44px; height: 44px; }
+.hud .state { width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; color: #fff; margin: 4px 0 12px; animation: pop .4s var(--bounce); }
+.hud .state svg.i { width: 34px; height: 34px; stroke-width: 2.6; }
+.hud b { font-size: 17px; font-weight: 700; }
+.hud .msg { font-size: 14px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.hud .elapsed { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); margin-top: 3px; }
+.hud .msg.bad { color: var(--bad); }
+/* A wait the user acts on (Airplane Mode, the loopback VPN): its step pulses to be seen; Check looks at once. */
+.hud .msg.pulse { animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .hud .msg.pulse { animation: none; } }
+.hud .pct { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hud .acts { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 14px; }
+.hud .acts .btn { min-height: 44px; font-size: 16px; padding: 10px 14px; }
+/* Pairing: Settings drawn, the code, what happens. */
+.pairing { width: min(420px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; border-radius: 30px; background: var(--hud); padding: 20px 18px 16px;
+  animation: pop .35s var(--spring) both; }
+.pairing h3 { font-size: 22px; font-weight: 750; margin: 0; letter-spacing: -.02em; }
+.pairing .illu { background: var(--bg); }
+/* The long-press menu: the row lifted, the menu under it. */
+.ctx { position: fixed; inset: 0; z-index: 45; }
+.ctx::before { content: ""; position: absolute; inset: 0; background: var(--dim); animation: fade .2s ease-out both; }
+.ctx .lift { position: absolute; border-radius: 20px; background: var(--card); box-shadow: 0 16px 50px rgba(0,0,0,.25); animation: lift .3s var(--spring) both; }
+.ctx .menu { position: absolute; width: 250px; border-radius: 16px; background: var(--hud); overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.3);
+  animation: menu .32s var(--spring) both; transform-origin: 30px 0; }
+[dir="rtl"] .ctx .menu { transform-origin: calc(100% - 30px) 0; }
+.ctx.out { pointer-events: none; }
+.ctx.out::before { animation: fadeout .18s ease-in forwards; }
+.ctx.out .menu, .ctx.out .lift { animation: popout .18s ease-in forwards; }
+@keyframes lift { from { transform: scale(.97); } 50% { transform: scale(1.03); } }
+@keyframes menu { from { opacity: 0; transform: scale(.6); } }
+.menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; font-size: 16.5px; text-align: start; position: relative; }
+.menu button + button::before { content: ""; position: absolute; top: 0; left: 16px; right: 20px; height: calc(2px / 3); background: var(--line); opacity: .5; }
+.menu button svg.i { margin-inline-start: auto; width: 20px; height: 20px; }
+.menu .gap { height: 8px; background: var(--chip); }
+.menu .gap + button::before { content: none; }
+.menu .bad { color: var(--bad); }
+/* A menu dropped under its button: white, big corners, the rows' icons first, no dim behind it. */
+.dropwrap { position: fixed; inset: 0; z-index: 45; }
+.dropwrap.out { pointer-events: none; }
+.dropwrap.out .dropmenu { animation: popout .18s ease-in forwards; }
+.dropmenu { position: absolute; width: 200px; border-radius: 24px; background: var(--hud); overflow: hidden;
+  box-shadow: var(--float); animation: menu .32s var(--spring) both; transform-origin: calc(100% - 24px) 0; }
+[dir="rtl"] .dropmenu { transform-origin: 24px 0; }
+.dropmenu button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 15px 20px;
+  font-size: 17px; text-align: start; position: relative; }
+.dropmenu button + button::before { content: ""; position: absolute; top: 0; left: 20px; right: 20px;
+  height: calc(2px / 3); background: var(--line); opacity: .5; }
+.dropmenu button svg.i { width: 24px; height: 24px; flex: none; }
+/* Screenshots, full screen. */
+.viewer { position: fixed; inset: 0; z-index: 50; background: #000; animation: fade .2s ease-out both; }
+/* Each one fits the screen and only slides sideways (owner, 1.4.0-alpha.2: a grid let it come at its own size, bigger
+   than the screen, and move up and down). */
+.viewer .strip { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
+  scrollbar-width: none; overscroll-behavior: contain; }
+.viewer .strip::-webkit-scrollbar { display: none; }
+.viewer .strip > div { flex: none; width: 100vw; height: 100%; display: flex; align-items: center; justify-content: center; scroll-snap-align: center;
+  scroll-snap-stop: always; position: relative; padding: calc(56px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+.viewer img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; border-radius: 18px; }
+.viewer .x { position: absolute; z-index: 1; top: calc(10px + env(safe-area-inset-top)); inset-inline-end: calc(14px + max(env(safe-area-inset-left), env(safe-area-inset-right))); width: 36px; height: 36px; border-radius: 50%;
+  background: color-mix(in srgb, currentColor 18%, transparent); color: #fff; display: grid; place-items: center; }
+.viewer .x svg.i { width: 18px; height: 18px; stroke-width: 2.4; }
+.out > .viewer { pointer-events: none; animation: fadeout .2s ease-in forwards; }
+/* A word from BariStore, at the top. */
+.toast { position: fixed; z-index: 60; top: calc(10px + env(safe-area-inset-top)); left: 0; right: 0; margin: 0 auto; width: max-content;
+  max-width: calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)); display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 19px; background: var(--hud);
+  box-shadow: var(--float); font-weight: 600; font-size: 14px; animation: drop .45s var(--spring) both; }
+.toast.bad { color: var(--bad); }
+.toast.out { animation: lift-away .25s ease-in forwards; }
+@keyframes drop { from { opacity: 0; transform: translateY(-140%); } }
+@keyframes lift-away { to { opacity: 0; transform: translateY(-140%); } }
+/* The haptic switch: never seen, clicked by the page (WebKit's switch gives a tap where it can). */
+#haptic { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; }
+/* The Picture in Picture source: rendered (never inside anything hidden), but too small and faint to see. */
+#pipwrap { position: fixed; right: 0; bottom: 0; width: 2px; height: 2px; overflow: hidden; opacity: .02; pointer-events: none; }
+#pipwrap canvas, #pipwrap video { width: 2px; height: 2px; }
+
+/* ---------------------------------------------------------------- motion: one layer at a time */
+/* A press: down quickly, back with a bounce (kept a moment, so a quick tap shows too). */
+.btn, .get, .circ, .li.tap, .lock, .choice, .seg button, .chiprow button, .menu button, .dropmenu button, .alert .acts button, .back,
+.lclink, .shots .pic, .textbtn, select.pick, .acct, #side .it, .viewer .x, .desc .morebtn {
+  transition: transform .45s var(--bounce), background-color .2s, opacity .2s, box-shadow .25s, color .2s; }
+.btn.press, .get.press, .circ.press, select.pick.press, .seg button.press, .chiprow button.press,
+.viewer .x.press { transform: scale(.92); transition-duration: .12s; transition-timing-function: ease-out; }
+.shots .pic.press { transform: scale(.96); transition-duration: .14s; transition-timing-function: ease-out; }
+.li.tap.press, .lock.press, .acct.press, .choice.press, #side .it.press { transform: scale(.98); opacity: .65; transition-duration: .12s; }
+.menu button.press, .dropmenu button.press, .alert .acts button.press { background: var(--chip); transition-duration: .08s; }
+.back.press, .textbtn.press, .lclink.press, .desc .morebtn.press { opacity: .5; transition-duration: .1s; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important; }
+  /* Measure text at its final size even on the first frame. */
+  .large h1, h1.ptitle, .thin .grow.t, .shortcut .addhome span, .dhead .dl span, .rowacts button { transition: none !important; }
+}
+
+.rowopen .b { line-height: 1.2; overflow-wrap: anywhere; }
+.rowopen { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; text-align: start; min-height: 44px; }
+.address { display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: start; }
+.source-actions { display: flex; align-items: center; justify-content: center; margin-top: 12px; }
+.li.endpoint { padding-block: 3px; }
+.li.endpoint .small:empty { display: none; }
+.source-actions button:not(.li) { flex: none; width: 44px; height: 48px; font-size: 21px; text-align: center; color: var(--acc); }
+.lock, .rowopen, .li.tap { appearance: none; min-width: 0; }
+.shortcut .btn.addhome { font-size: 16px; min-height: 46px; padding: 10px 12px; }
+.shortcut .btn.addhome span { min-width: 0; }
+.source-actions button:disabled { opacity: .35; }
+@media (max-width: 374px) {
+  .dhead h1 { font-size: 21px; }
+}
+@media (max-width: 359px) {
+  .swipe .li.tap { gap: 6px; padding-inline: 10px; }
+  .swipe .rowopen { gap: 6px; }
+  .swipe .rowopen .small { font-size: 12px; }
+  .back { min-width: 44px; }
+  .back span { display: none; }
+  .installacts .btn { padding-inline: 2px; }
+}
+/* Host-owned module sheets stay inside the normal alert and its gestures. */
+.mbox { text-align:start; max-height: min(48dvh, 430px); overflow-y:auto; overscroll-behavior:contain; overflow-wrap:anywhere; margin-top:10px; }
+.mbox p { line-height:1.4; }
+.mmeta { display:flex; gap:12px; align-items:center; }
+.micon { width:30px; height:30px; border-radius:7px; object-fit:cover; flex:none; vertical-align:middle; }
+.lclink .micon { width:20px;height:20px;border-radius:5px; }
+.lclink .sq { width:20px;height:20px; }
+.lclink .sq svg.i { width:17px;height:17px; }
+.mgroup { margin-top:20px; }
+.mwarn { color:var(--bad); font-weight:500; font-size:12px; }
+.mpatch { padding:10px 12px; background:var(--bg); border-radius:12px; }
+.mpatch + .mpatch { margin-top:7px; }
+
+.mheading { display:flex; align-items:center; gap:9px; margin:20px 4px 8px; font-weight:600; }
+.mheading .micon { width:23px; height:23px; border-radius:6px; }
+.mheading .sq { width:23px; height:23px; }
+.mheading .sq svg.i { width:20px;height:20px; }
+.mcontrols .grow,.mmeta { overflow-wrap:anywhere; }
+.mrisks { margin:8px 0 0; padding:0; list-style:none; }
+.mrisks li { padding:9px 0; border-top:calc(2px / 3) solid color-mix(in srgb, var(--line) 50%, transparent); line-height:1.35; }
+.mrisks .mhigh { font-weight:700; color:var(--bad); }
+
+/* Owner, 2026-12-23 (.11): Source's pill search box, fully round. */
+.searchbox.pill { height: 44px; margin: 6px 16px 8px; padding: 0 16px; border-radius: 999px; }
+/* The install buttons: white on the grey page, black words, no border (owner, 2026-12-24: no blue anywhere). */
+.installacts .btn.instbtn { background: var(--card); color: var(--acc); position: relative; overflow: hidden; }
+.installacts .btn.instbtn:disabled { opacity: .45; }
+.installacts .btn.instbtn.busy { flex-direction: column; gap: 2px; padding: 6px 4px; color: var(--acc);
+  background: var(--card); opacity: 1; }
+.installacts .btn.instbtn.busy .fillbar { background: color-mix(in srgb, var(--acc) 32%, transparent); }
+/* App rows (owner, 2026-12-24): name and version only (no Bundle ID line:
+   it made the page look cluttered), one size smaller than the default,
+   each on one line cut with an ellipsis. */
+.approw .b { font-size: 15px; line-height: 1.25; }
+.approw .small { font-size: 12px; line-height: 1.3; }
+/* The version line one size smaller still (owner, 2026-12-24). */
+.approw .verline { font-size: 11px; }
+/* An update found (owner, 2026-12-24): the line in green and bold; the
+   pill sits 6 px from the words (was the list's 12). */
+.updline { color: var(--good); font-weight: 700; }
+.card.apps .li:has(> .rowopen) { gap: 6px; }
+.fillbar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--btn);
+  transition: width .35s linear; }
+[dir="rtl"] .fillbar { left: auto; right: 0; }
+.busyline { position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; font-weight: 700; }
+.busystep { position: relative; z-index: 1; max-width: 100%; font-size: 11px; font-weight: 600; opacity: .95; }
+.capspin { width: 15px; height: 15px; flex: none; }
+/* A busy pill (owner, 2026-12-24): the pill's own pale tint stays, the fill
+   a deeper shade of it from the left, and the spinner the iOS activity wheel
+   in the pill's own colour, centred, stepping round. Refreshing keeps the
+   days' grey (amber or red near expiry); updating keeps the update pill's
+   pale green with a green fill, so it does not turn grey once tapped. */
+.get.busy { position: relative; overflow: hidden; }
+.get.days.busy { background: var(--bg); color: var(--text); }
+.get.days.busy.warn { background: var(--warn-bg); color: var(--warn); }
+.get.days.busy.bad { background: var(--bad-bg); color: var(--bad); }
+.get.upd.busy { background: var(--good-bg); color: var(--good); }
+/* The fill's leading edge is a straight vertical cut, AltStore's way; the
+   pill's own round ends come from the container's overflow clip (owner,
+   2026-12-24). */
+.get.days.busy .fillbar { background: color-mix(in srgb, var(--text) 18%, var(--bg)); }
+.get.days.busy.warn .fillbar { background: color-mix(in srgb, var(--warn) 32%, var(--warn-bg)); }
+.get.days.busy.bad .fillbar { background: color-mix(in srgb, var(--bad) 32%, var(--bad-bg)); }
+.get.upd.busy .fillbar { background: color-mix(in srgb, var(--good) 32%, var(--good-bg)); }
+/* Pinned to the pill's exact centre, whatever the fill does (owner,
+   2026-12-24: in the flex row it sat right of centre). */
+.get.busy .capspin { position: absolute; left: 50%; top: 50%; margin: -9px 0 0 -9px; z-index: 1;
+  width: 18px; height: 18px; }
+.get.days.waiting { opacity: .45; }
+/* A task at the top in a small capsule: spinner and its step, the page usable under it. */
+.taskcap { position: fixed; z-index: 55; top: calc(10px + env(safe-area-inset-top)); left: 0; right: 0;
+  margin: 0 auto; width: max-content; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 9px;
+  padding: 7px 7px 7px 14px; border-radius: 999px; background: var(--hud); box-shadow: var(--float);
+  font-weight: 600; font-size: 13.5px; color: var(--acc); animation: drop .45s var(--spring) both; }
+[dir="rtl"] .taskcap { padding: 7px 14px 7px 7px; }
+.taskcap .capmsg { color: var(--text); max-width: 62vw; }
+.taskcap .cappct { font-variant-numeric: tabular-nums; }
+.taskcap .capx { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--chip); color: var(--muted); flex: none; }
+.taskcap .capx svg.i { width: 13px; height: 13px; stroke-width: 2.6; }
+.toast .tact, .taskcap .tact { color: var(--acc); font-weight: 700; padding: 3px 6px; flex: none; white-space: nowrap; }
+/* BariStore not answering: the reconnecting capsule over everything, the page usable under it;
+   stopped for long, it wraps and says what to do (owner, 2026-12-24). */
+#stopped { z-index: 70; }
+#stopped.long { border-radius: 24px; padding: 10px 12px 10px 14px; }
+#stopped.long .capmsg { max-width: 58vw; }
+/* A plain confirmation rises from the bottom, as iOS's action sheet. */
+.ov.sheetwrap { align-items: flex-end; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+.ov.sheetwrap > * { margin: 0 auto; }
+.alert.sheet { width: min(520px, 100%); border-radius: 26px; animation: sheetup .38s var(--spring) both; }
+@keyframes sheetup { from { opacity: 0; transform: translateY(48px); } }
+.alert.sheet .tx { padding: 18px 18px 14px; }
+.alert.sheet .acts button { padding: 16px 8px; }

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>BariStore</title>
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="apple-touch-icon" href="logo.png">
+<style>
+/* The first frame is the page's own background, never white: a-Shell's web view is not opaque, and its reload
+   shows the page before until this one draws. */
+html { background: #F2F2F7; }
+@media (prefers-color-scheme: dark) { html:not([data-theme="light"]) { background: #0C0C10; }
+  html[data-oled]:not([data-theme="light"]) { background: #000; } }
+html[data-theme="dark"] { background: #0C0C10; }
+html[data-theme="dark"][data-oled] { background: #000; }
+</style>
+<script>
+// The theme the page last had (core.js, applyTheme), before anything is drawn; black, the default, at the first run.
+try {
+  const look = JSON.parse(localStorage.getItem("look") || "null"), root = document.documentElement;
+  if (look && look.theme !== "system") root.setAttribute("data-theme", look.theme);
+  if (!look || look.oled) root.setAttribute("data-oled", "");
+} catch (e) {}
+</script>
+<link rel="stylesheet" href="page/base.css">
+<link rel="stylesheet" href="page/screens.css">
+<script defer src="page/core.js"></script>
+<script defer src="page/nav.js"></script>
+<script defer src="page/dialogs.js"></script>
+<script defer src="page/setup.js"></script>
+<script defer src="page/store.js"></script>
+<script defer src="page/sources.js"></script>
+<script defer src="page/mine.js"></script>
+<script defer src="page/options.js"></script>
+<script defer src="page/links.js"></script>
+<script defer src="page/modules.js"></script>
+<script defer src="page/boot.js"></script>
+</head>
+<body>
+<div id="pipwrap"><canvas id="pipcv" width="640" height="352"></canvas><video id="pipvid" muted playsinline webkit-playsinline autopictureinpicture></video></div>
+<label id="haptic" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
+<div id="closing"></div>
+<div id="exit"></div>
+<div id="app">
+<nav id="side" hidden></nav>
+<main id="views"></main>
+<nav id="tabs" hidden></nav>
+</div>
+<div id="ovl"></div>
+</body>
+</html>

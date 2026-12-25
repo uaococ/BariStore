@@ -1,0 +1,416 @@
+/* BariStore's page, as iOS draws its own apps: grouped lists on grey, large titles, a floating tab bar (a sidebar
+   on an iPad), pages that slide in, alerts in the middle. Light for a-Shell's web view (WebKit): no blur anywhere
+   (a backdrop filter is drawn again at every frame), cards with no shadow (1.3.6: a card's blurred shadow was
+   painted again at every frame of an entrance), and what moves is one layer at a time, by transform and opacity. */
+:root {
+  --bg: #F2F2F2; --card: #FFFFFF; --text: #111111; --muted: #868686; --line: #DDDDDD; --chip: #EDEDED; --track: #E5E5E5;
+  --chev: #C0C0C0; --acc: #111114; --btn: #111114; --btn-hi: #2C2C30; --soft: #EDEDEF; --good: #1D9E4B; --warn: #C97A06; --bad: #E0392F; --good-bg: #E8F7EE; --warn-bg: #FCF0DC; --bad-bg: #FBE9E7;
+  --bar: #FFFFFF; --hud: #FFFFFF; --side: #F7F7F7; --dim: rgba(0,0,0,.32);
+  --float: 0 8px 28px rgba(0,0,0,.14), 0 1px 3px rgba(0,0,0,.08), 0 0 0 .5px rgba(0,0,0,.06);
+  --spring: cubic-bezier(.2,.9,.25,1.1); --bounce: cubic-bezier(.34,1.56,.64,1); --ease: cubic-bezier(.32,.72,0,1);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0C0C10; --card: #1B1B20; --text: #F4F4F7; --muted: #9A9AA3; --line: #2E2E35; --chip: #26262C; --track: #39393F;
+  --chev: #55555C; --acc: #F4F4F7; --btn: #F4F4F7; --btn-hi: #FFFFFF; --soft: #2A2A30; --warn: #F0A43A; --bad: #FF6159; --good: #3BCB79; --good-bg: #123524; --warn-bg: #3A2A10; --bad-bg: #3D1B18;
+  --bar: #1F1F25; --hud: #222228; --side: #141418; --dim: rgba(0,0,0,.56);
+  --float: 0 8px 30px rgba(0,0,0,.6), 0 0 0 .5px rgba(255,255,255,.09); color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0C0C10; --card: #1B1B20; --text: #F4F4F7; --muted: #9A9AA3; --line: #2E2E35; --chip: #26262C; --track: #39393F;
+  --chev: #55555C; --acc: #F4F4F7; --btn: #F4F4F7; --btn-hi: #FFFFFF; --soft: #2A2A30; --warn: #F0A43A; --bad: #FF6159; --good: #3BCB79; --good-bg: #123524; --warn-bg: #3A2A10; --bad-bg: #3D1B18;
+  --bar: #1F1F25; --hud: #222228; --side: #141418; --dim: rgba(0,0,0,.56);
+  --float: 0 8px 30px rgba(0,0,0,.6), 0 0 0 .5px rgba(255,255,255,.09); color-scheme: dark; }
+/* Options › Appearance › Black background: dark mode on pure black (OLED). */
+@media (prefers-color-scheme: dark) { :root[data-oled]:not([data-theme="light"]) {
+  --bg: #000; --card: #121215; --chip: #1E1E22; --line: #26262B; --bar: #18181C; --hud: #1A1A1E; --side: #08080A; } }
+:root[data-theme="dark"][data-oled] { --bg: #000; --card: #121215; --chip: #1E1E22; --line: #26262B; --bar: #18181C; --hud: #1A1A1E; --side: #08080A; }
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+/* As an app's: a long press on a text lifts no Copy or Look Up menu (owner, 1.4.0-alpha.1); what is typed and the
+   log can be selected. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, code, .secret { -webkit-user-select: text; user-select: text; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; text-align: inherit; }
+input, textarea, select { font: inherit; color: var(--text); }
+a { color: var(--acc); }
+svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+  flex: none; display: block; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.grow { flex: 1; min-width: 0; }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.b { font-weight: 600; }
+.center { text-align: center; }
+.good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+/* Names and texts the sources write take their own direction (dir="auto"), aligned as the page around them. */
+[dir="rtl"] [dir="auto"] { text-align: right; }
+/* ---------------------------------------------------------------- pages, each a layer (nav.js) */
+/* The store (#app) over the exit screen (#exit), and that over what a quit leaves (#closing). Each page is a layer
+   that scrolls in its own box; what moves is a layer, by its transform. */
+#app, #exit, #closing { position: fixed; inset: 0; background: var(--bg); }
+#app { z-index: 2; }
+#exit { z-index: 1; }
+#closing { z-index: 0; }
+body.exiting #app { visibility: hidden; }
+body.exiting.sliding #app.moving { visibility: visible; }
+body.closed #closing { z-index: 3; }
+body.closed #app, body.closed #exit { visibility: hidden; }
+/* In BariStore's own view (iPhone) the page spans the screen: on its side the sides of the Dynamic Island are kept out of. */
+#views { position: absolute; inset: 0; left: env(safe-area-inset-left); right: env(safe-area-inset-right); overflow: hidden; }
+.pg { position: absolute; inset: 0; isolation: isolate; background: var(--bg); }
+.pg[hidden] { display: none; }
+/* A page shown is a layer before it moves, not made one (and painted whole) in the first frame of a slide: Featured, with
+   its tiles, under an app's page hitched there (owner after alpha.2); WebKit counted 70 ms before, 48 after. */
+.pg:not([hidden]) { will-change: transform; }
+.pg > .sc { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  overscroll-behavior-y: contain; }
+body.locked .pg > .sc { overflow: hidden; }
+.pg > .sc > .pc { max-width: 1000px; margin: 0 auto; padding-bottom: calc(max(12px, calc(env(safe-area-inset-bottom) - 20px)) + 88px); }
+.pg.deep > .sc > .pc { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+/* Setup's pages are as wide as its steps (owner, 1.4.0-alpha.2: on an iPad some were wider): a step's 560 px
+   less its 22 px sides is a page's 548 less its 16 px ones. */
+body.bare .pg > .sc > .pc { max-width: 548px; padding-bottom: 0; }
+body.bare .pg > .pbar { max-width: 548px; margin: 0 auto; }
+.pg > .pbar { position: absolute; z-index: 2; top: 0; left: 0; right: 0; }
+.pg > .pbar:empty { display: none; }
+.pg > .shade { position: absolute; inset: 0; z-index: 3; background: #000; opacity: 0; pointer-events: none; }
+.pg.under > .shade { will-change: opacity; }
+/* The edge of what moves: a soft line of shadow outside it, moved with it (nothing painted again). */
+.moving { will-change: transform; }
+.pg.moving::before, #app.moving::before, #exit.moving::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 14px;
+  background: linear-gradient(to left, rgba(0,0,0,.1), transparent); pointer-events: none; }
+.pg.moving.west::before, #app.moving.west::before { right: auto; left: 100%;
+  background: linear-gradient(to right, rgba(0,0,0,.1), transparent); }
+body.sliding .pg, body.sliding #views { pointer-events: none; }
+.pg.tabin { animation: tabin .26s ease-out backwards; }
+@keyframes tabin { from { opacity: 0; transform: translateY(10px); } }
+/* The exit screen: Quit a red half-circle flush with the left edge at mid-height, its arrow pointing in; Go back a
+   green one at the right (owner after alpha.2: half-circles from the edges, not bands). As WebKit's and a-Shell's
+   swipes, they are the screen's left and right in every language. Each is one tap target. Then what is left once
+   BariStore quits. */
+#exit { direction: ltr; }
+#exit > .half { position: absolute; z-index: 1; top: 50%; margin-top: -72px; width: calc(72px + env(safe-area-inset-left)); height: 144px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #fff; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; }
+#exit > .half b { font-size: 13px; font-weight: 700; text-align: center; line-height: 1.15; white-space: nowrap; }
+#exit > .half svg.i { width: 26px; height: 26px; stroke-width: 2.6; }
+#exit > .half.quit { left: 0; background: var(--bad); border-radius: 0 72px 72px 0; transform-origin: 0 50%;
+  padding-right: 6px; padding-left: env(safe-area-inset-left); }
+#exit > .half.stay { right: 0; background: var(--good); border-radius: 72px 0 0 72px; transform-origin: 100% 50%;
+  padding-left: 6px; padding-right: env(safe-area-inset-right); width: calc(72px + env(safe-area-inset-right)); }
+#exit > .half.press { opacity: .8; }
+[dir="rtl"] #exit > * { direction: rtl; }
+#exit > .exitbox { padding-left: 84px; padding-right: 84px; }
+.exitbox { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: calc(20px + env(safe-area-inset-top)) 32px calc(20px + env(safe-area-inset-bottom)); text-align: center; }
+.exitbox img { border-radius: 15px; }
+.exitbox h2 { margin: 8px 0 0; font-size: 22px; font-weight: 720; letter-spacing: -.02em; max-width: 360px; }
+.exitbox p { margin: 0; max-width: 360px; }
+.exitbox .glyph svg.i { width: 56px; height: 56px; stroke-width: 1.4; color: var(--muted); }
+
+/* ---------------------------------------------------------------- titles and bars */
+/* A tab's home: its title on one line beside its buttons, made smaller where it would not fit (`fitText`; owner,
+   1.4.0-alpha.1: "Öne Çıkanlar" went onto two lines). */
+.large { display: flex; align-items: center; gap: 8px; padding: calc(12px + env(safe-area-inset-top)) 20px 6px; }
+.large h1 { white-space: nowrap; overflow: hidden; }
+.large h1, h1.ptitle { flex: 1; min-width: 0; margin: 0; font-size: 32px; font-weight: 750; letter-spacing: -.025em; line-height: 1.15; }
+h1.ptitle { margin-inline: 20px; padding: 2px 0 6px; }
+.circ { position: relative; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--chip); color: var(--acc);
+  flex: none; }
+.circ svg.i { width: 20px; height: 20px; }
+.circ.addplus { color: var(--text); }   /* a page's + in black, white in dark (owner, 2026-12-24) */
+/* In a page's bar the + keeps Source's distance from the edge: the bar pads 8px, Source's title row 20px. */
+.nav .end .addplus { margin-inline-end: 12px; }
+/* A page's bar: back on the start side, its title in the middle once the page is scrolled. Over the page's box,
+   which keeps its room (.navgap). */
+.navgap, .nav { height: calc(50px + env(safe-area-inset-top)); }
+.nav { position: relative; display: flex; align-items: center; gap: 6px; padding: calc(4px + env(safe-area-inset-top)) 8px 4px;
+  background: var(--bg); transition: box-shadow .2s; }
+.nav.lined { box-shadow: 0 .5px 0 var(--line); }
+.back { display: flex; align-items: center; color: var(--acc); font-size: 17px; padding: 6px 0; padding-inline-end: 8px; max-width: 40%; min-width: 0; }
+.back svg.i { width: 28px; height: 28px; stroke-width: 2.2; }
+.back span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav .mid { position: absolute; left: 0; right: 0; bottom: 4px; height: 42px; margin: 0 auto; width: 50%; display: flex; align-items: center;
+  justify-content: center; gap: 8px; font-weight: 650; font-size: 17px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.nav.lined .mid { opacity: 1; pointer-events: auto; }
+.nav .mid .icon { flex: none; }
+.nav .mid .barname { min-width: 0; }
+.nav .end { margin-inline-start: auto; display: flex; gap: 8px; align-items: center; }
+.nav .late { opacity: 0; transform: scale(.8); transition: opacity .2s, transform .35s var(--bounce); pointer-events: none; }
+.nav.lined .late { opacity: 1; transform: none; pointer-events: auto; }
+.lab { font-size: 13px; color: var(--muted); padding: 20px 32px 6px; text-transform: uppercase; letter-spacing: .01em; }
+.foot { font-size: 13px; color: var(--muted); padding: 7px 32px 0; }
+.foot.verfoot { text-align: center; padding-inline: 16px; }
+/* Setting's check-for-updates row: its progress fills the row (owner, 2026-12-24). */
+.selftitle { flex: none; min-width: 0 !important; }
+.selfupdline { min-width: 0; }
+.selfupdline { display: flex; align-items: center; gap: 8px; }
+.li .val.selfval { font-size: 13px; white-space: nowrap; flex: 0 1 auto; min-width: 0; max-width: 62%; overflow: hidden; text-overflow: ellipsis; margin-inline-start: auto; text-align: end; }
+.li .val.selfval .ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li .val.goodval { color: var(--good); font-weight: 600; }
+.li.selfnew { gap: 8px; }
+.li .t.selfnewtitle { color: var(--good); font-weight: 700; font-size: 15px; letter-spacing: -.2px; }
+.li .t.selfbadtitle { color: var(--bad); font-weight: 700; }
+.get.selfretry { background: var(--bad-bg); color: var(--bad); }
+.li .val.bad { color: var(--bad); }
+.note { font-size: 13px; color: var(--warn); margin-top: 3px; }
+.empty { text-align: center; padding: 26px 16px; color: var(--muted); }
+.notice { margin: 12px 16px 0; padding: 11px 14px; border-radius: 16px; background: var(--card); font-size: 14px;
+  box-shadow: inset 3px 0 0 var(--warn); }
+[dir="rtl"] .notice { box-shadow: inset -3px 0 0 var(--warn); }
+.notice.bad { box-shadow: inset 3px 0 0 var(--bad); }
+[dir="rtl"] .notice.bad { box-shadow: inset -3px 0 0 var(--bad); }
+
+/* ---------------------------------------------------------------- lists */
+.card { background: var(--card); border-radius: 20px; margin: 0 16px; overflow: hidden; }
+.card + .card { margin-top: 12px; }
+.li { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 10px 16px; position: relative; text-align: start; }
+/* Every list separator as Ouro (owner 2026-12-24): fainter, from under the title
+   (--sep) to 20 px short of the card's edge, level with the chevron. */
+.li + .li::before, .li + .more::before { content: ""; position: absolute; top: 0; inset-inline-start: var(--sep, 16px); inset-inline-end: 20px; height: calc(2px / 3); background: var(--line); opacity: .5; }
+.card.ics { --sep: 58px; } .card.apps, .card.grips { --sep: 84px; }
+/* A row swiped toward its start shows its buttons behind it (Sources: Turn off, Remove), as iOS's lists do; swiped
+   most of the way, Remove takes the whole width. The row moves by `translate` alone (a press's scale leaves it
+   alone), a layer of its own while it moves (owner, 1.4.1: the swipe lagged when its button was moved by layout at
+   every frame, and a press's transition took the row's, which jumped back). */
+/* The swipe box is exactly the row/card: it clips its buttons to its own rounded corners (first/last in a
+   card), and the buttons stretch 1px past its top and bottom under that clip, so no sub-pixel white or
+   coloured line can show at either edge (owner, 2026-12-25). */
+.swipe { position: relative; overflow: hidden; isolation: isolate; --aw: 88px; --sep: 84px; }
+.card > .swipe:first-child { border-radius: 20px 20px 0 0; }
+.card > .swipe:last-child { border-radius: 0 0 20px 20px; }
+.card > .swipe:only-child { border-radius: 20px; }
+.swipe + .swipe::before { content: ""; position: absolute; z-index: 2; top: 0; inset-inline-start: var(--sep, 16px); inset-inline-end: 20px; height: calc(2px / 3); background: var(--line); opacity: .5; }
+.swipe > .slide { position: relative; z-index: 1; height: 100%; background: var(--card); touch-action: pan-y; transition: translate .3s var(--ease), background-color .2s; }
+.swipe.open > .slide { translate: calc(-1 * var(--aw)) 0; }
+[dir=rtl] .swipe.open > .slide { translate: var(--aw) 0; }
+.rowacts { position: absolute; inset: -1px 0; display: flex; justify-content: flex-end; visibility: hidden;
+  transition: visibility 0s .3s; }
+.swipe.open .rowacts, .swipe.drag .rowacts { visibility: visible; transition: none; }
+.rowacts button { flex: none; width: 88px; height: 100%; display: grid; place-items: center; padding: 0; overflow: hidden; color: #fff;
+  font-size: 13px; font-weight: 600; line-height: 1.15; text-align: center; transition: width .2s var(--ease), padding .2s var(--ease); }
+.rowacts .off { background: #FF9500; }
+.rowacts .del { background: var(--bad); }
+.swipe.full .rowacts .off { width: 0; padding: 0; }
+.swipe.full .rowacts .del { flex: 1; width: auto; }
+.swipe.drag > .slide { transition: none; }
+.swipe.drag > .slide, .swipe.settle > .slide { will-change: translate; }
+/* Held, a row is lit as iOS's lists light it: a press's fade showed the red through it (owner, 1.4.0). */
+.swipe > .slide.press { transform: none; opacity: 1; background: var(--chip); }
+/* A source's handle: dragged, the row lifts and follows the finger, the others make room (Sources). */
+.grip { flex: none; display: grid; place-items: center; width: 34px; height: 44px; margin: -10px 0 -10px -8px; color: var(--muted);
+  touch-action: none; cursor: grab; }
+[dir=rtl] .grip { margin: -10px -8px -10px 0; }
+.grip svg.i { width: 20px; height: 20px; }
+.sorting > .swipe { transition: translate .2s var(--ease); }
+.sorting > .swipe.lifted { z-index: 5; transition: none; box-shadow: 0 0 0 .5px var(--line); }
+.sorting > .swipe.lifted > .slide { background: var(--chip); }
+.sorting > .swipe.lifted.drop { transition: translate .2s var(--ease); }
+.sorting > .swipe::before { display: none; }
+.addsrc { display: flex; align-items: center; padding-inline-end: 12px; }
+.addsrc .field { flex: 1; min-width: 0; }
+.get.loading { position: relative; color: transparent; }
+.li .t { font-size: 16px; }
+.li .val { color: var(--muted); font-size: 14.5px; text-align: end; max-width: 55%; }
+/* A row's words go to a second line before they are cut, and its value leaves the label its room. */
+.li.tap > .t, .li.tap > .val:not(.ell) { line-height: 1.25; overflow-wrap: break-word; }
+.li.tap > .t:has(+ .val) { min-width: 40%; }
+.li.tap > .t + .val { flex: 0 1 auto; min-width: 0; }
+.li.tap > .t + .val.selfval { flex: 0 1 auto; min-width: 0; }
+.li.danger .t, .li.danger { color: var(--bad); }
+.li.act .t { color: var(--acc); }
+.chev { width: 24px; height: 24px; margin-inline: -4px; color: var(--chev); stroke-width: 1.95; }
+[dir="rtl"] .chev, [dir="rtl"] .back svg.i { transform: scaleX(-1); }
+/* Every row icon bare as Ouro (owner, 2026-12-24): a black line icon with
+   no grey square behind it, on every page. */
+.sq { width: 30px; height: 30px; display: grid; place-items: center; flex: none; color: var(--text); }
+.sq svg.i { width: 23px; height: 23px; stroke-width: 1.4; }
+/* Each glyph scaled so its bounding box covers the same area (the drawings
+   leave different margins in their 24 box: puzzle/cert/phone are narrow,
+   cmd/update fill it), stroke compensated so the line weight stays one. */
+.sq-layers svg.i { transform: scale(0.99); stroke-width: 1.42; }
+.sq-puzzle svg.i { transform: scale(1.19); stroke-width: 1.18; }
+.sq-link svg.i { transform: scale(1.05); stroke-width: 1.33; }
+.sq-phone svg.i { transform: scale(1.12); stroke-width: 1.25; }
+.sq-cert svg.i { transform: scale(1.24); stroke-width: 1.13; }
+.sq-sliders svg.i { transform: scale(1.01); stroke-width: 1.38; }
+.sq-code svg.i { transform: scale(1.08); stroke-width: 1.29; }
+.sq-cmd svg.i { transform: scale(0.9); stroke-width: 1.56; }
+.sq-box svg.i { transform: scale(0.95); stroke-width: 1.47; }
+.sq-update svg.i { transform: scale(0.9); stroke-width: 1.56; }
+.sq-idc svg.i { transform: scale(1.05); stroke-width: 1.33; }
+.sq-plus svg.i { transform: scale(1.16); stroke-width: 1.21; }
+.sq-shield svg.i { transform: scale(0.95); stroke-width: 1.47; }
+.sq-share svg.i { transform: scale(1.02); stroke-width: 1.37; }
+.sq-refresh svg.i { transform: scale(1.01); stroke-width: 1.39; }
+.sq-folder svg.i { transform: scale(1.02); stroke-width: 1.37; }
+.sq-watch svg.i { transform: scale(1.17); stroke-width: 1.2; }
+.sq-warn svg.i { transform: scale(0.91); stroke-width: 1.54; }
+.sq-trash svg.i { transform: scale(1.01); stroke-width: 1.39; }
+.sq-server svg.i { transform: scale(0.98); stroke-width: 1.43; }
+.sq-cpu svg.i { transform: scale(0.85); stroke-width: 1.65; }
+.sq-wifi svg.i { transform: scale(1.15); stroke-width: 1.22; }
+.sq-person svg.i { transform: scale(0.98); stroke-width: 1.43; }
+.sq-moon svg.i { transform: scale(1.01); stroke-width: 1.39; }
+.sq-loop svg.i { transform: scale(0.93); stroke-width: 1.51; }
+.sq-key svg.i { transform: scale(0.98); stroke-width: 1.43; }
+.sq-ipa svg.i, .sq-file svg.i { transform: scale(1.02); stroke-width: 1.37; }
+.sq-image svg.i { transform: scale(0.95); stroke-width: 1.47; }
+.sq-grid svg.i { transform: scale(0.95); stroke-width: 1.47; }
+.sq-bag svg.i { transform: scale(1.12); stroke-width: 1.25; }
+.sq.srcicon { position: relative; overflow: hidden; border-radius: 8px; }
+.sq.srcicon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+img.sq { border-radius: 8px; object-fit: cover; }
+.tag { font-size: 12px; color: var(--muted); font-weight: 400; margin: 0 6px; }
+/* A certificate value on the title's own line, right-aligned like Until's; a tap copies it
+   whole. An extension profile's App ID likewise stays on one line. */
+.copyline .copyk { flex: none; }
+/* Specificity must beat `.li.tap > .t + .val` above, or the value shrinks
+   to its words and sits mid-row instead of flush right (owner, 2026-12-25).
+   A long value wraps whole, right-aligned, never ellipsised. */
+.li.tap.copyline > .val { flex: 1; min-width: 0; max-width: none; font-size: 14.5px;
+  text-align: end; overflow-wrap: anywhere; }
+/* Pairing and loopback: a state capsule, a pale ground with dark words, text only; every label
+   three words, one fixed width flush right on all four rows, so a change of state never moves
+   anything (owner, 2026-12-25). */
+.li.status .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.statechip { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 56px; border-radius: 999px; padding: 3px 6px;
+  font-size: 11.5px; font-weight: 600; white-space: nowrap; background: var(--bg); color: var(--muted); }
+.statechip.good { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+.statechip.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.statechip.bad { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+.pairbtn { flex: none; color: var(--acc); font-weight: 600; font-size: 15px; padding: 6px 2px; }
+.pairbtn.bad { color: var(--bad); }
+
+/* ---------------------------------------------------------------- controls */
+/* Small pills (owner, 2026-12-24): the page's own grey on a white card, the days pill's type
+   (13.5px, semibold, never extra-bold); semantic tints (days warn/bad, update green) keep theirs.
+   One size down from 74x30/15px at the owner's word (.60): 64x26, type 13.5px. */
+.get { flex: none; min-width: 64px; height: 26px; padding: 0 13px; border-radius: 999px; background: var(--bg); color: var(--acc);
+  font-weight: 600; font-size: 13.5px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+.get svg.i { width: 15px; height: 15px; stroke-width: 2.2; }
+.get.fill { background: linear-gradient(180deg, var(--btn-hi), var(--btn)); color: var(--bg); }
+.btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; padding: 12px 18px;
+  border-radius: 999px; font-weight: 650; font-size: 17px; text-align: center; color: var(--bg);
+  background: linear-gradient(180deg, var(--btn-hi), var(--btn)); }
+.btn.sec { background: var(--bg); color: var(--text); font-weight: 600; }
+.btn.bad { background: var(--bg); color: var(--bad); font-weight: 600; }
+.btn:disabled { opacity: .5; }
+.btns { display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 0; }
+.textbtn { display: block; width: 100%; text-align: center; color: var(--acc); font-weight: 600; padding: 14px 16px; }
+.textbtn.bad { color: var(--bad); }
+.field { width: 100%; padding: 14px 16px; border-radius: 14px; border: 0; background: var(--card); outline: none; font-size: 17px; }
+.field:focus { box-shadow: inset 0 0 0 1.5px var(--acc); }
+.card .field { border-radius: 0; background: none; padding: 14px 16px; }
+.card .field:focus { box-shadow: none; }
+.card .field + .field { background-image: linear-gradient(90deg, transparent 16px, color-mix(in srgb, var(--line) 50%, transparent) 16px, color-mix(in srgb, var(--line) 50%, transparent) calc(100% - 20px), transparent calc(100% - 20px)); background-size: 100% calc(2px / 3); background-repeat: no-repeat; }
+[dir="rtl"] .card .field + .field { background-image: linear-gradient(270deg, transparent 16px, color-mix(in srgb, var(--line) 50%, transparent) 16px, color-mix(in srgb, var(--line) 50%, transparent) calc(100% - 20px), transparent calc(100% - 20px)); }
+textarea.field { resize: vertical; min-height: 140px; line-height: 1.4; }
+.searchbox { display: flex; align-items: center; gap: 8px; height: 40px; margin: 4px 16px 6px; padding: 0 10px; border-radius: 12px;
+  background: var(--chip); color: var(--muted); }
+.searchbox svg.i { width: 18px; height: 18px; }
+.searchbox input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font-size: 17px; }
+.searchbox input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.clearq { flex: none; width: 20px; height: 20px; border: 0; border-radius: 50%; padding: 0; display: grid;
+  place-items: center; background: var(--muted); color: var(--bg); opacity: .55; }
+.clearq svg.i { width: 11px; height: 11px; stroke-width: 3; }
+.clearq[hidden] { display: none; }
+select.pick { appearance: none; -webkit-appearance: none; font-size: 13.5px; color: var(--acc); background: var(--bg);
+  border: 0; border-radius: 999px; padding: 4px 11px; max-width: 66%; font-weight: 600; text-overflow: ellipsis; }
+/* A switch, iOS's; `switch` on its input gives the device's own tap where WebKit has it (iOS 18). */
+.switch { position: relative; width: 51px; height: 31px; flex: none; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; }
+.switch span { position: absolute; inset: 0; border-radius: 31px; background: var(--track); transition: background-color .25s; }
+.switch span::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 27px; height: 27px; border-radius: 999px;
+  background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.2), 0 0 0 .5px rgba(0,0,0,.04);
+  transition: transform .45s var(--bounce), width .25s var(--spring); }
+.switch input:checked + span { background: var(--good); }
+.switch input:checked + span::after { transform: translateX(20px); }
+[dir="rtl"] .switch input:checked + span::after { transform: translateX(-20px); }
+.switch input:disabled + span { opacity: .45; }
+.switch.press input:not(:disabled) + span::after { width: 35px; }
+.switch.press input:checked:not(:disabled) + span::after { transform: translateX(12px); }
+[dir="rtl"] .switch.press input:checked:not(:disabled) + span::after { transform: translateX(-12px); }
+.seg { display: flex; padding: 2px; border-radius: 10px; background: var(--chip); margin: 0 16px; }
+.seg button { flex: 1; min-width: 0; padding: 7px 6px; border-radius: 8px; font-size: 14px; font-weight: 600; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color .2s, box-shadow .2s; }
+.seg button.on { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04); }
+.choice { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 12px 14px; margin-top: 8px; border-radius: 18px;
+  background: var(--card); box-shadow: inset 0 0 0 1px var(--line); text-align: start; }
+.choice.on { box-shadow: inset 0 0 0 2px var(--acc); background: var(--soft); }
+.radio { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line); flex: none; margin-top: 1px;
+  transition: box-shadow .35s var(--bounce); }
+.choice.on .radio { box-shadow: inset 0 0 0 7px var(--acc); animation: dot .45s var(--bounce); }
+@keyframes dot { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } }
+.check { color: var(--acc); width: 20px; height: 20px; stroke-width: 2.6; }
+.cmd { display: flex; align-items: center; gap: 8px; background: var(--bg); border-radius: 12px; padding: 8px 12px; padding-inline-end: 8px; margin: 6px 0; }
+.cmd code { flex: 1; min-width: 0; font: 13px/1.3 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+.secret { font: 600 22px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .06em; text-align: center; padding: 12px;
+  background: var(--chip); border-radius: 12px; margin: 10px 0 0; user-select: all; -webkit-user-select: all; }
+input.picker { position: fixed; left: -9999px; top: 0; opacity: 0; }
+
+/* ---------------------------------------------------------------- app icons and pictures */
+.icon { position: relative; flex: none; width: 56px; height: 56px; border-radius: 13px; overflow: hidden; display: grid; place-items: center;
+  background: linear-gradient(#3A3A3E, #111114); color: #fff; font-weight: 700; font-size: 22px; }
+.icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--card); }
+.icon::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12); z-index: 1; pointer-events: none; }
+.i30 { width: 30px; height: 30px; border-radius: 7px; font-size: 13px; }
+.i44 { width: 44px; height: 44px; border-radius: 10px; font-size: 18px; }
+.i64 { width: 64px; height: 64px; border-radius: 15px; }
+.i72 { width: 72px; height: 72px; border-radius: 18px; font-size: 28px; }
+.i120 { width: 120px; height: 120px; border-radius: 27px; font-size: 45px; }
+.i140 { width: 140px; height: 140px; border-radius: 32px; font-size: 52px; }
+.i20 { width: 20px; height: 20px; border-radius: 5px; font-size: 9px; }
+/* Pictures fade in once loaded; a spinner turns until then. */
+img.fade { opacity: 0; transition: opacity .3s ease-out; }
+img.fade.ok { opacity: 1; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* The iOS activity wheel: eight equal-width round-ended spokes (an SVG mask,
+   so a spoke is the same width at the centre as at the rim: a conic-gradient
+   wedge is not, owner 2026-12-24), fading round from the bright head and
+   stepping round, eight spokes measured off Ouro (owner 2026-12-24: twelve was too many, then too thin: spoke width 0.12 of the wheel, inner hole 0.37, spoke length 0.32). The colour is the element's own, through the mask. */
+.loading::after, .spin, .capspin { background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23000%22%20stroke-width%3D%222.7%22%20stroke-linecap%3D%22round%22%3E%3Cline%20x1%3D%2212.00%22%20y1%3D%226.60%22%20x2%3D%2212.00%22%20y2%3D%222.35%22%20stroke-opacity%3D%221.00%22%2F%3E%3Cline%20x1%3D%2215.82%22%20y1%3D%228.18%22%20x2%3D%2218.82%22%20y2%3D%225.18%22%20stroke-opacity%3D%220.90%22%2F%3E%3Cline%20x1%3D%2217.40%22%20y1%3D%2212.00%22%20x2%3D%2221.65%22%20y2%3D%2212.00%22%20stroke-opacity%3D%220.80%22%2F%3E%3Cline%20x1%3D%2215.82%22%20y1%3D%2215.82%22%20x2%3D%2218.82%22%20y2%3D%2218.82%22%20stroke-opacity%3D%220.70%22%2F%3E%3Cline%20x1%3D%2212.00%22%20y1%3D%2217.40%22%20x2%3D%2212.00%22%20y2%3D%2221.65%22%20stroke-opacity%3D%220.60%22%2F%3E%3Cline%20x1%3D%228.18%22%20y1%3D%2215.82%22%20x2%3D%225.18%22%20y2%3D%2218.82%22%20stroke-opacity%3D%220.50%22%2F%3E%3Cline%20x1%3D%226.60%22%20y1%3D%2212.00%22%20x2%3D%222.35%22%20y2%3D%2212.00%22%20stroke-opacity%3D%220.40%22%2F%3E%3Cline%20x1%3D%228.18%22%20y1%3D%228.18%22%20x2%3D%225.18%22%20y2%3D%225.18%22%20stroke-opacity%3D%220.30%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20stroke%3D%22%23000%22%20stroke-width%3D%222.7%22%20stroke-linecap%3D%22round%22%3E%3Cline%20x1%3D%2212.00%22%20y1%3D%226.60%22%20x2%3D%2212.00%22%20y2%3D%222.35%22%20stroke-opacity%3D%221.00%22%2F%3E%3Cline%20x1%3D%2215.82%22%20y1%3D%228.18%22%20x2%3D%2218.82%22%20y2%3D%225.18%22%20stroke-opacity%3D%220.90%22%2F%3E%3Cline%20x1%3D%2217.40%22%20y1%3D%2212.00%22%20x2%3D%2221.65%22%20y2%3D%2212.00%22%20stroke-opacity%3D%220.80%22%2F%3E%3Cline%20x1%3D%2215.82%22%20y1%3D%2215.82%22%20x2%3D%2218.82%22%20y2%3D%2218.82%22%20stroke-opacity%3D%220.70%22%2F%3E%3Cline%20x1%3D%2212.00%22%20y1%3D%2217.40%22%20x2%3D%2212.00%22%20y2%3D%2221.65%22%20stroke-opacity%3D%220.60%22%2F%3E%3Cline%20x1%3D%228.18%22%20y1%3D%2215.82%22%20x2%3D%225.18%22%20y2%3D%2218.82%22%20stroke-opacity%3D%220.50%22%2F%3E%3Cline%20x1%3D%226.60%22%20y1%3D%2212.00%22%20x2%3D%222.35%22%20y2%3D%2212.00%22%20stroke-opacity%3D%220.40%22%2F%3E%3Cline%20x1%3D%228.18%22%20y1%3D%228.18%22%20x2%3D%225.18%22%20y2%3D%225.18%22%20stroke-opacity%3D%220.30%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+  animation: spin 1s steps(8) infinite; }
+.loading::after, .spin { content: ""; position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px;
+  color: var(--acc); }
+/* Not while a page slides: each turning ring is drawn again at every frame of it, and an app's page, with its icon and
+   five screenshots still loading, had the slide at 20 frames in 0.5 s (WebKit; 26-28 without, owner after alpha.2:
+   Featured to an app and back was not smooth). They come back as it ends. */
+body.sliding .loading::after { display: none; }
+.icon.loading { color: transparent; }
+.icon.loading::after { color: #fff; }
+.more { position: relative; height: 56px; }
+.li.reading .spin { position: relative; left: auto; top: auto; margin: 0 6px; flex: none; }
+.li.reading { min-height: 44px; }
+.get.danger { color: var(--bad); }
+/* My Apps' pill: the days an app has left on a tint of its time's colour (a tap refreshes it;
+   owner chose the pale green, 2026-12-23); an update waiting is on the page background instead, its words green (owner, 2026-12-24). */
+.get.days.good { background: var(--bg); color: var(--text); }
+.get.days.warn { background: var(--warn-bg); color: var(--warn); }
+.get.days.bad { background: var(--bad-bg); color: var(--bad); }
+.get.upd { background: var(--good-bg); color: var(--good); }
+.get.days, .get.upd { font-weight: 600; }
+/* My Apps' shelves (owner, 2026-12-24): a small title over each card, Refresh all plain grey
+   words at the Apple ID shelf's right, close over its card. The head is inset to the card's
+   content (the card's 16 px and a row's own 16 px, as .lab is), so the title lines up with the
+   rows' icons and Refresh all's right edge with the rows' right side. */
+.large.appshead { align-items: flex-end; padding-bottom: 0; }
+.sechead { display: flex; align-items: flex-end; justify-content: space-between;
+  margin: 16px 32px 8px; font-size: 15px; font-weight: 700; line-height: 20px; }
+.sechead .refreshall { padding: 0 0 1px 12px; font-size: 14px; }
+.refreshall { flex: none; background: none; border: none; padding: 6px 0 6px 12px; color: var(--muted);
+  font-size: 16px; font-weight: 600; white-space: nowrap; }
+.get.danger:disabled { opacity: .5; }
+.li .vers { overflow-wrap: anywhere; }
+/* A task's ring, turning or filling around its app's icon. */
+.ring { position: relative; flex: none; display: grid; place-items: center; }
+.ring > svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+[dir="rtl"] .ring > svg { transform: rotate(-90deg) scaleY(-1); }
+.ring .trk { stroke: var(--track); fill: none; }
+.ring .vl { fill: none; stroke-linecap: round; }
