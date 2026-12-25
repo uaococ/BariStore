@@ -58,9 +58,9 @@ function srcErrors() {
   return [...by].map(([error, names]) => `${names.map(esc).join(", ")}: ${esc(tr(error))}`).join("<br>");
 }
 VIEWS.sources = (p) => pageHtml(t("Sources"), `
-    ${C.sources.length + activeModules("featured").length > 1 ? `<label class="searchbox pill">${ic("search")}<input type="search" autocomplete="off" autocorrect="off" spellcheck="false"
+    ${C.sources.length + activeModules("featured").length > 1 ? `<label class="searchbox pill">${ic("search")}<input type="text" inputmode="email" enterkeyhint="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
       placeholder="${t("Search sources")}" value="${esc(p.q || "")}" oninput="cur().q = this.value; this.parentElement.querySelector('.clearq').hidden = !this.value; morph($('#srclist'), srcList(cur()))"><button type="button" class="clearq" aria-label="${t("Clear")}" ${p.q ? "" : "hidden"} onclick="const i=this.parentElement.querySelector('input');i.value='';i.dispatchEvent(new Event('input'));i.focus()">${ic("x")}</button></label>` : ""}
-    ${lab(t("Add a source"))}<div class="card addsrc"><input class="field" id="srcurl" type="url" dir="ltr" autocapitalize="none" spellcheck="false"
+    ${lab(t("Add a source"))}<div class="card addsrc"><input class="field" id="srcurl" type="text" inputmode="email" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false"
       placeholder="https://example.com/apps.json" ${p.adding ? "disabled" : ""} onkeydown="if(event.key==='Enter')addSource(this.value)">
       <button class="get${p.adding && p.adding === p.typed ? " loading" : ""}" ${p.adding ? "disabled" : ""} onclick="addSource($('#srcurl').value)">${p.adding && p.adding === p.typed ? "" : t("Add")}</button></div>
     <div id="srclist">${srcList(p)}</div>`);
@@ -100,7 +100,7 @@ VIEWS.source = (p) => {
       <span class="small muted">${i + 1}/${active.length}</span>
       <button aria-label="${t("Move down")}" onclick="moveSource(1)" ${i + 1 < active.length ? "" : "disabled"}>↓</button></div>` : ""}
     ${s.off ? `<div class="empty">${t("This source is disabled: it is not read and its apps are not shown.")}</div>` : `
-    ${count > 8 ? `<label class="searchbox pill" style="margin-top:12px">${ic("search")}<input type="search" autocomplete="off" autocorrect="off" spellcheck="false"
+    ${count > 8 ? `<label class="searchbox pill" style="margin-top:12px">${ic("search")}<input type="text" inputmode="email" enterkeyhint="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
       placeholder="${t("Search apps")}" value="${esc(p.q || "")}" oninput="const q = cur(); q.q = this.value; q.shown = BATCH; this.parentElement.querySelector('.clearq').hidden = !this.value; morph($('#srcapps'), sourceRows(q))"><button type="button" class="clearq" aria-label="${t("Clear")}" ${p.q ? "" : "hidden"} onclick="const i=this.parentElement.querySelector('input');i.value='';i.dispatchEvent(new Event('input'));i.focus()">${ic("x")}</button></label>` : ""}
     ${lab(plural(count, "app"))}<div id="srcapps">${sourceRows(p)}</div>`}
     `);

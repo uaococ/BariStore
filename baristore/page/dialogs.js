@@ -245,7 +245,7 @@ function questionHtml(q) {
   return `<div class="alert wide"><div class="tx"><h3 dir="auto">${esc(tr(q.title))}</h3><p>${esc(tr(q.message))}</p>
     ${q.kind === "choice" || ways ? "" : code ? otpHtml(q) : q.kind === "password"
       ? `<input class="field" id="answer" type="password" autocomplete="current-password" maxlength="200" aria-label="${t("Password")}">`
-      : `<input class="field" id="answer" maxlength="200">`}
+      : `<input class="field" id="answer" inputmode="email" maxlength="200">`}
 </div>
     <div class="acts col">${buttons}</div></div>`;
 }

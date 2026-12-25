@@ -395,7 +395,7 @@ function pickP12() {
     let password = "";
     ask({ title: t("Import a certificate"), ok: t("Import"),
       html: `<p class="ell b">${esc(name)}</p><p class="muted">${t("The password BariStore showed when it exported the file.")}</p>
-        <input class="field" id="p12pass" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Password")}">`,
+        <input class="field" id="p12pass" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Password")}">`,
       check: () => { password = ($("#p12pass")?.value || "").trim(); if (!password) toast("Enter the file's password.", true); return !!password; },
       run: () => actShown("import_certificate", { base64, password }) });
   });

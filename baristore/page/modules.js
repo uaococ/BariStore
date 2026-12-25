@@ -63,7 +63,7 @@ function choosePreference(id,key) {
   const r=moduleById(id),pref=r.manifest.preferences[key],save=value=>moduleCall("preference",{id,key,value});
   if(pref.choices)return modulePick(pref.title,pref.choices.map(name=>({name,run:()=>save(name)})));
   let value;
-  ask({title:pref.title,ok:t("Done"),html:`<input id="modpref" class="field" maxlength="200" aria-label="${esc(pref.title)}" value="${esc(r.preferences[key])}">`,
+  ask({title:pref.title,ok:t("Done"),html:`<input id="modpref" class="field" inputmode="email" maxlength="200" aria-label="${esc(pref.title)}" value="${esc(r.preferences[key])}">`,
     check:()=>{value=$("#modpref").value.trim();return true;},run:()=>save(value)});
 }
 function removeModule(id) {
@@ -88,7 +88,7 @@ function addModule() {
 function moduleAddress(repo) {
   let value;
   ask({title:repo?t("Add repository"):t("Add module"),ok:t("Continue"),
-    html:`<input id="modurl" class="field" type="url" autocapitalize="none" placeholder="https://example.org/${repo?"catalog.json":"module.bsm"}">`,
+    html:`<input id="modurl" class="field" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://example.org/${repo?"catalog.json":"module.bsm"}">`,
     check:()=>{value=document.getElementById("modurl").value.trim();return value.startsWith("https://");},
     run:()=>repo?moduleCall("repo",{value}):reviewModule({url:value})});
 }
@@ -308,7 +308,7 @@ function moduleOffer(a){
 function renameApp(){
   const p=cur(), o=p.opts;
   let name="";
-  ask({title:t("Rename App"),html:`<input id="renameField" class="field" maxlength="80" value="${esc(o.rename||"")}" placeholder="${esc(pageApp(p).name)}">`,
+  ask({title:t("Rename App"),html:`<input id="renameField" class="field" inputmode="email" maxlength="80" value="${esc(o.rename||"")}" placeholder="${esc(pageApp(p).name)}">`,
     ok:t("Done"),check:()=>{name=document.getElementById("renameField").value.trim();return true;},
     run:()=>{o.rename=name;render();},other:o.rename?{label:t("Reset"),run:()=>{o.rename="";render();}}:null});
 }

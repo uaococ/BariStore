@@ -873,7 +873,10 @@ addEventListener("resize", () => requestAnimationFrame(() => {
   const a = document.activeElement;
   if (typable(a)) {
     if (innerHeight < seenH) keyboardH = seenH - innerHeight;
-    a.scrollIntoView({ block: "nearest" });
+    // Already in sight: leave it (an instant reveal here would cut the smooth scroll below short and jump).
+    const r = a.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight)
+      a.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
   } else seenH = innerHeight;
 }));
 /** A field near the bottom of a page: at focus the web view is still as
@@ -901,5 +904,5 @@ document.addEventListener("focusin", (e) => {
     roomed = { pc, inline: pc.style.paddingBottom };
     pc.style.paddingBottom = `calc(${getComputedStyle(pc).paddingBottom} + ${Math.ceil(more)}px)`;
   }
-  sc.scrollTop = to;
+  sc.scrollTo({ top: to, behavior: calm.matches ? "auto" : "smooth" });   // glide with the keyboard, not jump (ucoooa, 2026-12-26)
 });

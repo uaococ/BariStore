@@ -69,7 +69,7 @@ VIEWS.home_featured = (p) => {
   const apps = catalogApps();
   const head = `<div class="large"><h1>${t("Source")}</h1>
     <button class="circ addplus" onclick="addIpaMenu(this)" aria-label="${t("Add IPA")}">${ic("plus")}</button></div>
-    <label class="searchbox pill">${ic("search")}<input id="homeq" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false"
+    <label class="searchbox pill">${ic("search")}<input id="homeq" type="text" inputmode="email" enterkeyhint="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
       placeholder="${t("Search apps")}" value="${esc(p.q || "")}" oninput="this.parentElement.querySelector('.clearq').hidden = !this.value; searchedHome(this.value)"><button type="button" class="clearq" aria-label="${t("Clear")}" ${p.q ? "" : "hidden"} onclick="const i=this.parentElement.querySelector('input');i.value='';i.dispatchEvent(new Event('input'));i.focus()">${ic("x")}</button></label>`;
   if (!apps.length) {
     const failed = catalogFailures || offlineNow() || C.sources.some((x) => !x.off && x.error);
@@ -210,7 +210,7 @@ function changeBundleId() {
   let id = "";
   ask({title: t("Change Bundle ID"),
     message: t("Empty: the app's own ID. Typed: a certificate installs it exactly as typed, the Apple ID with your team appended. Notifications may not arrive under a changed ID."),
-    html: `<input id="bundleField" class="field" maxlength="155" autocapitalize="none" autocorrect="off" spellcheck="false"
+    html: `<input id="bundleField" class="field" inputmode="email" maxlength="155" autocapitalize="none" autocorrect="off" spellcheck="false"
       value="${esc(o.custom_bundle_id || "")}" placeholder="${esc(pageApp(p).bundle_id)}" oninput="bundleIdNote(this.value)">
       <div class="muted small" id="bundlenote" style="margin-top:6px"></div>`,
     ok: t("Done"),
@@ -455,7 +455,7 @@ function addIpaMenu(button) {
 }
 /** The link page alone (ucoooa, 2026-12-25): the + menu already split file from link, so no
  *  Choose-a-file row here; a deep link's IPA lands on this page too. */
-VIEWS.addipa = (p) => pageHtml(t("Download from a link"), `<div class="card addsrc"><input class="field" id="ipaurl" type="url" dir="ltr" autocapitalize="none" spellcheck="false"
+VIEWS.addipa = (p) => pageHtml(t("Download from a link"), `<div class="card addsrc"><input class="field" id="ipaurl" type="text" inputmode="email" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false"
       placeholder="https://example.org/app.ipa" value="${esc(p.url || "")}" oninput="cur().url = this.value"
       onkeydown="if(event.key==='Enter')fetchIpa(this.value)">
       <button class="get" onclick="fetchIpa($('#ipaurl').value)">${t("Download")}</button></div>

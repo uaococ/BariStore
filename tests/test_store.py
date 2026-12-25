@@ -2675,6 +2675,35 @@ class PageScripts(unittest.TestCase):
         self.assertIn('t("No apps installed yet")', page["mine.js"])
         self.assertNotIn('t("No apps installed yet.")', page["mine.js"])
 
+    def test_every_field_one_keyboard_and_smooth_room(self):
+        # Every typed field asks for the one email keyboard (ucoooa,
+        # 2026-12-26), so the keyboard never changes kind between fields:
+        # switching kinds jumped the page and misplaced the caret. The
+        # exceptions are the six-digit code (numeric), the password
+        # question (type password, its secure keyboard) and switches
+        # (no keyboard). A field near a page's bottom glides up with the
+        # keyboard instead of jumping, and the resize reveal neither
+        # re-scrolls a field already in sight nor jumps.
+        import glob, re
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
+        fields = []
+        for path in sorted(glob.glob(os.path.join(root, "*.js"))):
+            with open(path, encoding="utf-8") as f:
+                fields += [(os.path.basename(path), m) for m in re.findall(r"<input\b[^>]*", f.read())]
+        self.assertGreaterEqual(len(fields), 18)
+        for name, field in fields:
+            if 'type="checkbox"' in field or 'type="password"' in field or 'inputmode="numeric"' in field:
+                continue
+            self.assertIn('inputmode="email"', field, f"{name}: {field}")
+            self.assertNotIn('type="url"', field, f"{name}: {field}")
+            self.assertNotIn('type="search"', field, f"{name}: {field}")
+        with open(os.path.join(root, "nav.js"), encoding="utf-8") as f:
+            nav = f.read()
+        self.assertIn('sc.scrollTo({ top: to, behavior: calm.matches ? "auto" : "smooth" })', nav)
+        self.assertNotIn("sc.scrollTop = to", nav)
+        self.assertIn('a.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" })', nav)
+        self.assertIn("r.top < 0 || r.bottom > innerHeight", nav)
+
     def test_no_duplicate_top_level_names(self):
         # The page scripts share one global scope: a const in one file and a
         # function of the same name in another is a SyntaxError that kills

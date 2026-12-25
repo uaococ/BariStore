@@ -94,7 +94,7 @@ VIEWS.anisette = (p) => {
       ${lab(t("Servers"))}<div class="card">${(S.anisette_defaults || []).map((u) => row(u, false)).join("")}</div>
       ${added.length ? `${lab(t("Other servers"))}<div class="card">${added.map((u) => row(u, true)).join("")}</div>` : ""}
       ${error("pick")}
-      ${lab(t("Add your own"))}<div class="card"><input class="field" id="anisette" type="url" autocapitalize="none" spellcheck="false"
+      ${lab(t("Add your own"))}<div class="card"><input class="field" id="anisette" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false"
         placeholder="https://ani.example.com" value="${esc(p.adding)}" oninput="cur().adding=this.value"></div>
       ${p.http ? `<div class="notice">${t("This address uses HTTP, which is not secure: anyone on the network can read and change what the server sends. Use https:// if the server offers it.")}</div>
         <div class="btns"><button class="btn bad" onclick="addAnisette(true)">${t("Add anyway")}</button></div>` : ""}
@@ -153,7 +153,7 @@ VIEWS.enterprise = (p) => {
     <div class="card ics" style="margin-top:16px">${file("archive", t("Archive (.zip)"), ".zip,application/zip", sq("box"))}
       ${file("p12", t("Certificate (.p12)"), ".p12,application/x-pkcs12", sq("cert"))}
       ${file("profile", t("Profile (.mobileprovision)"), ".mobileprovision", sq("idc"))}</div>
-    <div class="card" style="margin-top:12px"><input class="field" id="entpass" type="text" autocapitalize="none" autocorrect="off" spellcheck="false"
+    <div class="card" style="margin-top:12px"><input class="field" id="entpass" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false"
       placeholder="${t("The .p12's password")}" oninput="cur().pass = this.value"></div>
     <div class="btns"><button class="btn" onclick="useEnterprise()">${t("Add")}</button></div>`);
 };

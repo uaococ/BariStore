@@ -216,9 +216,9 @@ const lcUpdateBtn = (a) => `<button class="get fill" data-id="${esc(a.bundle_id)
 // Links copied by the user are launch shortcuts, separate from the device scan.
 function addLcLink(label = "", url = "", error = "") {
   ask({ title: t("Add launch link"), message: error || t("In LiveContainer, hold the app and copy its launch URL."),
-    html: `<input class="field" id="lcurl" dir="ltr" type="url" autocomplete="off" spellcheck="false" autocapitalize="none"
+    html: `<input class="field" id="lcurl" dir="ltr" type="text" inputmode="email" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="none"
         placeholder="livecontainer://…" aria-label="LiveContainer URL" value="${esc(url)}">
-      <input class="field" id="lcname" maxlength="80" placeholder="${t("Name (optional)")}" aria-label="${t("Name (optional)")}" value="${esc(label)}">`,
+      <input class="field" id="lcname" inputmode="email" maxlength="80" placeholder="${t("Name (optional)")}" aria-label="${t("Name (optional)")}" value="${esc(label)}">`,
     ok: "Add", check: () => {
       label = $("#lcname").value.trim(); url = $("#lcurl").value.trim();
       if (!url) $("#lcurl").focus();
