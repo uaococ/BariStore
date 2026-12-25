@@ -2657,13 +2657,26 @@ class PageScripts(unittest.TestCase):
         # no button onward; the Apps empty words carry no full stop.
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
         page = {}
-        for name in ("base.css", "nav.js", "store.js", "mine.js"):
+        for name in ("base.css", "nav.js", "store.js", "mine.js", "account.js"):
             with open(os.path.join(root, name), encoding="utf-8") as f:
                 page[name] = f.read()
         field = page["base.css"].split("\n.field {", 1)[1].split("}", 1)[0]
         self.assertIn("display: block", field)
         self.assertIn("line-height: 1.35", field)
-        self.assertIn("function repaintCaret(field)", page["nav.js"])
+        # The caret is muted while the keyboard settles and repainted after,
+        # on a focus switch with the keyboard up as well as on a resize; an
+        # empty field (the sign-in password, reached from the email field)
+        # has no other offset to nudge to, so it must not return early.
+        self.assertIn("function holdCaret(field)", page["nav.js"])
+        self.assertIn('document.addEventListener("focusin", (e) => holdCaret(e.target))', page["nav.js"])
+        self.assertNotIn("if (probe === start", page["nav.js"])
+        self.assertIn('field.style.caretColor = "transparent"', page["nav.js"])
+        # Both sign-in fields ask for the same keyboard behaviour around
+        # their kinds: no capitalising, correcting or spelling either way.
+        for field in ('id="email"', 'id="password"'):
+            line = [ln for ln in page["account.js"].splitlines() if field in ln][0]
+            for attr in ('autocapitalize="none"', 'autocorrect="off"', 'spellcheck="false"'):
+                self.assertIn(attr, line)
         self.assertIn("r.top < 0 || r.bottom > innerHeight", page["nav.js"])
         # The keyboard's scrolls glide, never land at once (the bounce).
         self.assertIn('sc.scrollTo({ top: to, behavior: calm.matches ? "auto" : "smooth" })', page["nav.js"])

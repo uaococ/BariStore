@@ -50,8 +50,8 @@ VIEWS.account = () => {
   return pageHtml(t("Apple ID"), `<p class="foot" style="padding-top:0">${t("Sign in with your Apple ID. A free one is enough.")}</p>
     ${st.devmode === false ? `<div class="notice">${t("Developer Mode is off: turn it on in {0} (the device restarts).", t("Settings › Privacy & Security › Developer Mode"))}</div>` : ""}
     <div class="card" style="margin-top:20px">
-      <input class="field" id="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="${t("Apple ID email")}" value="${esc(st.email)}">
-      <input class="field" id="password" type="password" autocomplete="current-password" placeholder="${t("Password")}"
+      <input class="field" id="email" type="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Apple ID email")}" value="${esc(st.email)}">
+      <input class="field" id="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Password")}"
         onkeydown="if(event.key==='Enter')login()"></div>
     <div class="foot" style="padding-left:16px;padding-right:16px">${t("Your password stays on this device and is never saved.")}</div>
     <div class="card ics" style="margin-top:20px">${anisetteRow()}</div>
