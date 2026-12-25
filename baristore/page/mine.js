@@ -85,7 +85,7 @@ VIEWS.home_apps = (p) => {
     ${shelf(t("Apple ID"), apple, refresh)}
     ${shelf(t("Certificate"), cert)}${shelf(t("Its own signature"), signed)}
     ${folders ? `<div class="card apps mine" style="margin-top:12px">${folders}</div>` : ""}
-    ${!list.length && !folders && !other.length ? `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps installed yet.")}</div></div>` : ""}
+    ${!list.length && !folders && !other.length ? `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps installed yet")}</div></div>` : ""}
     ${other.length ? otherApps(other, p.otherOpen) : ""}`;
 };
 /** A home pulled down at its top (owner, 2026-12-23): Apps checks for updates (the sources read

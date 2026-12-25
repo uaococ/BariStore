@@ -77,7 +77,11 @@ VIEWS.home_featured = (p) => {
       <p class="small">${srcErrors()}</p>
       <div class="btns"><button class="btn" onclick="${catalogFailures ? "loadCatalog()" : "actShown('catalog_refresh')"}">${t("Try again")}</button>
       <button class="btn sec" onclick="push({kind:'sources'})">${t("Sources")}</button></div></div>`;
+    // No source added at all is said as it is, with no way onward drawn (ucoooa, 2026-12-26); sources
+    // there but no app in them keeps its words and its button.
+    const noneAdded = !C.sources.length && !activeModules("featured").length;
     return head + `<div class="empty" style="padding-top:18vh">${S.refreshing ? `<div style="position:relative;height:40px"><span class="spin"></span></div>${t("Loading sources…")}`
+      : noneAdded ? t("No source added yet")
       : `${t("No apps.")}<div class="btns"><button class="btn sec" onclick="push({kind:'sources'})">${t("Sources")}</button></div>`}</div>`;
   }
   const errors = S.refreshing ? [] : C.sources.filter((x) => x.error);

@@ -2648,6 +2648,30 @@ class PageScripts(unittest.TestCase):
         self.assertIn("Pair remotely on this device", page["options.js"])
         self.assertNotIn("Pair on this device", page["options.js"])
 
+    def test_fields_are_blocks_and_empty_words(self):
+        # A field is a block of its own line height (ucoooa, 2026-12-26: the
+        # sign-in password field's caret sat a line below its words, and the
+        # page shook as it was tapped with the keyboard up): the shared
+        # .field rule says so, the keyboard's resize scrolls only to a field
+        # out of sight and repaints its caret. No source added is said with
+        # no button onward; the Apps empty words carry no full stop.
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
+        page = {}
+        for name in ("base.css", "nav.js", "store.js", "mine.js"):
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                page[name] = f.read()
+        field = page["base.css"].split("\n.field {", 1)[1].split("}", 1)[0]
+        self.assertIn("display: block", field)
+        self.assertIn("line-height: 1.35", field)
+        self.assertIn("function repaintCaret(field)", page["nav.js"])
+        self.assertIn("r.top < 0 || r.bottom > innerHeight", page["nav.js"])
+        # The keyboard's scrolls glide, never land at once (the bounce).
+        self.assertIn('sc.scrollTo({ top: to, behavior: calm.matches ? "auto" : "smooth" })', page["nav.js"])
+        self.assertNotIn("sc.scrollTop = to", page["nav.js"])
+        self.assertIn('t("No source added yet")', page["store.js"])
+        self.assertIn('t("No apps installed yet")', page["mine.js"])
+        self.assertNotIn('t("No apps installed yet.")', page["mine.js"])
+
     def test_no_duplicate_top_level_names(self):
         # The page scripts share one global scope: a const in one file and a
         # function of the same name in another is a SyntaxError that kills
