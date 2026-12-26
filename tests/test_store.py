@@ -2678,6 +2678,31 @@ class PageScripts(unittest.TestCase):
         self.assertIn('t("No apps installed yet")', page["mine.js"])
         self.assertNotIn('t("No apps installed yet.")', page["mine.js"])
 
+    def test_refresh_all_says_so_at_once(self):
+        # Refresh all answers in the tap itself (ucoooa, 2026-12-26): the
+        # words become Refreshing… and the button stops taking taps before
+        # BariStore's task state comes back, a redraw while the task runs
+        # keeps it so, and the task's end (or the ask refused) brings
+        # Refresh all back. No haptic is relied on: iOS 26.5 stopped the
+        # scripted switch tick, and ucoooa chose words alone.
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
+        with open(os.path.join(root, "mine.js"), encoding="utf-8") as f:
+            mine = f.read()
+        with open(os.path.join(root, "base.css"), encoding="utf-8") as f:
+            css = f.read()
+        body = mine.split("async function refreshAll(button) {")[1].split("\n}")[0]
+        self.assertLess(body.index("button.disabled = true;"), body.index('await act("refresh_all")'),
+                        "disabled in the tap, not when the answer comes")
+        self.assertLess(body.index('button.textContent = t("Refreshing…");'), body.index('await act("refresh_all")'),
+                        "the words change in the tap too")
+        self.assertIn("refreshAllAsked = false;", body)
+        self.assertIn("if (!r.ok) toast(r.message, true);", body)
+        self.assertIn('const refreshingAll = refreshAllAsked || (S.task && !S.task.done && S.task.action === "refresh_all");',
+                      mine, "a redraw while the task runs keeps Refreshing…, its end restores Refresh all")
+        self.assertIn('${t(refreshingAll ? "Refreshing…" : "Refresh all")}', mine)
+        self.assertIn('onclick="refreshAll(this)"', mine)
+        self.assertIn(".refreshall:disabled { color: var(--muted); opacity: .5; }", css)
+
     def test_every_field_one_keyboard_and_reveal_after_keyboard(self):
         # Every typed field asks for the one email keyboard (ucoooa,
         # 2026-12-26), so the keyboard never changes kind between fields:

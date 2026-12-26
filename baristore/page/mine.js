@@ -52,6 +52,22 @@ function mineRow(i) {
     <div class="ell small verline${update ? " updline" : " muted"}">${update ? t("New version found: {0}", ver(update.to)) : ver(i.version)}</div></div></button>${pill}`;
 }
 function refreshApp(id, name) { haptic(); act("refresh", { bundle_id: id, name }).then((r) => { if (!r.ok) toast(r.message, true); }); }
+/** Refresh all says so at once (ucoooa, 2026-12-26): the words change and the button stops taking taps
+ *  in the tap itself, before BariStore's task state comes back; from then the task carries it (the
+ *  shelf below), and its end, or the ask refused, brings "Refresh all" back. `act` answers when the
+ *  task starts, not when it ends, so the asked flag only covers that gap. */
+let refreshAllAsked = false;
+async function refreshAll(button) {
+  if (refreshAllAsked) return;
+  refreshAllAsked = true;
+  button.disabled = true;
+  button.textContent = t("Refreshing…");
+  haptic();
+  const r = await act("refresh_all");
+  refreshAllAsked = false;
+  if (!r.ok) toast(r.message, true);
+  render();
+}
 VIEWS.home_apps = (p) => {
   const byExpiry = (a, b) => (a.expires || Infinity) - (b.expires || Infinity) || a.name.localeCompare(b.name);
   const list = (S.installed || []).slice().sort(byExpiry);
@@ -74,7 +90,8 @@ VIEWS.home_apps = (p) => {
     signed = list.filter((i) => !i.signer && i.options.keep_signature);
   const other = S.other_apps || [];
   const row = (i) => `<div class="li tap" data-id="${esc(i.bundle_id)}">${mineRow(i)}</div>`;
-  const refresh = `<button class="refreshall" onclick="haptic();act('refresh_all').then((r) => { if (!r.ok) toast(r.message, true); })">${t("Refresh all")}</button>`;
+  const refreshingAll = refreshAllAsked || (S.task && !S.task.done && S.task.action === "refresh_all");
+  const refresh = `<button class="refreshall" ${refreshingAll ? "disabled" : ""} onclick="refreshAll(this)">${t(refreshingAll ? "Refreshing…" : "Refresh all")}</button>`;
   const shelf = (title, apps, extra = "") => apps.length
     ? `<div class="sechead"><span>${title}</span>${extra}</div>
        <div class="card apps mine">${batched(apps, p, row)}</div>` : "";

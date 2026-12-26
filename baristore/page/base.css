@@ -407,6 +407,7 @@ body.sliding .loading::after { display: none; }
 .sechead .refreshall { padding: 0 0 1px 12px; font-size: 14px; }
 .refreshall { flex: none; background: none; border: none; padding: 6px 0 6px 12px; color: var(--muted);
   font-size: 16px; font-weight: 600; white-space: nowrap; }
+.refreshall:disabled { color: var(--muted); opacity: .5; }
 .get.danger:disabled { opacity: .5; }
 .li .vers { overflow-wrap: anywhere; }
 /* A task's ring, turning or filling around its app's icon. */
