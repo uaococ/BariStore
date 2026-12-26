@@ -86,12 +86,13 @@ class Enterprise(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(root, "cert.der")))
 
     def test_signer(self):
-        """What signs an installed app again: the certificate that signed it while it is kept, else the Apple ID
-        when one is signed in, else the first certificate."""
+        """What signs an installed app again, by the record's mark alone (ucoooa, 2026-12-26): a certificate
+        app's own certificate, an Apple ID app's the Apple ID when one is signed in, else the first
+        certificate for the update entries. No mark is a certificate app."""
         ent = enterprise.save(self.p12, "secret", profile(self.cert), UDID)
         store = app_mod.App()
         by_cert = install.Installed(original_id="com.a", name="A", version="1", ipa_path="x", cert_serial=ent.serial)
-        by_apple = install.Installed(original_id="com.b", name="B", version="1", ipa_path="x", cert_serial="0a0b")
+        by_apple = install.Installed(original_id="com.b", name="B", version="1", ipa_path="x", cert_serial="0a0b", signed_by_id=True)
         store.i["setup"]["signed_in"] = True
         certs = enterprise.load_all()
         self.assertEqual((store.signer_of(by_cert, certs), store.signer_of(by_apple, certs)), (ent.serial, "apple"))
@@ -100,6 +101,56 @@ class Enterprise(unittest.TestCase):
         self.assertEqual([c["serial"] for c in store.snapshot()["setup"]["enterprise"]], [ent.serial])
         store.stop_enterprise(ent.serial)
         self.assertEqual((enterprise.load_all(), store.i["setup"]["enterprise"]), ([], []))
+
+    def test_refresh_no_fallback(self):
+        """A refresh answers to the signer that signed the app alone (ucoooa, 2026-12-26): certificate
+        deleted or expired, signed out, another account -- said at once, no other signer called."""
+        import time as time_mod
+        ent = enterprise.save(self.p12, "secret", profile(self.cert), UDID)
+        store = app_mod.App()
+        called = []
+        store.job = lambda signer="": called.append(signer)
+        cert_app = install.Installed(bundle_id="com.a", name="A", cert_serial=ent.serial)
+        apple_app = install.Installed(bundle_id="com.b", name="B", cert_serial="0a0b", signed_by_id=True, team="TEAM1")
+        unmarked = install.Installed(bundle_id="com.c", name="C", cert_serial="0c0d")
+        store.i["setup"].update(signed_in=True, team="TEAM1")
+        # Unmarked is a certificate app; its certificate is not kept.
+        with self.assertRaisesRegex(app_mod.TaskError, "Certificate deleted"):
+            store.refresh([unmarked])
+        # Signed out, then another account: the Apple ID app is not handed to a certificate.
+        store.i["setup"]["signed_in"] = False
+        with self.assertRaisesRegex(app_mod.TaskError, "Not signed in to Apple ID"):
+            store.refresh([apple_app])
+        store.i["setup"].update(signed_in=True, team="TEAM2")
+        with self.assertRaisesRegex(app_mod.TaskError, "Apple ID changed"):
+            store.refresh([apple_app])
+        # Expired: the certificate's end is past.
+        saved_until = enterprise.Enterprise.until
+        enterprise.Enterprise.until = lambda self, main, ids: int(time_mod.time()) - 1
+        try:
+            with self.assertRaisesRegex(app_mod.TaskError, "Certificate expired"):
+                store.refresh([cert_app])
+        finally:
+            enterprise.Enterprise.until = saved_until
+        enterprise.forget(ent.serial)
+        with self.assertRaisesRegex(app_mod.TaskError, "Certificate deleted"):
+            store.refresh([cert_app])
+        # Refresh all says the same two, as a single pill does (ucoooa, 2026-12-26).
+        install.save_installed([apple_app])
+        store.i["setup"]["signed_in"] = False
+        with self.assertRaisesRegex(app_mod.TaskError, "Not signed in to Apple ID"):
+            store.refresh_all()
+        store.i["setup"].update(signed_in=True, team="TEAM2")
+        with self.assertRaisesRegex(app_mod.TaskError, "Apple ID changed"):
+            store.refresh_all()
+        install.save_installed([])
+        self.assertEqual(called, [], "no signer is ever called in another's place")
+        # Opening writes nothing: a snapshot leaves the records file as it was.
+        install.save_installed([unmarked])
+        before = open(install.registry_path(), "rb").read()
+        store.snapshot()
+        self.assertEqual(open(install.registry_path(), "rb").read(), before)
+        install.save_installed([])
 
     def test_kept_and_signs(self):
         ent = enterprise.save(self.p12, "secret", profile(self.cert), UDID)

@@ -123,7 +123,7 @@ class Options:
 # Installed: what BariStore keeps of an app it installed (installed.json).
 FIELDS = {"bundle_id": "", "original_id": "", "name": "", "version": "", "source_url": "", "ipa_path": "",
           "team": "", "expires": 0, "installed_at": 0, "icon_url": "", "ids": {}, "increased_memory": False,
-          "kind": "", "cert_serial": "", "store_key": "", "origin": "", "channel": "", "custom_icon": "",
+          "kind": "", "cert_serial": "", "signed_by_id": False, "store_key": "", "origin": "", "channel": "", "custom_icon": "",
           "lc_cert": "", "jit_requests": [], "jit_read": False, "version_date": "", "ipa_version": "",
           "ipa_build": "", "ipa_id": "", "profile_groups": {}, "modules": {}}
 

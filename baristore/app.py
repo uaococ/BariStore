@@ -427,12 +427,13 @@ class App:
     def snapshot(self):
         installed = install.installed()
         updates = self.updates(installed)
-        serials = {c["serial"] for c in self.i["setup"]["enterprise"]}
         entries = []
         for e in installed:
             d = e.json()
-            # Signed by one of the enterprise certificates (its serial), else by the Apple ID.
-            d["signer"] = e.cert_serial if e.cert_serial in serials else ""
+            # The record's mark alone tells the shelves apart (ucoooa,
+            # 2026-12-26): signed_by_id, the Apple ID's shelf; else a
+            # certificate's, told by its serial.
+            d["signer"] = "" if e.signed_by_id else e.cert_serial
             d["icon_url"] = e.shown_icon()
             d["ipa"] = os.path.isfile(e.ipa_path)
             d["jit_auto"] = jit.choose(e.name, e.bundle_id, e.jit_requests, self.facts, read=e.jit_read)
@@ -1931,13 +1932,15 @@ class App:
             return self.i["setup"]["signed_in"]
 
     def signer_of(self, entry, certs):
-        """What signs an installed app again: the enterprise certificate that
-        signed it while BariStore has it, else the Apple ID ("" when no one
-        is signed in: the first certificate then, as job says); "none" for
-        one that is installed as it came signed."""
+        """What signs an installed app again, by the record's mark alone
+        (ucoooa, 2026-12-26): a certificate app's own certificate, never
+        another signer; an Apple ID app's the Apple ID ("" when no one is
+        signed in: the first certificate then, as job says, for the
+        update and sign-again entries); "none" for one that is installed
+        as it came signed."""
         if entry.options.keep_signature:
             return "none"
-        if any(c.serial == entry.cert_serial for c in certs):
+        if not entry.signed_by_id:
             return entry.cert_serial
         return "apple" if self.signed_in() else ""
 
@@ -2240,6 +2243,7 @@ class App:
         if opts.rename:
             entry.name = opts.rename
         entry.team, entry.expires, entry.custom_icon, entry.options = job.team.id, prepared.expires, opts.icon, opts
+        entry.signed_by_id = job.enterprise is None
         return Ready(entry, prepared, opts, new, moved)
 
     def held(self, ready):
@@ -2461,12 +2465,11 @@ class App:
         return self.refresh([e])
 
     def refresh_all(self):
-        # Only the Apple ID's apps (owner, 2026-12-24): an enterprise
-        # certificate's (its serial, as signer_of tells) need
-        # no refresh, so they are not waited on, dimmed or counted. A tap on
-        # a certificate app's own pill still refreshes it (refresh).
-        serials = {c.serial for c in enterprise.load_all()}
-        entries = [e for e in install.installed() if e.cert_serial not in serials and not e.options.keep_signature]
+        # Only the Apple ID's apps (owner, 2026-12-24), by the record's
+        # mark alone: a certificate's need no refresh, so they are not
+        # waited on, dimmed or counted. A tap on a certificate app's own
+        # pill still refreshes it (refresh).
+        entries = [e for e in install.installed() if e.signed_by_id and not e.options.keep_signature]
         if not entries:
             return "No apps to refresh."
         return self.refresh(entries)
@@ -2505,6 +2508,31 @@ class App:
         nothing before it (Summary)."""
         report, certs, groups = Report(), enterprise.load_all(), {}
         self.refresh_mark(entries, "waiting")
+        # A refresh answers to the signer that signed the app alone
+        # (ucoooa, 2026-12-26), by the record's mark: a certificate app's
+        # certificate deleted or expired, an Apple ID app signed out or
+        # under another account, is said at once, never another signer
+        # in its place.
+        with self.lock:
+            team = self.i["setup"]["team"]
+        for e in entries:
+            if e.options.keep_signature:
+                continue
+            if not e.signed_by_id:
+                cert = next((c for c in certs if c.serial == e.cert_serial), None)
+                if cert is None:
+                    self.refresh_mark([e], "failed")
+                    raise TaskError("Certificate deleted.")
+                ends = cert.until(e.bundle_id, e.ids.values()) or cert.info.not_after
+                if ends and ends <= time.time():
+                    self.refresh_mark([e], "failed")
+                    raise TaskError("Certificate expired.")
+            elif not self.signed_in():
+                self.refresh_mark([e], "failed")
+                raise TaskError("Not signed in to Apple ID.")
+            elif e.team and team and e.team != team:
+                self.refresh_mark([e], "failed")
+                raise TaskError("Apple ID changed.")
         for e in entries:
             groups.setdefault(self.signer_of(e, certs), []).append(e)
         for signer, group in groups.items():

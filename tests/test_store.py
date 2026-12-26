@@ -1558,7 +1558,9 @@ class Refreshes(unittest.TestCase):
         a.job = lambda signer="": self.job
         a.finish = lambda job: ""
         a.signer_of = lambda e, certs: "apple"
+        a.i["setup"].update(signed_in=True, team="TEAM")
         install.save_installed([install.Installed(bundle_id=i, original_id=i[:1], name=i[:1].upper(), version="1",
+                                                  signed_by_id=True, team="TEAM",
                                                   expires=now + self.DAY // 2) for i in ("a.TEAM", "b.TEAM", "c.TEAM")])
         saved = install.fetch_profiles, install.install_profiles, store.download, portal.Portal
         portal.Portal = lambda *args: None
@@ -1662,6 +1664,7 @@ class Refreshes(unittest.TestCase):
         ent = type("Ent", (), {"serial": "E1", "until": lambda self, main, ids: ends[0]})()
         entries = install.installed()
         entries[1].cert_serial = entries[2].cert_serial = "E1"
+        entries[1].signed_by_id = entries[2].signed_by_id = False
         install.save_installed(entries)
         self.app.signer_of = lambda e, certs: "E1" if e.cert_serial == "E1" else "apple"
         saved_load = app_mod.enterprise.load_all
