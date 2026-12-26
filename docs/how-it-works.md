@@ -83,7 +83,7 @@ an install's progress shows in the button that was tapped (the other buttons gre
 asks to cancel), other work in a square in the middle, and its questions (a code, a choice) in alerts; it keeps
 answering meanwhile. A plain end — success, a refresh's or a delete's failure, pairing, signing in,
 BariStore's own update — is a short toast at the top with a tap of feedback, not a dialog to dismiss; a
-next step, a share, a held note and an install's failure (with Try again in its toast) keep the square. Every task has **Cancel**: the task stops at its next step, and what it already did stays
+next step, a share and a held note keep the square. Every task has **Cancel**: the task stops at its next step, and what it already did stays
 (an app that was being installed when Cancel came is installed to the end, as a half-sent install would be
 worse).
 

@@ -2018,7 +2018,7 @@ class MobileData(NetCase):
         for action in ("refresh", "refresh_all", "delete", "install", "install_local",
                        "update_app", "update_all", "update"):
             failed = self.run_task(fail, {"action": action})
-            self.assertTrue(failed["toast"], action + " failing is a toast (Try again in it)")
+            self.assertTrue(failed["toast"], action + " failing is a toast")
             a.dismiss_task()
         for action in ("export_certificate",):
             other = self.run_task(lambda app: "Done.", {"action": action})

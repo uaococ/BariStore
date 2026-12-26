@@ -85,9 +85,9 @@ async function actShown(action, extra, after) {
   if (!r.ok) toast(r.message, true);
   return r;
 }
-/** A word at the top: `bad` for what went wrong; `action` ({label, run, stay}) adds its button
- *  (Try again after a failed install, owner, 2026-12-23) and the toast waits `stay` for it. */
-function toast(msg, bad, action) {
+/** A word at the top: `bad` for what went wrong. Text only, no button in it
+ *  (ucoooa, 2026-12-26: the failure toast's Try again is gone). */
+function toast(msg, bad) {
   haptic();
   document.querySelectorAll(".toast").forEach((el) => el.remove());
   const el = document.createElement("div");
@@ -99,15 +99,8 @@ function toast(msg, bad, action) {
   el.querySelector(".tmsg").textContent = tr(String(msg ?? "")).replace(/<\/?bdi[^>]*>/g, "")
     .replace(/[。.．!！?？]+$/, "");
   document.body.appendChild(el);
-  const stay = action?.stay || (bad ? 4500 : el.querySelector(".tmsg").textContent.length > 60 ? 5000 : 2800);
-  const gone = () => { el.classList.add("out"); setTimeout(() => el.remove(), 300); };
-  const timer = setTimeout(() => { gone(); action?.gone?.(); }, stay);
-  if (action) {
-    const b = document.createElement("button");
-    b.className = "tact"; b.textContent = action.label;
-    b.onclick = () => { clearTimeout(timer); gone(); action.run(); };
-    el.appendChild(b);
-  }
+  const stay = bad ? 4500 : el.querySelector(".tmsg").textContent.length > 60 ? 5000 : 2800;
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); }, stay);
 }
 
 // ---------------------------------------------------------------- icons (line icons, drawn here)

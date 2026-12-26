@@ -493,23 +493,18 @@ function followToast(p) {
   if (task.action === "update") {
     // BariStore's own update ends in Setting's row (up to date there) and
     // says so at the top too: silent success read as no feedback at all
-    // (owner, 2026-12-24). A failure's toast carries Try again.
+    // (owner, 2026-12-24).
     selfCheck = task.error ? { state: "error", kind: "update", message: task.error }
       : { state: "done", message: task.step || task.title };
     if (!task.error && S) S.self_update = null;
     act("dismiss");
     render();
-    if (task.error) toast(task.error, true, { label: t("Try again"), stay: 9000, run: () => updateSelf() });
+    if (task.error) toast(task.error, true);
     else toast(task.step || task.title);
     return;
   }
-  if (task.error && task.retry) {
-    // A failed install or update: the reason at the top, Try again in the toast; the task
-    // stays until it is tapped or the toast goes (then it is dismissed).
-    toast(task.error, true, { label: t("Try again"), stay: 9000, run: () => retry(),
-      gone: () => { if (S?.task?.done) act("dismiss"); } });
-    return;
-  }
+  // A failed install or update too: the reason alone at the top, no Try again
+  // in the toast (ucoooa, 2026-12-26); the task is dismissed as it goes up.
   toast(task.error || task.step || task.title, !!task.error);
   act("dismiss");
 }

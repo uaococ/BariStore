@@ -286,7 +286,8 @@ def boot_id():
 # these tasks' success, and a refresh's or a delete's failure too. An end that says more -- a next
 # step, a share, or a note held by hold_done -- stays in the square until Done is tapped
 # (owner, 2026-12-23: pairing, signing in and BariStore's own update are toasts too, and an
-# install's or update's failure is a toast with Try again in it).
+# install's or update's failure is a toast too, its reason alone: no Try again
+# in a toast, ucoooa, 2026-12-26).
 TOAST_OK = frozenset(("install", "install_local", "update_app", "update_all", "refresh",
                       "refresh_all", "sign_again", "app_options", "delete", "lc_install",
                       "lc_install_local", "sources_import", "import_certificate",

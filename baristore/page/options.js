@@ -46,7 +46,7 @@ async function updateSelf() {
   const r = await act("update");
   if (!r.ok) {
     selfCheck = { state: "error", kind: "update", message: r.message };
-    toast(r.message, true, { label: t("Try again"), stay: 9000, run: () => updateSelf() });
+    toast(r.message, true);
     render();
   }
 }

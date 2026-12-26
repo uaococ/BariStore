@@ -462,7 +462,7 @@ body.typing #tabs { visibility: hidden; }
 .taskcap .capx { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
   background: var(--chip); color: var(--muted); flex: none; }
 .taskcap .capx svg.i { width: 13px; height: 13px; stroke-width: 2.6; }
-.toast .tact, .taskcap .tact { color: var(--acc); font-weight: 700; padding: 3px 6px; flex: none; white-space: nowrap; }
+.taskcap .tact { color: var(--acc); font-weight: 700; padding: 3px 6px; flex: none; white-space: nowrap; }
 /* BariStore not answering: the reconnecting capsule over everything, the page usable under it;
    stopped for long, it wraps and says what to do (owner, 2026-12-24). */
 #stopped { z-index: 70; }
