@@ -384,8 +384,8 @@ VIEWS.certs = (p) => {
       : rows || `<div class="empty">${t("None yet: BariStore makes one with the first install.")}</div>`}</div>
     ${p.list && p.at ? foot(p.error ? `${esc(t("As Apple listed them on {0}.", dateText(p.at, true)))} ${esc(tr(p.error))}${p.signin ? ` ${SIGN_IN_AGAIN()}` : ""}` : t("Asking Apple…")) : ""}
     <div class="card ics" style="margin-top:22px">
-      <button class="li tap act" onclick="act('export_certificate',{bscert:true})">${sq("share")}<span class="grow t">${t("Export to BariStore on another device")}</span></button>
-      <button class="li tap act" onclick="act('export_certificate')">${sq("share")}<span class="grow t">${t("Export BariStore's certificate")}</span></button>
+      <button class="li tap act" onclick="actShown('export_certificate',{bscert:true})">${sq("share")}<span class="grow t">${t("Export to BariStore on another device")}</span></button>
+      <button class="li tap act" onclick="actShown('export_certificate')">${sq("share")}<span class="grow t">${t("Export BariStore's certificate")}</span></button>
       <button class="li tap act" onclick="pickP12()">${sq("plus")}<span class="grow t">${t("Import a certificate")}</span></button></div>`);
 };
 /** Import: a .bscert or .p12 exported by BariStore on another device, and its password. Any file can be picked (iOS

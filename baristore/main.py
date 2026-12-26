@@ -38,7 +38,7 @@ UPDATED = 75        # main()'s answer when the store is to start again into a ne
 
 USAGE = """baristore           open the store
 baristore open …    a BariStore link's
-                    command (links.html)
+                    command
 baristore refresh   refresh apps
 baristore openjit APP [script]
                     open an app with JIT

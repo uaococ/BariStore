@@ -72,8 +72,7 @@ you like) and Open an app with JIT.
   any IPA from Files or a link, beta tracks per app. Import up to 500 sources at once (a TXT or JSON list),
   export them, drag them into your order, turn one off without removing it. A source's news and
   featured-apps list are ignored.
-- **Links:** an `ashell://` link opens a source, an app, an IPA or a certificate in BariStore; make one on the
-  [link page](https://github.com/uaococ/BariStore/blob/main/docs/links.html).
+- **Links:** an `ashell://` link opens a source, an app, an IPA or a certificate in BariStore.
 - **One Bundle ID rule:** the install page's Change Bundle ID is the only identifier option, for either
   signing. Left empty, a certificate installs the app's own identifier and an Apple ID installs it with
   the team appended; typed, a certificate takes it exactly as typed and an Apple ID appends the team.

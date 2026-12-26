@@ -44,9 +44,9 @@ publishes. Used to complete code-signing chains and to trust Apple's servers.
 | [doronz88/DeveloperDiskImage](https://github.com/doronz88/DeveloperDiskImage) | Apple's images | downloaded at use time, not redistributed |
 | RFC 6762/6763, 5054, 5869, 8439, 8032, 5246, 4279, 9293, 9113 | | mDNS and DNS-SD, SRP, HKDF, ChaCha20-Poly1305, Ed25519, TLS 1.2 and its PSK suites, TCP, HTTP/2 |
 
-BariStore's own Rust code on `main` (1.2.3) is what this build ports: the
-Python was compared with it (SRP, SipHash and OPACK byte for byte; signatures
-page for page).
+This fork is based on BariStore 1.6.7 (barismd/BariStore, MIT); its Python
+was compared with the original's Rust code (SRP, SipHash and OPACK byte for
+byte; signatures page for page).
 
 The apps BariStore offers (AltStore, SideStore, LiveContainer and every app in a
 user's AltSources) are downloaded from their publishers at install time; none
@@ -56,5 +56,3 @@ is redistributed here.
 
 `baristore/logo.png` and `baristore/icon.png`: BariStore's logo, provided by the project owner.
 
-Featured shows SideStore's and AltStore's app icons by linking to them in
-their projects' GitHub repositories; they are not copied here.

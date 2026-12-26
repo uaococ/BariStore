@@ -1,5 +1,4 @@
-"""BariStore's links (links.py) as the website's link maker (docs/links.html)
-writes them, run as a-Shell runs them: every kind, readable and Base64, each
+"""BariStore's links (links.py), run as a-Shell runs them: every kind, readable and Base64, each
 broken one said why. What the store makes of one (app.py): the plainest app
 found once the sources were read, a source read and named before it is added,
 a certificate's files checked before a password is asked. A link tapped while
@@ -26,7 +25,7 @@ import helpers  # noqa: E402
 from baristore import app as app_mod, http, links, state, store, web  # noqa: E402
 from baristore.sign import p12  # noqa: E402
 
-# What docs/links.html made of each (its generator run in Chromium), with what each opens.
+# Each link form, with what each opens.
 MADE = [
     ("ashell://baristore%20open%20source%20https%3A%2F%2Fexample.org%2Fapps.json",
      "source", ["https://example.org/apps.json"]),
@@ -113,7 +112,7 @@ class Parse(unittest.TestCase):
             self.assertEqual(links.read(args), {"kind": "", "parts": [], "error": error}, args)
 
     def test_a_home_screen_icons_links(self):
-        # home.py's: one identifier, in the readable form (links.html makes no such kind).
+        # home.py's: one identifier, in the readable form (no link makes such a kind).
         self.assertEqual(links.read(["jit", "com.a.B-c"]), {"kind": "jit", "parts": ["com.a.B-c"]})
         self.assertEqual(links.read(["lcjit", "com.a"]), {"kind": "lcjit", "parts": ["com.a"]})
         self.assertEqual(links.read(["lcjit." + b64("com.a")]), {"kind": "lcjit", "parts": ["com.a"]})

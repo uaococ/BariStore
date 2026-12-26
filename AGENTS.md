@@ -5,15 +5,10 @@
 BariStore is an app store for iPhone and iPad that pairs with the device, signs apps with a free Apple ID (or a
 certificate) and installs them, with no computer. This is the **uaococ/BariStore fork**, based on BariStore
 1.6.7: black-and-white, Simplified Chinese only, three tabs (**Source**, **Apps**, **Setting**), no
-preloaded source (ucoooa, 2026-12-26), and no official workflows running for it. It runs in **a-Shell** or **a-Shell mini**
+preloaded source (ucoooa, 2026-12-26), and no workflow running for it. It runs in **a-Shell** or **a-Shell mini**
 (holzschu/a-shell, App Store) since 1.3.0. How it works:
-`docs/how-it-works.md`; pairing: `docs/pairing.md`; Shortcuts: `docs/shortcut.md`; the old platforms:
-`docs/switching.md`.
-
-The old platforms get no releases (owner, 1.4.3): **rootshell** is tag `v1.2.4` (Rust, wasm32-wasip1; its notes
-are its AGENTS.md there), **Open Minis** tag `v1.1.3`. Their builds keep working, say at every start that
-BariStore works better in a-Shell, and their **Setting › Switch to a-Shell** makes one file of everything, which
-setup's **Switching from another version?** takes here (`switch.py`).
+`docs/how-it-works.md`; pairing: `docs/pairing.md`; Shortcuts: `docs/shortcut.md`.
+There is no setup wizard and no transfer from another version (ucoooa, 2026-12-26).
 
 ## Rules
 
@@ -47,8 +42,8 @@ setup's **Switching from another version?** takes here (`switch.py`).
 - Commits carry no agent as co-author and no chat or session links. Someone whose pull request was taken
   is credited.
 - One branch matters here: `main` of uaococ/BariStore, which the install line and `baristore update` take.
-  There is no test/alpha branch and no altsource branch in this fork, and the official workflows do not run
-  for it (their files may still be in the tree, guarded to the official repository; do not enable them).
+  There is no test/alpha branch and no altsource branch in this fork, and no workflow runs for it
+  (ucoooa, 2026-12-26: the release workflow is deleted; do not add one back).
   Push to main only when ucoooa says so.
 - GitHub issues and pull requests: write there only when asked.
 
@@ -57,19 +52,19 @@ setup's **Switching from another version?** takes here (`switch.py`).
 `baristore/` the package: `command.py` (the `baristore` command, copied to `~/Documents/bin`), `launcher.py` (runs it
 again into a new build), `main.py` (the commands, the window, `baristore open` for links), `app.py` (the store's state
 and its tasks), `web.py` (the page's server, its watch, shares), `page/` (the page: `index.html`, `base.css`,
-`screens.css` and classic scripts sharing one scope, loaded in order: `core.js`, `nav.js`, `dialogs.js`, `setup.js`,
+`screens.css` and classic scripts sharing one scope, loaded in order: `core.js`, `nav.js`, `dialogs.js`, `account.js`,
 `store.js`, `sources.js`, `mine.js`, `options.js`, `links.js`, `modules.js`, `boot.js`; no build step), `bridge.py`
 (a-Shell's web view and windows, from inside its process), `links.py` (the `ashell://` links), `home.py` (Home Screen
 profiles), `ashell.py` (a-Shell's commands), `held.py` (iOS stopping a-Shell), `awake.py` (silent audio while JIT is
 served), `update.py`, `store.py` (sources, catalog, downloads), `install.py` (signing plans, the installed apps),
 `enterprise.py` (certificates), `modules.py`, `package.py`, `programs.py`, `devices.py`, `buttons.py` (§ Modules), `icons.py`,
 `png.py` (PNGs without Pillow), `lcapps.py` (LiveContainer's apps), `doctor.py` (`baristore log`), `texts.py` (answers in
-the page's language), `switch.py`, `state.py`, `log.py`, `http.py`, `der.py`, `crypto.py`, `srp.py`; `apple/`
+the page's language), `state.py`, `log.py`, `http.py`, `der.py`, `crypto.py`, `srp.py`; `apple/`
 (anisette, GrandSlam, developer portal); `sign/` (code signature, bundles, zip, PKCS#12); `device/` (RemotePairing,
 TLS-PSK, TCP, RemoteXPC, session, services, JIT, imported JIT scripts); `pairing/` (the pairable host, its ways, the
-Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png`, `icon.png`. `tests/` (Linux), `tests/peers/` (the Rust peers). `docs/`: the website
-(`index.html`, `links.html` the link maker, `lang/`, `strait.svg`, `screens/`, `readme/`, `logo.png`,
-`icon.png`), `install.sh` and the guides. No workflow runs for this fork.
+Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png`, `icon.png`. `tests/` (Linux), `tests/peers/` (the Rust peers). `docs/`: `install.sh` and the guides
+(`how-it-works.md`, `pairing.md`, `shortcut.md`, `modules/`, `icon.png`); the old website is deleted
+(ucoooa, 2026-12-26). No workflow runs for this fork.
 
 ## Decisions
 
@@ -89,9 +84,6 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   running with silent audio named "BariStore JIT", only while an app is served (`awake.py`), and, since 1.6.4, a
   pairing iOS suspended until it ends (issue 95). Every other task needs a-Shell in front; a stop is noticed and said
   (`held.py`).
-- **The switch file** (`switch.py`): JSON `{"baristore_switch": 1, "kdf": "pbkdf2-sha256", "iterations": 600000,
-  "salt", "nonce", "data"}`, `data` AES-256-GCM (AAD `BariStore switch 1`) under PBKDF2-HMAC-SHA256 of the user's
-  password (NFC). Nothing is written until every file in it was read and checked; IPAs stay behind.
 - **Messages short and plain**: what happened and what to
   do; the log has the rest. A command's answer (`refresh`, `openjit`) is one plain line: a Shortcut shows it.
   The page and messages say "device", never "iPhone". What goes to the device is "Sending", never "Uploading".
@@ -197,7 +189,11 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   version installed, checked against the version and build it was signed from (`ipa_version`, `ipa_build`);
   else it is not refreshed: "The installed version is no longer in its source: update it." Its answer is one
   line (S31): "3 apps refreshed, valid for 6 days. Not refreshed: X (why)." (`app.Report`, `texts.clauses`);
-  a certificate's apps need no refresh and are counted apart (ucoooa). A refresh that stops logs the step it
+  a certificate's apps need no refresh and are counted apart (ucoooa). A refresh answers to the signer
+  that signed the app alone, by the record's `signed_by_id` mark (no mark: a certificate's; no
+  back-filling), on this device and the other devices alike (`app.refresh_check`): certificate deleted
+  or expired, Apple ID signed out or changed, is said at once, never another signer in its place
+  (ucoooa, 2026-12-26). A refresh that stops logs the step it
   stopped at.
 - **Off Wi-Fi** (S27; ucoooa, 2026-12-24): no question — mobile data is simply used (`App.mobile_data`).
   With a classic pairing and a Wi-Fi/Personal Hotspot address (`netinfo.direct_candidates`, getifaddrs
@@ -250,8 +246,7 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   keep the done square.
   BariStore not answering is a capsule at the top (spinner, "Reconnecting…"; stopped for long,
   what to do and Try again), never a square over the page (ucoooa, 2026-12-24).
-- **Links** (`links.py`, `links.js`): the form is the website's link maker's (`docs/links.html`, Codex's, kept as
-  it is): `{ashell|ashellmini|ashellplus}://baristore%20open%20<kind>%20<parts>` or `<kind>.<base64url>`,
+- **Links** (`links.py`, `links.js`): the form is: `{ashell|ashellmini|ashellplus}://baristore%20open%20<kind>%20<parts>` or `<kind>.<base64url>`,
   kinds `source`, `app`, `sourceapp`, `ipa`, `certificate`; https:// only. Nothing is added or installed without
   a question that names it; a link waits for the catalog before it asks (E5); apps that share the link's
   identifier, or sources that list it, are not guessed between: the question names each with its source
@@ -290,7 +285,7 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
 ### The loopback VPN and the Shortcuts
 
 - **Any loopback VPN** that hands what is sent to 10.7.0.1 back to the device. No VPN app is named or
-  offered (ucoooa, 2026-12-23): setup's first step and the website say to join Wi-Fi and connect one, and
+  offered (ucoooa, 2026-12-23): the guides say to join Wi-Fi and connect one, and
   Setting › Pairing and loopback checks both pairings (classic session, remote pair-verify) and both
   channels (Wi-Fi direct, loopback) for real once when the page is entered, each result shown as it
   lands (the three checks run side by side), and never re-checks by itself while open (ucoooa,
@@ -299,8 +294,7 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
 - **The Shortcuts** begin with iOS's **Set VPN: Connect, your loopback VPN** (no Wait: a task asks the loopback for up to
   5 s, `session.VPN_WAIT`). Refresh all is Execute Long Command `baristore refresh` and Show Notification; Open an
   app with JIT and the Home Screen one are Execute Command with Open the app: Yes. Setting › Shortcuts and the
-  website show them as buttons over cards that scroll sideways. **Add to Home Screen** (1.5.1, untested on device; setup's
-  last screen, in a box with the logo, and those cards; the Shortcut's steps wait under "Show the Shortcut"; Refresh stays a Shortcut) is a profile
+  show them as buttons over cards that scroll sideways. **Add to Home Screen** (1.5.1, untested on device; those cards; the Shortcut's steps wait under "Show the Shortcut"; Refresh stays a Shortcut) is a profile
   with a Web Clip to `ashellplus://baristore` (mini: `ashellmini`; both take `ashell`) or the link `baristore open jit|lcjit ID`
   (JIT from the page at once; it waits for the loopback VPN, a command fails: NO_VPN), given to Safari from a share
   while a background task (`bridge.keep_running`) keeps a-Shell on. Full screen, as LiveContainer's: no Safari prompt.

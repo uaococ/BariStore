@@ -942,18 +942,13 @@ class Manager:
             return {"items": catalogue(url)}
         if op == "check":
             self.check()
-        if op == "update_all":
-            self.update_all()
         with LOCK:
             c = config()
             val = req.get("value")
-            if op == "model" or op in ("check", "update_all"):
+            if op == "model" or op == "check":
                 pass
             elif op == "commit":
                 self.commit(req["token"])
-            elif op == "language":
-                require(not mid or enabled(active(mid), "language"))
-                write(path("manager.json"), dict(c, language=mid))
             elif op == "master":
                 require(type(val) is bool)
                 write(path("manager.json"), dict(c, enabled=val, safe=not val and req.get("safe") is True))

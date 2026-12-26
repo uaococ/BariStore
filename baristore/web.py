@@ -684,7 +684,7 @@ def action(app, r, web):
                 return started("Running %s" % _s(r, "name"), lambda a: buttons.run(a, *args))
             if op in ("device_pair", "device_refresh", "device_remove", "device_forget", "device_install"):
                 return device_action(app, op, r, started)
-            if app.busy() and op in ("commit", "remove", "setting", "preference", "disconnect", "master", "toggle", "update_all"):
+            if app.busy() and op in ("commit", "remove", "setting", "preference", "disconnect", "master", "toggle"):
                 return {"ok": False, "message": BUSY}
             return {"ok": True, **app.modules.request(app, r)}
         if name == "check":
@@ -722,11 +722,6 @@ def action(app, r, web):
         if name == "certificate_archive":
             try:
                 return {"ok": True, **app.certificate_archive(_s(r, "data"))}
-            except TaskError as e:
-                return {"ok": False, "message": str(e)}
-        if name == "extension_profile":
-            try:
-                return ok(app.extension_profile(_s(r, "serial"), _s(r, "profile"), _s(r, "remove")))
             except TaskError as e:
                 return {"ok": False, "message": str(e)}
         if name == "enterprise_stop":
@@ -807,7 +802,7 @@ def action(app, r, web):
             icon = r.get("icon") if isinstance(r.get("icon"), str) else None
             if app.busy():
                 return {"ok": False, "message": BUSY}
-            if app.set_app_options(bid, r.get("increased_memory") is True, icon):
+            if app.set_app_options(bid, icon):
                 return started("Signing %s again" % title, lambda a: a.sign_again(bid),
                                {"action": "sign_again", "bundle_id": bid, "name": title})
             return ok("Saved: %s gets it with its next update." % title)

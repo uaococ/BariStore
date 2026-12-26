@@ -1595,6 +1595,27 @@ class Refreshes(unittest.TestCase):
             time.sleep(0.05)
         self.fail("the task did not end")
 
+    def test_refresh_check_answers_to_the_signer_alone(self):
+        """The shared pre-check (this device and the other devices): by the
+        record's mark alone, the four refusals, no other signer."""
+        a = self.app
+        cert_app = install.Installed(bundle_id="x", name="X", cert_serial="E1", signed_by_id=False)
+        id_app = install.Installed(bundle_id="y", name="Y", signed_by_id=True, team="TEAM")
+        with self.assertRaisesRegex(app_mod.TaskError, "Certificate deleted"):
+            a.refresh_check([cert_app], certs=[])
+        ent = type("Ent", (), {"serial": "E1", "until": lambda self, main, ids: 1,
+                                "info": type("I", (), {"not_after": 1})()})()
+        with self.assertRaisesRegex(app_mod.TaskError, "Certificate expired"):
+            a.refresh_check([cert_app], certs=[ent])
+        ent.until = lambda main, ids: int(time.time()) + 86400
+        a.refresh_check([cert_app, id_app], certs=[ent])      # both stand: no refusal
+        a.i["setup"].update(signed_in=False)
+        with self.assertRaisesRegex(app_mod.TaskError, "Not signed in to Apple ID"):
+            a.refresh_check([id_app], certs=[ent])
+        a.i["setup"].update(signed_in=True, team="OTHER")
+        with self.assertRaisesRegex(app_mod.TaskError, "Apple ID changed"):
+            a.refresh_check([id_app], certs=[ent])
+
     def test_each_app_its_own_state(self):
         # Refresh all: the pill of the app going is busy, done ones done, the rest waiting.
         seen = {}

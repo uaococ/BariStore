@@ -567,10 +567,11 @@ addEventListener("popstate", async (e) => {
  *  typed password are not). */
 const KEPT = { app: ["key", "v", "offer"], sources: ["q"], source: ["url"],
 addipa: ["url"], local: ["ipa"], enterprises: [], enterprise: [],
-  updates: [], appids: [], account: [], pairing: [], install: [], appearance: [],
+  appids: [], account: [], pairing: [], install: [], appearance: [],
   shortcuts: [], storage: [], certs: [], anisette: [], home: [], lcapps: [],
   lcapp: ["id"], scripts: [], modules: [], module: ["id"], modfolder: ["id"],
-  moddevice: ["module", "id"], devices: [] };
+  moddevice: ["module", "id"], devices: [], repositories: [], catalogue: ["url"],
+  modulesource: ["id"] };
 function saveNav() {
   if (closed) return;
   const keep = (s) => s.filter((p) => p.kind in KEPT).map((p) => ({
@@ -656,7 +657,8 @@ const TITLES = {
   account: () => t("Apple ID"), pairing: () => t("Pairing and loopback"), install: () => t("Install options"), appearance: () => t("Appearance"),
   shortcuts: () => t("Shortcuts"), storage: () => t("Storage"),
   lcapps: () => t("In LiveContainer"), scripts: () => t("JIT scripts"), enterprises: () => t("Certificates"), certs: () => t("Apple certificates"), anisette: () => t("Anisette server"),
-  enterprise: () => t("Add a certificate"),
+  enterprise: () => t("Add a certificate"), devices: () => t("Other devices"),
+  modfolder: () => t("Apps"), moddevice: p => deviceOf(p)?.name || t("Other devices"),
 };
 /** The bar's line and title come once the page is scrolled; an app page's icon and name, once its head is gone. */
 function lineNav(el) {

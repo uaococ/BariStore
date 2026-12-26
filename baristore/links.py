@@ -1,5 +1,4 @@
-"""BariStore's links: `ashell://baristore%20open%20…` as the website's link
-maker (docs/links.html) writes them, read and checked here.
+"""BariStore's links: `ashell://baristore%20open%20…`, read and checked here.
 
     {ashell|ashellmini|ashellplus}://baristore%20open%20<kind>%20<part>[%20<part>]
     {ashell|ashellmini|ashellplus}://baristore%20open%20<kind>.<base64url>[.<base64url>]

@@ -375,7 +375,7 @@ def install_on(app, d, entry, opts, signer="", plan=None):
 
 def refresh(app, d, only=""):
     """The apps of `d`, or the one `only` names, for seven more days: new profiles alone where that will do, else signed and sent again. One a
-    certificate signed, or that is installed as it came signed, needs none."""
+    certificate signed needs none while its certificate stands; one installed as it came signed, none either."""
     from .app import Cancelled, Report, Summary, said
     report = Report(d.apps)
     entries = d.apps()
@@ -389,9 +389,15 @@ def refresh(app, d, only=""):
             entries = [e for e in entries if e.bundle_id in there]
             d.save_apps(entries)
         entries = [e for e in entries if only in ("", e.bundle_id)]
-        certs = {c["serial"] for c in app.i["setup"]["enterprise"]}
-        report.kept += [e.bundle_id for e in entries if e.cert_serial in certs]
-        mine = [e for e in entries if e.cert_serial not in certs and not e.options.keep_signature]
+        # The signer that signed each app alone, as on this device
+        # (app.refresh_check): a certificate app whose certificate is
+        # deleted or expired, an Apple ID app signed out or under
+        # another account, is said at once and never re-signed by
+        # another signer. A certificate app that passes needs no
+        # refresh; an Apple ID app is refreshed below.
+        app.refresh_check(entries)
+        report.kept += [e.bundle_id for e in entries if not e.signed_by_id and not e.options.keep_signature]
+        mine = [e for e in entries if e.signed_by_id and not e.options.keep_signature]
         if not mine:
             return report.line()
         job = app.job("apple", d, s)

@@ -2500,6 +2500,37 @@ class App:
             if left > 0:
                 time.sleep(left)
 
+    def refresh_check(self, entries, certs=None, mark=False):
+        """A refresh answers to the signer that signed the app alone
+        (ucoooa, 2026-12-26), by the record's mark (no mark: a
+        certificate's): a certificate app's certificate deleted or
+        expired, an Apple ID app signed out or under another account,
+        is said at once, never another signer in its place. The other
+        devices' refresh (devices.refresh) checks the same way."""
+        certs = enterprise.load_all() if certs is None else certs
+        with self.lock:
+            team = self.i["setup"]["team"]
+        for e in entries:
+            if e.options.keep_signature:
+                continue
+            why = ""
+            if not e.signed_by_id:
+                cert = next((c for c in certs if c.serial == e.cert_serial), None)
+                if cert is None:
+                    why = "Certificate deleted."
+                else:
+                    ends = cert.until(e.bundle_id, e.ids.values()) or cert.info.not_after
+                    if ends and ends <= time.time():
+                        why = "Certificate expired."
+            elif not self.signed_in():
+                why = "Not signed in to Apple ID."
+            elif e.team and team and e.team != team:
+                why = "Apple ID changed."
+            if why:
+                if mark:
+                    self.refresh_mark([e], "failed")
+                raise TaskError(why)
+
     def refresh(self, entries):
         """Each app with what signed it (signer_of): the Apple ID's apps by
         refresh_apple, the certificates' by refresh_enterprise; a signer that
@@ -2508,31 +2539,7 @@ class App:
         nothing before it (Summary)."""
         report, certs, groups = Report(), enterprise.load_all(), {}
         self.refresh_mark(entries, "waiting")
-        # A refresh answers to the signer that signed the app alone
-        # (ucoooa, 2026-12-26), by the record's mark: a certificate app's
-        # certificate deleted or expired, an Apple ID app signed out or
-        # under another account, is said at once, never another signer
-        # in its place.
-        with self.lock:
-            team = self.i["setup"]["team"]
-        for e in entries:
-            if e.options.keep_signature:
-                continue
-            if not e.signed_by_id:
-                cert = next((c for c in certs if c.serial == e.cert_serial), None)
-                if cert is None:
-                    self.refresh_mark([e], "failed")
-                    raise TaskError("Certificate deleted.")
-                ends = cert.until(e.bundle_id, e.ids.values()) or cert.info.not_after
-                if ends and ends <= time.time():
-                    self.refresh_mark([e], "failed")
-                    raise TaskError("Certificate expired.")
-            elif not self.signed_in():
-                self.refresh_mark([e], "failed")
-                raise TaskError("Not signed in to Apple ID.")
-            elif e.team and team and e.team != team:
-                self.refresh_mark([e], "failed")
-                raise TaskError("Apple ID changed.")
+        self.refresh_check(entries, certs, mark=True)
         for e in entries:
             groups.setdefault(self.signer_of(e, certs), []).append(e)
         for signer, group in groups.items():
@@ -2987,9 +2994,9 @@ class App:
             raise TaskError("\n".join(([updated] if updated else []) + failed) + lc)
         return updated + lc
 
-    def set_app_options(self, bundle_id, memory, icon):
-        """My Apps › an app › Increased Memory Limit or Change icon, kept in
-        its options (every later signing applies them). Whether BariStore
+    def set_app_options(self, bundle_id, icon):
+        """My Apps › an app › Change icon, kept in its options (every
+        later signing applies it). Whether BariStore
         still has its IPA to sign it again now; nothing is downloaded for
         this."""
         from . import icons
@@ -3003,7 +3010,6 @@ class App:
             if icon and icons.custom_icon(icon) is None:
                 raise TaskError("The icon you chose is gone: choose it again.")
             e.options.icon = icon
-        e.options.increased_memory = e.options.increased_memory or memory
         install.save_installed(entries)
         return os.path.isfile(e.ipa_path)
 
@@ -3747,26 +3753,6 @@ class App:
             raise TaskError(str(e))
         return {"p12": base64.b64encode(p12_data).decode(), "p12_name": p12_name,
                 "profile": base64.b64encode(profile).decode(), "profile_name": profile_name}
-
-    def extension_profile(self, serial, profile_base64="", remove=""):
-        """Setting › Certificates › a certificate's Extension profiles
-        (feature 12): one added (or the one for `remove` taken away)."""
-        with self.lock:
-            udid = self.i["setup"]["udid"]
-        try:
-            if remove:
-                enterprise.remove_extension_profile(serial, remove)
-                done = "removed"
-            else:
-                done = enterprise.add_extension_profile(serial, base64.b64decode(profile_base64, validate=True),
-                                                        udid).app_id
-        except ValueError:
-            raise TaskError("The file was not received whole.")
-        except enterprise.EnterpriseError as e:
-            raise TaskError(str(e))
-        with self.lock:
-            self.i["setup"]["enterprise"] = [e.json() for e in enterprise.load_all()]
-        return done
 
     def stop_enterprise(self, serial):
         """Forgets one certificate; the apps it signed stay until its profile

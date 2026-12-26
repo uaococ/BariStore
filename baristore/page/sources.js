@@ -48,7 +48,7 @@ function srcList(p) {
       || `<div class="empty">${q ? t("No sources match.") : t("No sources.")}</div>`}</div>
     ${moduleSourceRows(q)}
     ${offShown.length ? `${lab(t("Disabled sources") + " · " + off.length)}<div class="card ics">${offShown.map((s) => srcRow(s, false)).join("")}</div>
-      ${foot(t("A disabled source stays here: it is not read and its apps are not shown. + enables it again."))}` : ""}`;
+      ${foot(t("A disabled source stays here: it is not read and its apps are not shown. Enable enables it again."))}` : ""}`;
 }
 /** Why no source could be read, each reason once with the sources it is for. */
 function srcErrors() {

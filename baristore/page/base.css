@@ -254,10 +254,8 @@ h1.ptitle { margin-inline: 20px; padding: 2px 0 6px; }
 .sq-server svg.i { transform: scale(0.98); stroke-width: 1.43; }
 .sq-cpu svg.i { transform: scale(0.85); stroke-width: 1.65; }
 .sq-wifi svg.i { transform: scale(1.15); stroke-width: 1.22; }
-.sq-person svg.i { transform: scale(0.98); stroke-width: 1.43; }
 .sq-moon svg.i { transform: scale(1.01); stroke-width: 1.39; }
 .sq-loop svg.i { transform: scale(0.93); stroke-width: 1.51; }
-.sq-key svg.i { transform: scale(0.98); stroke-width: 1.43; }
 .sq-ipa svg.i, .sq-file svg.i { transform: scale(1.02); stroke-width: 1.37; }
 .sq-image svg.i { transform: scale(0.95); stroke-width: 1.47; }
 .sq-grid svg.i { transform: scale(0.95); stroke-width: 1.47; }

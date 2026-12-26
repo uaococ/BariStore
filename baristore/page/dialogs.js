@@ -369,7 +369,7 @@ function taskCapsule(task) {
   return `<div class="taskcap" role="status"><span class="capspin"></span>
     <span class="capmsg ell">${esc(tr(task.step || task.title || "Working…"))}</span>
     ${task.progress != null ? `<bdi class="cappct">${task.progress}%</bdi>` : ""}
-    ${task.wait ? `<button class="tact" onclick="act('wait_check')">${t("Check")}</button>` : ""}
+    ${task.wait ? `<button class="tact" onclick="actShown('wait_check')">${t("Check")}</button>` : ""}
     ${offerPip ? `<button class="tact" onclick="startPip(pipKind())">${t("Show Picture in Picture")}</button>` : ""}
     <button class="capx" aria-label="${t("Cancel")}" onclick="cancelTask()"${task.cancelling ? " disabled" : ""}>${ic("x")}</button></div>`;
 }
@@ -396,7 +396,7 @@ function hudHtml(task) {
     <div role="status" class="msg${task.wait ? " pulse" : ""}">${esc(tr(task.step || "Working…"))}</div>
     ${task.started_ms && !task.wait ? `<div class="elapsed">${percent ? `<bdi>${percent}</bdi> · ` : ""}<span dir="ltr" role="timer" aria-live="off">${elapsedTime(task.started_ms)}</span></div>` : ""}
     ${task.note ? `<div class="msg">${esc(tr(task.note))}</div>` : ""}
-    ${task.wait ? `<div class="acts"><button class="btn" onclick="act('wait_check')">${t("Check")}</button></div>` : ""}
+    ${task.wait ? `<div class="acts"><button class="btn" onclick="actShown('wait_check')">${t("Check")}</button></div>` : ""}
     ${offerPip ? `<div class="acts"><button class="btn sec" onclick="startPip(pipKind())">${t("Show Picture in Picture")}</button>
       <div class="muted small">${t("It keeps BariStore running while you are in another app.")}</div></div>` : ""}
     <div class="acts"><button class="btn sec" onclick="cancelTask()"${task.cancelling ? " disabled" : ""}>${task.cancelling ? t("Cancelling…") : t("Cancel")}</button></div></div>`;

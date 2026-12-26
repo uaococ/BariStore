@@ -381,8 +381,8 @@ function menuDo(what) {
   if (what === "jit") actShown("jit", { bundle_id: id, name });
   else if (what === "refresh") refreshApp(id, name);
   else if (what === "icon") changeIcon(id);
-  else if (what === "cert") act("lc_certificate", { bundle_id: id, name });
-  else if (what === "pairing") act("place_pairing", { bundle_id: id });
+  else if (what === "cert") actShown("lc_certificate", { bundle_id: id, name });
+  else if (what === "pairing") actShown("place_pairing", { bundle_id: id });
   else if (what === "delete") deleteApp(id, name);
   else if (what.startsWith("mod:")) pressAppButton(id, what);
 }
@@ -425,6 +425,8 @@ function deleteApp(id, name) {
   ask({ title: t("Delete {0}?", name), message: "It is removed from this device with its data.", ok: "Delete", danger: true,
     run: async () => { const r = await act("delete", { bundle_id: id, name }); if (!r.ok) toast(r.message, true); } });
 }
+/** Entering App IDs again retries a load that failed (a sign-in failure waits for Sign in again). */
+OPEN.appids = () => { if (appIdsError && !appIdsSignIn) { appIdsError = ""; loadAppIds(true); } };
 /** Apple ID › App IDs: each app's and extension's, what it is under, until when. */
 VIEWS.appids = (p) => {
   const ids = S.app_ids;

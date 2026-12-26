@@ -358,7 +358,7 @@ class Client:
                 if (to.scheme.lower(), to.netloc.lower()) != (u.scheme.lower(), u.netloc.lower()):
                     # Another site, or the same one without TLS, is not given what was meant for this one.
                     headers.pairs = [(k, v) for k, v in headers.pairs
-                                     if k.lower() not in ("authorization", "cookie")]
+                                     if k.lower() not in ("authorization", "cookie", "proxy-authorization")]
                 url = location
                 continue
             return resp

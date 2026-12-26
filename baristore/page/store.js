@@ -154,6 +154,7 @@ async function loadIpaInfo(p) {
   const r = await act("ipa_info", { key, version, offer });
   if (p.key !== key || p.offer !== offer) return;
   p.info = r.ok ? { state: "ok", ...r.info } : { state: "error" };
+  if (!r.ok) toast(r.message, true);
   render();
 }
 function versionPicker(a, p, v) {

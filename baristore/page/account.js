@@ -19,11 +19,14 @@ async function checkConnection() {
   try { await act("check"); } catch (e) {}
   render();
 }
-function login() {
+let signingIn = false;
+async function login() {
+  if (signingIn) return;
   const email = $("#email").value.trim(), password = $("#password").value;
   if (!email || !password) { toast("Enter your Apple ID email and password.", true); return; }
+  signingIn = true;
   letFocusGo();
-  actShown("login", { email, password });
+  try { await actShown("login", { email, password }); } finally { signingIn = false; }
 }
 /** The Anisette server row, the one way it is shown (ucoooa, 2026-12-26): the
  *  chosen server's own address, or Automatic when none is chosen. */
@@ -34,7 +37,7 @@ function anisetteRow() {
 }
 function confirmSignOut() {
   ask({ title: "Sign out?", message: "BariStore forgets this Apple ID session. Installed apps stay.", ok: "Sign out", danger: true,
-    run: () => act("sign_out") });
+    run: () => actShown("sign_out") });
 }
 /** Setting › Apple ID, the one account page (ucoooa, 2026-12-26: no page
  *  between Setting and the sign-in form): signed out, the form itself;
@@ -139,7 +142,7 @@ async function addAnisette(anyway) {
 }
 function removeAnisette(url) {
   if (cur().busy) return;
-  act("anisette_remove", { url });
+  actShown("anisette_remove", { url });
 }
 
 // ---------------------------------------------------------------- an enterprise certificate (Setting)

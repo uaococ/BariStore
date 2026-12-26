@@ -1,12 +1,10 @@
 """The page's language (baristore/lang/zh.json, Simplified Chinese only):
 every text the page puts through t() or plural() is in the catalog, each
 translation keeps its English's {0}… and <b>, and every text is used by
-the page or by BariStore's own code. The website's (docs/lang/<code>.json):
-every text it marks is in every catalog, with the same tags.
+the page or by BariStore's own code.
 
     python3 -I tests/test_lang.py"""
 
-import html.parser
 import json
 import os
 import re
@@ -293,61 +291,6 @@ class Answers(unittest.TestCase):
             with open(os.path.join(LANG, name), encoding="utf-8") as f:
                 catalog = json.load(f)
             self.assertEqual(sorted(said - set(catalog)), [], name)
-
-
-def site_keys(src):
-    """What docs/index.html looks up: each [data-t] element's inner HTML
-    (spaces made single), each [data-ta] attribute, the title, its script's
-    t("…") and the screens' captions."""
-    starts = [0]
-    for line in src.splitlines(keepends=True):
-        starts.append(starts[-1] + len(line))
-    keys, stack = set(), []
-
-    class Marked(html.parser.HTMLParser):
-        def at(self):
-            line, column = self.getpos()
-            return starts[line - 1] + column
-
-        def handle_starttag(self, tag, attrs):
-            a = dict(attrs)
-            if "data-ta" in a:
-                keys.add(a[a["data-ta"]])
-            if tag not in ("img", "br", "input", "meta", "link", "source"):
-                stack.append((tag, self.at() + len(self.get_starttag_text()) if "data-t" in a else None))
-
-        def handle_endtag(self, tag):
-            while stack:
-                name, start = stack.pop()
-                if name == tag:
-                    if start is not None:
-                        keys.add(re.sub(r"\s+", " ", src[start:self.at()]).strip())
-                    return
-
-    Marked(convert_charrefs=False).feed(src)
-    keys.add(re.search(r"<title>(.*?)</title>", src).group(1))
-    script = src[src.index("<script>"):]
-    keys |= set(re.findall(r'(?<![\w.])t\("([^"]+)"\)', script))
-    keys |= set(json.loads(re.search(r"const captions = (\[.*?\]);", script).group(1)))
-    return keys
-
-
-class Website(unittest.TestCase):
-    def test_catalogs(self):
-        with open(os.path.join(ROOT, "docs", "index.html"), encoding="utf-8") as f:
-            src = f.read()
-        keys = site_keys(src)
-        self.assertGreater(len(keys), 100)
-        listed = json.loads(re.search(r"const LANGUAGES = (\[.*?\]);", src, re.S).group(1))
-        folder = os.path.join(ROOT, "docs", "lang")
-        self.assertEqual(sorted(os.listdir(folder)), sorted(c + ".json" for c, _ in listed[1:]))
-        for code, _ in listed[1:]:
-            with open(os.path.join(folder, code + ".json"), encoding="utf-8") as f:
-                catalog = json.load(f)
-            self.assertEqual(sorted(set(catalog) ^ keys), [], code)
-            for key, value in catalog.items():
-                self.assertTrue(value.strip(), "%s: %r" % (code, key))
-                self.assertEqual(sorted(re.findall(r"<[^>]+>", value)), sorted(re.findall(r"<[^>]+>", key)), "%s: %r" % (code, key))
 
 
 if __name__ == "__main__":
