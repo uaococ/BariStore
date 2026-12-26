@@ -3,8 +3,8 @@
  *  a quick tap too (:active lasts as long as the finger, too short to see on a tap); a press that turns into a
  *  scroll lets go at once. */
 const PRESSABLE = ".btn, .get, .circ, .li.tap, .lock, .choice, .seg button, .chiprow button, .menu button, .dropmenu button, .alert .acts button, "
-  + ".back, .lclink, .shots .pic, .textbtn, select.pick, .acct, #side .it, "
-  + ".viewer .x, .desc .morebtn, .switch, #tabs button, #exit .half";
+  + ".back, .lclink, .textbtn, select.pick, .acct, #side .it, "
+  + ".desc .morebtn, .switch, #tabs button, #exit .half";
 let pressed = null;
 function letGo(now) {
   const p = pressed;
@@ -172,17 +172,16 @@ function iconHtml(app, size = "") {
   const has = img && !picFailed(img);
   return `<div class="icon ${size}${has && !shownPics.has(img) ? " loading" : ""}">${letter}${has ? pic(img) : ""}</div>`;
 }
-/** An image the loader fills in once it comes near the screen; `dropBox`: remove its box when it fails. One shown
+/** An image the loader fills in once it comes near the screen. One shown
  *  before is drawn shown (no spinner, no fade): it comes from the browser's cache. */
-function pic(url, dropBox) {
-  return `<img class="fade${shownPics.has(url) ? " ok" : ""}" data-src="${esc(url)}" alt="" decoding="async"${dropBox ? ' data-drop="1"' : ""}>`;
+function pic(url) {
+  return `<img class="fade${shownPics.has(url) ? " ok" : ""}" data-src="${esc(url)}" alt="" decoding="async">`;
 }
 /** A few pictures at a time, those near the screen first: BariStore makes each one ready on the device, and
- *  dozens at once only made every one of them slow. Icons have a wider lane of their own. */
-const LANES = { icon: { max: 8, busy: 0, queue: [] }, shot: { max: 3, busy: 0, queue: [] } };
-const laneOf = (img) => img.closest(".icon") ? LANES.icon : LANES.shot;
+ *  dozens at once only made every one of them slow. */
+const picLane = { max: 8, busy: 0, queue: [] };
 const picObserver = new IntersectionObserver((entries) => {
-  for (const e of entries) if (e.isIntersecting) { picObserver.unobserve(e.target); laneOf(e.target).queue.push(e.target); }
+  for (const e of entries) if (e.isIntersecting) { picObserver.unobserve(e.target); picLane.queue.push(e.target); }
   pumpPics();
 }, { rootMargin: "300px 300px" });
 /** Pictures shown once already come straight from the browser's cache at the next redraw. One that failed is not
@@ -190,16 +189,11 @@ const picObserver = new IntersectionObserver((entries) => {
 const shownPics = new Set(), failedPics = new Map();
 const picFailed = (url) => Date.now() - (failedPics.get(url) || 0) < 120000;
 function pumpPics() {
-  for (const lane of Object.values(LANES)) {
-    // Screenshots wait while a page slides: each is megapixels to fetch and decode, and the slide is smoother
-    // without (Featured to an app's page, owner after alpha.2); `endSlide` pumps again.
-    if (lane === LANES.shot && slide) continue;
-    while (lane.busy < lane.max && lane.queue.length) {
-      const img = lane.queue.shift();
-      if (!img.isConnected) continue;
-      lane.busy++;
-      loadPic(img, () => { lane.busy--; pumpPics(); });
-    }
+  while (picLane.busy < picLane.max && picLane.queue.length) {
+    const img = picLane.queue.shift();
+    if (!img.isConnected) continue;
+    picLane.busy++;
+    loadPic(img, () => { picLane.busy--; pumpPics(); });
   }
 }
 /** Loads one picture into its box; `then` once it is there or failed. One that never answers is let go after 30 s;
@@ -215,7 +209,7 @@ function loadPic(img, then) {
     if (ok) { img.classList.add("ok"); shownPics.add(img.dataset.src); shrinkPic(img); }
     else {
       failedPics.set(img.dataset.src, Date.now());
-      if (img.dataset.drop && box) box.remove(); else img.remove();
+      img.remove();
     }
     if (then) then();
   };
@@ -225,8 +219,8 @@ function loadPic(img, then) {
   img.src = img.dataset.src;
 }
 /** A picture BariStore served bigger than it asked for (a-Shell mini has no Pillow to shrink it): drawn smaller
- *  here, shown so, and given back to BariStore to keep in its place. A source's 1024 px icons and 1290×2796
- *  screenshots, each 4 to 14 MB once decoded, filled the web view's memory as a big source was looked through. */
+ *  here, shown so, and given back to BariStore to keep in its place. A source's 1024 px icons, each
+ *  megabytes once decoded, filled the web view's memory as a big source was looked through. */
 function shrinkPic(img) {
   const query = img.dataset.src.split("?")[1] || "", size = +(new URLSearchParams(query).get("s") || 120);
   const w = img.naturalWidth, h = img.naturalHeight, k = size / Math.max(w, h);

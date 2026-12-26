@@ -8,7 +8,7 @@ let linkShown = 0;
 function checkLink() {
   const l = S?.link;
   if (!l || l.window !== WINDOW || closed) return;
-  if (S.task || S.question || adding || viewer || menu || exitOpen || alertBox && alertBox.link !== l.id) return;
+  if (S.task || S.question || adding || menu || exitOpen || alertBox && alertBox.link !== l.id) return;
   if (l.step !== "ready") {
     if (!alertBox) {
       alertBox = { link: l.id, title: "Opening the link…", html: `<div class="linkwait"><span class="spin"></span></div>${linkText(l)}`,

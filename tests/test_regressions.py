@@ -469,7 +469,7 @@ class Changes(unittest.TestCase):
         self.assertIn('pageHtml(t("Certificates")', options)
         self.assertIn('class="circ addplus" onclick="push({kind:\'enterprise\'})"', options)
         self.assertIn('confirmEnterpriseStop(this.dataset.serial)', options)
-        self.assertEqual(options.count("copyLine(t("), 4)
+        self.assertEqual(options.count("copyLine(t("), 5)  # serial first (ucoooa, 2026-12-26)
         self.assertIn(".rowacts { position: absolute; inset: -1px 0;", base)
         self.assertIn(".card > .swipe:only-child { border-radius: 20px; }", base)
         self.assertNotIn("inset: 1px 0", base)

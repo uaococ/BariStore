@@ -305,13 +305,13 @@ function endSlide() {
  *  screen one toward the back side quits, one the other way goes back to the store. A swipe is told sideways once
  *  the finger moved 16 px, twice as far sideways as up or down (owner after alpha.1: a finger a little off went
  *  back a page); up or down is the page's scroll. What moves sideways itself (an open source's row, the tab bar,
- *  sliders, a field being typed in) keeps its swipe; a row that scrolls sideways (screenshots, chips)
+ *  sliders, a field being typed in) keeps its swipe; a row that scrolls sideways (chips)
  *  keeps it unless it is at its start and the swipe goes toward the back. A touch that starts at the screen's
  *  edges is WebKit's, unless the bridge turned WebKit's swipes off; then it is the page's, whatever is under it
  *  (without the bridge, WebKit's swipe at a tab's home brings the exit screen: the history, below). Nothing moves while an alert, a menu, a question, a task's square,
- *  pairing or the screenshots are open (owner, S10): they close with their buttons. */
+ *  pairing is open: it closes with its buttons. */
 const OWN_SWIPE = "#tabs, .swipe.open, input[type=range]";
-const SCROLLERS = ".shots, .chiprow";
+const SCROLLERS = ".chiprow";
 const EDGE = 24, TELL = 16;
 let touch = null, swallow = false;
 function blocked() {

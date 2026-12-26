@@ -1436,7 +1436,7 @@ class App:
         from . import icons
         with self.lock:
             catalog = self.i["catalog"]
-        keep = [u for a in catalog for u in a.get("screenshots", []) + [a.get("icon", "")]]
+        keep = [a.get("icon", "") for a in catalog]
         keep += [u for e in install.installed() for u in (e.shown_icon(), e.icon_url)]
         keep += [a["icon"] for a in lcapps.saved_apps()]
 

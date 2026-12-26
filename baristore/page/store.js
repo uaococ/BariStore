@@ -17,8 +17,6 @@ function shortText(a) {
   const first = d.split(/(?<=[.!?])\s/)[0] || d;
   return first.length > 140 ? first.slice(0, 137) + "…" : first;
 }
-/** Screenshots come shrunk from BariStore (full-size ones would fill the page's memory). */
-function shotUrl(u, size) { return "icon?s=" + size + "&u=" + encodeURIComponent(u); }
 function appMark(a) {
   return isInstalled(a) ? `<span class="good" role="img" aria-label="${t("Installed")}">${ic("check")}</span>` : chev();
 }
@@ -178,14 +176,14 @@ function installOptionsHtml(app, p) {
   const modules = installSelection(p), handled = moduleHandles(modules), ours = (k, row) => handled.has(k) ? "" : row;
   if (asSigned(modules)) return `<div class="card ics installcard">${foot(t("Keeps its own signature. No refresh needed."))}${processorRows(p)}</div>`;
   return `<div class="card ics installcard">
-      ${toggleRow("opt:file_access", t("File access"), t("Shows this app's folder in the system Files app."),
+      ${toggleRow("opt:file_access", t("File access"), t("Shows in Files"),
         o.file_access, false, sq("folder"))}
-      ${ours("remove_extensions", toggleRow("opt:remove_extensions", t("Remove extensions"), t("Saves App IDs; widgets and share sheets stop working."),
+      ${ours("remove_extensions", toggleRow("opt:remove_extensions", t("Remove extensions"), t("Widgets and share extensions will be removed"),
         o.remove_extensions, false, sq("puzzle")))}
-      ${toggleRow("opt:remove_watch", t("Remove Watch App"), t("Saves App IDs; it does not reach the watch."),
+      ${toggleRow("opt:remove_watch", t("Remove Watch App"), t("The Watch app will be removed"),
         o.remove_watch, false, sq("watch"))}
       ${toggleRow("opt:main_profile", t("Use main profile"),
-        noExt ? t("This app has no extensions.") : t("Its extensions share the app's App ID and profile."),
+        noExt ? t("This app has no extensions") : t("Extensions share the main profile to save App IDs"),
         o.main_profile && !o.remove_extensions, o.remove_extensions || noExt || !S.setup.signed_in || info?.state !== "ok", sq("idc"))}
       ${toggleRow("opt:increased_memory",t("Increased Memory Limit"),t("More memory for emulators and LiveContainer."),
         o.increased_memory, !S.setup.signed_in && !S.setup.enterprise.some(c=>c.memory && c.expires*1000>Date.now()) && !o.increased_memory, sq("cpu"))}
@@ -368,14 +366,12 @@ function installAs(kind) {
   if (certs.length < 2) return go(certs[0]?.serial || "");
   ask({ title: t("Certificates"), picks: certs.map((c) => () => go(c.serial)), html: () => signerRows(app) });
 }
-/** The screenshots shown on the page, and in the viewer in the same order. */
-const appShots = (a) => (a.screenshots || []).map((u) => shotUrl(u, 1100)).filter((u) => !picFailed(u));
 /** The head's third line (owner, 2026-12-23): the full version and the size in small grey
  *  words, never cut short; an installed copy of another version is named too. With more
  *  than one version to choose from it is a button that opens the version picker. */
 function versionMeta(p, version, size, installed = "", choose = false, update = null) {
-  const text = update ? `${t("Version")} ${ver(update.to)}${size ? " · " + sizeText(size) : ""}`
-    : `${t("Version")} ${ver(version || "—")}${size ? " · " + sizeText(size) : ""}` +
+  const text = update ? `${ver(update.to)}${size ? " · " + sizeText(size) : ""}`
+    : `${ver(version || "—")}${size ? " · " + sizeText(size) : ""}` +
     `${installed && installed !== version ? " · " + t("Installed {0}", ver(installed)) : ""}`;
   return choose ? `<button class="vmeta" aria-expanded="${!!p.versionsOpen}" onclick="toggleSection(this,'versionsOpen')">${text}${ic("right", "chev")}</button>`
     : `<div class="vmeta">${text}</div>`;
@@ -387,7 +383,6 @@ VIEWS.app = (p) => {
   if (p.offer && a.versions[p.v]?.offer !== p.offer) p.v = a.versions.findIndex((v) => v.offer === p.offer);
   const v = a.versions[p.v];
   if (!v || !p.offer) return pageHtml(a.name, `<div class="notice">${t("This version is no longer offered.")}</div>` + versionRows(a, p));
-  const shots = appShots(a);
   const desc = plain(tr(a.description || "")), notes = plain(v?.notes, v?.version);
   const found = pageCopy(a);
   return appBar(a, v?.app_name || a.name) + installHead(a, p, { title: v?.app_name || a.name, sub: [a.developer, shortText(a)].filter(Boolean).join(" · "), version: v?.version, lc: "installToLc()",
@@ -396,7 +391,6 @@ VIEWS.app = (p) => {
     + (v?.warning ? `<div class="notice">${esc(tr(v.warning))}</div>` : "")
     + (tooOld(v?.min_os) ? `<div class="notice bad">${t("This version needs iOS {0}; this device has {1}.", esc(v.min_os), esc(S.ios))}</div>` : "")
     + (a.versions.length > 1 ? versionPicker(a, p, v) : "")
-    + (shots.length ? `<div class="shots">${shots.map((u, i) => `<button class="pic${shownPics.has(u) ? "" : " loading"}" aria-label="${t("Screenshots")}" onclick="openViewer(${i})">${pic(u, true)}</button>`).join("")}</div>` : "")
     + (desc ? `<div class="desc${p.more ? " open" : ""}"><p dir="auto">${esc(desc.slice(0, 4000))}</p>
       ${!p.more && (desc.length > 150 || desc.includes("\n")) ? `<button class="morebtn" onclick="expandText(this,'more')">${t("more")}</button>` : ""}</div>` : "")
     + (notes ? `<div class="desc${p.notes ? " open" : ""}" style="padding-top:22px"><h3>${t("What's New")}<small>${ver(String(v.date || "").slice(0, 10) || v.version || "")}</small></h3>

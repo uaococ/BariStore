@@ -43,7 +43,7 @@ Rust build cannot run there.
 **a-Shell mini** is the same app without the big extras (TeX, Node, clang, the science packages). Read in
 holzschu/a-shell (2026-12-01): the same code sets `TERM_PROGRAM=a-Shell` and runs `internalbrowser`, `openurl`,
 `isForeground` and the Shortcuts' Execute Command; its Python is the same 3.13 with `cryptography`, but without
-Pillow. There BariStore keeps pictures as they are (screenshots too), makes Apple's CgBI icons plain itself, and
+Pillow. There BariStore keeps pictures as they are, makes Apple's CgBI icons plain itself, and
 reads and sizes the icon you choose with `png.py` (its own PNG code). It names the app as the device does
 (`APPNAME`): "On My iPhone › a-Shell mini" in Files, for one.
 
@@ -116,8 +116,7 @@ worse).
   away to the exit screen ("Are you sure you want to quit BariStore?"); any other swipe there does nothing. On the exit
   screen, a red half-circle, Quit, at the screen's left edge (swipe to the right, or tap): BariStore quits and
   a-Shell's terminal comes back; a green one, Go back, at the right edge (swipe to the left from anywhere, the edge
-  too, or tap): the store. Nothing moves while an alert, a menu, a question, a task's square, pairing or the
-  screenshots are open. What moves sideways itself (a source's row, the tab bar, a slider) keeps its swipe. BariStore's
+  too, or tap): the store. Nothing moves while an alert, a menu, a question, a task's square, pairing is open. What moves sideways itself (a source's row, the tab bar, a slider) keeps its swipe. BariStore's
   Python runs inside a-Shell's process, so `bridge.py` presents the page's web view over a-Shell's window through the
   Objective-C runtime (ctypes, on the main thread), with WebKit's own swipes off (the edges are the page's). Only where
   that cannot be (no runtime, a failed step) the page is shown in a-Shell's browser: the bridge then hides its bar,
@@ -323,7 +322,7 @@ A free Apple ID's profiles last 7 days. **Refresh all** (at the Apple ID group i
 - **Sources** are AltStore-format JSON files, beta tracks included. No source is preloaded
   (ucoooa, 2026-12-26): a fresh install has none and the user adds their own; a list the user
   already has is never added to or taken from. There is no hourly-generated BariStore source. A source's news and featured-apps list are ignored: Source is one
-  list, every app in the sources' own order. Icons and screenshots are made small (Pillow) and kept.
+  list, every app in the sources' own order. Icons are made small (Pillow) and kept; screenshots are not shown (ucoooa, 2026-12-26).
 - **Setting › Sources:** add one (it is read first: one that does not answer or is no AltSource is not added),
   import up to 500 at once (pasted, or a TXT or JSON file; each read first), export them as a list, drag them into
   your order, and swipe one to turn it off (kept, not read, its apps hidden) or remove it. When a-Shell cannot reach the internet at all, Sources and Source say so

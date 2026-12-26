@@ -83,12 +83,12 @@ VIEWS.home_options = () => {
   return `<div class="large"><h1>Setting</h1></div>${accountCard()}
     <div class="card ics" style="margin-top:14px">
       ${navRow("push({kind:'sources'})", sq("layers"), t("Sources"), C.sources.filter((s) => !s.off).length)}
-      ${navRow("push({kind:'modules'})", sq("puzzle"), t("Modules"), activeModules().length || "")}
-      ${navRow("push({kind:'pairing'})", sq("link"), t("Pairing and loopback"), (st.paired || st.classic_paired) ? esc(st.device_name || t("Paired")) : t("Not paired"))}
-      ${navRow("push({kind:'devices'})", sq("phone"), t("Other devices"), ownDevices().length || "")}
       ${navRow("push({kind:'enterprises'})", sq("cert"), t("Certificates"), st.enterprise.length || "")}
+      ${navRow("push({kind:'pairing'})", sq("link"), t("Pairing and loopback"), (st.paired || st.classic_paired) ? esc(st.device_name || t("Paired")) : t("Not paired"))}
       ${navRow("push({kind:'install'})", sq("sliders"), t("Install options"))}
-      ${navRow("push({kind:'scripts'})", sq("code"), t("JIT scripts"), (S.scripts || []).length || "")}</div>
+      ${navRow("push({kind:'modules'})", sq("puzzle"), t("Modules"), activeModules().length || "")}
+      ${navRow("push({kind:'scripts'})", sq("code"), t("JIT scripts"), (S.scripts || []).length || "")}
+      ${navRow("push({kind:'devices'})", sq("phone"), t("Other devices"), ownDevices().length || "")}</div>
     <div class="card ics">
       ${navRow("push({kind:'appearance'})", sq("moon"), t("Appearance"), t(THEMES[set.theme || "system"]))}
       ${navRow("push({kind:'shortcuts'})", sq("cmd"), t("Shortcuts"))}</div>
@@ -98,15 +98,16 @@ VIEWS.home_options = () => {
     <div class="foot verfoot">BariStore ${ver(S.version)}</div>`;
 };
 /** Setting › Certificates (owner, 2026-12-25): the + at the top right adds one (Source's own +);
- *  each certificate is one large card of its five facts, swiped whole to remove it. No list page,
+ *  each certificate is one large card of its six facts, swiped whole to remove it. No list page,
  *  no detail page, no extension-profile or remove buttons. */
 VIEWS.enterprises = () => {
   const line = (k, v) => `<div class="li"><span class="grow t">${k}</span><span class="val ell" dir="auto">${esc(v)}</span></div>`;
-  const copyLine = (k, v) => `<button class="li tap copyline" data-v="${esc(v)}" onclick="copyValue(this.dataset.v)"><span class="t copyk">${k}</span>
-      <span class="val" dir="auto">${esc(v)}</span></button>`;
+  const copyLine = (k, v, shown = v) => `<button class="li tap copyline" data-v="${esc(v)}" onclick="copyValue(this.dataset.v)"><span class="t copyk">${k}</span>
+      <span class="val" dir="auto">${esc(shown)}</span></button>`;
+  const middle = (v) => v.length <= 24 ? v : v.slice(0, 12) + "…" + v.slice(-11);
   const cards = S.setup.enterprise.map((c) => `<div class="card"><div class="swipe${openSwipe === c.serial ? " open" : ""}" data-url="${esc(c.serial)}" style="--aw:88px">
     <div class="rowacts"><button class="del" tabindex="-1" aria-label="${t("Remove")}" data-serial="${esc(c.serial)}" onclick="confirmEnterpriseStop(this.dataset.serial)"><span>${t("Remove")}</span></button></div>
-    <div class="slide">${copyLine(t("Bundle ID"), c.app_id)}${copyLine(t("Team ID"), c.team)}
+    <div class="slide">${copyLine(t("Serial"), c.serial, middle(c.serial))}${copyLine(t("Bundle ID"), c.app_id)}${copyLine(t("Team ID"), c.team)}
       ${copyLine(t("Team"), c.team_name)}${copyLine(t("Type"), c.type || "")}
       ${line(t("Until"), dateText(c.expires, true))}</div></div></div>`).join("");
   const plus = `<button class="circ addplus" onclick="push({kind:'enterprise'})" aria-label="${t("Add a certificate")}">${ic("plus")}</button>`;
@@ -234,11 +235,11 @@ async function exportPairing() {
 VIEWS.install = () => {
   const set = S.settings;
   return pageHtml(t("Install options"), `<div class="card ics install-options">
-    ${toggleRow("file_access", t("File access"), t("Shows the app's folder in the system Files app."), set.file_access, false, sq("folder"))}
-    ${toggleRow("remove_extensions", t("Remove extensions"), t("Removing extensions saves App IDs but disables widgets and sharing extensions."), set.remove_extensions, false, sq("puzzle"))}
-    ${toggleRow("remove_watch", t("Remove Watch App"), t("Removing the Apple Watch app saves App IDs. It does not reach the watch."), set.remove_watch, false, sq("watch"))}
-    ${!S.setup.signed_in ? "" : toggleRow("install_main_profile", t("Use main profile"), t("The app and its extensions share one App ID. On by default for free accounts."), mainProfileOn(), false, sq("idc"))}
-    ${toggleRow("increased_memory", t("Raise memory limit"), t("More memory for emulators and LiveContainer, where the device supports it."), set.increased_memory, false, sq("cpu"))}
+    ${toggleRow("file_access", t("File access"), t("Shows in Files"), set.file_access, false, sq("folder"))}
+    ${toggleRow("remove_extensions", t("Remove extensions"), t("Widgets and share extensions will be removed"), set.remove_extensions, false, sq("puzzle"))}
+    ${toggleRow("remove_watch", t("Remove Watch App"), t("The Watch app will be removed"), set.remove_watch, false, sq("watch"))}
+    ${!S.setup.signed_in ? "" : toggleRow("install_main_profile", t("Use main profile"), t("Extensions share the main profile to save App IDs"), mainProfileOn(), false, sq("idc"))}
+    ${toggleRow("increased_memory", t("Raise memory limit"), t("More memory for emulators and LiveContainer"), set.increased_memory, false, sq("cpu"))}
     </div>
     <div class="install-info muted small">${t("Default for new installs.")}</div>`);
 };

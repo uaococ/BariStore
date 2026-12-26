@@ -526,7 +526,7 @@ class Sources(unittest.TestCase):
         options = src[src.index("function installOptionsHtml"):src.index("/** Change Bundle ID")]
         self.assertIn('toggleRow("opt:main_profile"', options)
         self.assertIn('info?.state !== "ok"', options)  # grey while loading, never withdrawn
-        self.assertIn('t("This app has no extensions.")', options)
+        self.assertIn('t("This app has no extensions")', options)
 
     def test_the_head_names_the_version_and_size_whole(self):
         """No facts card (owner, 2026-12-23): the head's third line is the full

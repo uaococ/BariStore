@@ -158,7 +158,7 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   bar, sliders, a row that scrolls sideways unless it is at its start); a source's handle drags only up or down.
   The finger moves a page frame by frame; the rest of the way, and a tap's push or back, is a Web Animation of
   its transform , caught by a touch where it
-  is. Nothing moves while an alert, a menu, a question, a task's square, pairing or the screenshots are open (S10).
+  is. Nothing moves while an alert, a menu, a question, a task's square, pairing is open.
 - **The exit screen** (S2-S4, owners after alpha.1 and alpha.2): "Are you sure you want to quit BariStore?" with
   two half-circles at the screen's edges, red Quit at the left (an arrow pointing in), green Go back at the right,
   the screen's left and right, as a-Shell's swipe; the one a swipe goes toward grows with it.

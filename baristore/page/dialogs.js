@@ -171,9 +171,9 @@ const PIP_ACTIONS = { pair: "pair", lc_install_local: "lc" };
 function startPairing() { actWithPip("pair", "pair"); }
 
 // ---------------------------------------------------------------- what floats over the page
-/** The alert open (`ask`, `inform`), the long-press menu, the screenshots shown full screen, an IPA being added;
+/** The alert open (`ask`, `inform`), the long-press menu, an IPA being added;
  *  BariStore's question and its task come first. One at a time, the most pressing. */
-let alertBox = null, menu = null, dropMenu = null, viewer = null, adding = null;
+let alertBox = null, menu = null, dropMenu = null, adding = null;
 /** An alert: `title`, `message` (BariStore's words, translated), `ok` and what it runs; `danger` for one that
  *  deletes or forgets; `html` for a body of the page's own, `check` to read it first (false: the alert stays);
  *  `other`: a second way on ({label, run}). */
@@ -434,24 +434,6 @@ function addingCapsule(a) {
     ${a.reading ? "" : `<bdi class="cappct">${pct}%</bdi>`}
     <button class="capx" aria-label="${t("Cancel")}" onclick="cancelUpload()">${ic("x")}</button></div>`;
 }
-/** Screenshots full screen: swiped through, closed with ✕. */
-function viewerHtml(v) {
-  return `<div class="viewer"><button class="x" onclick="closeViewer()" aria-label="${t("Close")}">${ic("x")}</button>
-    <div class="strip" id="strip">${v.shots.map((u) => `<div class="loading">${pic(u, false)}</div>`).join("")}</div></div>`;
-}
-/** The screenshots over the app's page; they close with ✕ alone (owner, S10). */
-function openViewer(i) {
-  const p = cur(), a = C.apps.find((x) => x.key === p.key);
-  if (!a) return;
-  viewer = { shots: appShots(a) };
-  renderOverlay();
-  const strip = $("#strip");
-  if (strip) strip.scrollLeft = strip.clientWidth * i * (document.documentElement.dir === "rtl" ? -1 : 1);
-}
-function closeViewer() {
-  viewer = null;
-  renderOverlay();
-}
 /** What shows over the page, and how it goes: in with a pop, out with a fade (`.out`), at once from one to another. */
 function overlayParts() {
   const q = S?.question, task = S?.task;
@@ -461,7 +443,6 @@ function overlayParts() {
   if (alertBox) return { key: "a:" + alertBox.title, cls: sheetAlert(alertBox) ? "ov sheetwrap" : "ov", html: alertHtml(alertBox) };
   if (menu) return { key: "m:" + menu.id, cls: "ctx", html: menuHtml(menu) };
   if (dropMenu) return { key: "drop", cls: "dropwrap", label: dropMenu.label, html: dropMenuHtml() };
-  if (viewer) return { key: "v", cls: "", html: viewerHtml(viewer) };
   if (task && !task.done && !IN_PLACE.has(task.action))
     return { key: "cap", cls: "capwrap", html: taskCapsule(task) };
   if (adding?.kind === "upload") return { key: "capadd", cls: "capwrap", html: addingCapsule(adding) };

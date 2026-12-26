@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------- featured */
-.shots, .chiprow { display: flex; overflow-x: auto; overscroll-behavior-x: none; scroll-snap-type: x mandatory; scrollbar-width: none; }
-.shots::-webkit-scrollbar, .chiprow::-webkit-scrollbar { display: none; }
+.chiprow { display: flex; overflow-x: auto; overscroll-behavior-x: none; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.chiprow::-webkit-scrollbar { display: none; }
 .lock { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 0; position: relative; cursor: pointer; text-align: start; }
 .lock + .lock::before { content: ""; position: absolute; top: 0; inset-inline-start: 68px; inset-inline-end: 20px; height: calc(2px / 3); background: var(--line); opacity: .5; }
 /* Source rows at the Apps rows' smaller size (owner, 2026-12-24): the two
@@ -50,12 +50,6 @@
 }
 .lclink { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 24px; color: var(--acc); font-size: 13.5px; font-weight: 600; }
 .lclink svg.i { width: 18px; height: 18px; }
-.shots { gap: 10px; padding: 16px 20px 2px; scroll-padding: 0 20px; }
-.shots .pic { flex: none; position: relative; height: 400px; min-width: 150px; max-width: 82vw; border-radius: 22px; overflow: hidden;
-  background: var(--chip); scroll-snap-align: start; cursor: zoom-in; }
-.shots .pic img { display: block; height: 100%; width: auto; max-width: 82vw; object-fit: cover; }
-.shots .pic::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12); z-index: 1; pointer-events: none; }
-@media (min-width: 700px) { .shots .pic { height: min(520px, 60vh); } }
 .desc { padding: 16px 20px 0; font-size: 15px; line-height: 1.45; }
 .desc p { margin: 0; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .desc.open p { -webkit-line-clamp: unset; display: block; }
@@ -196,7 +190,6 @@ body.typing #tabs { visibility: hidden; }
   #side .it .n { margin-inline-start: auto; min-width: 22px; height: 22px; border-radius: 11px; background: var(--bad); color: #fff; font-size: 12px;
     display: grid; place-items: center; padding: 0 6px; font-variant-numeric: tabular-nums; }
   #side .ver { margin-top: auto; font-size: 12px; color: var(--muted); padding: 0 12px; }
-  .shots .pic img, .shots .pic { max-width: 60vw; }
 }
 
 /* ---------------------------------------------------------------- what floats over the page */
@@ -315,20 +308,6 @@ body.typing #tabs { visibility: hidden; }
 .dropmenu button + button::before { content: ""; position: absolute; top: 0; left: 20px; right: 20px;
   height: calc(2px / 3); background: var(--line); opacity: .5; }
 .dropmenu button svg.i { width: 24px; height: 24px; flex: none; }
-/* Screenshots, full screen. */
-.viewer { position: fixed; inset: 0; z-index: 50; background: #000; animation: fade .2s ease-out both; }
-/* Each one fits the screen and only slides sideways (owner, 1.4.0-alpha.2: a grid let it come at its own size, bigger
-   than the screen, and move up and down). */
-.viewer .strip { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
-  scrollbar-width: none; overscroll-behavior: contain; }
-.viewer .strip::-webkit-scrollbar { display: none; }
-.viewer .strip > div { flex: none; width: 100vw; height: 100%; display: flex; align-items: center; justify-content: center; scroll-snap-align: center;
-  scroll-snap-stop: always; position: relative; padding: calc(56px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
-.viewer img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; border-radius: 18px; }
-.viewer .x { position: absolute; z-index: 1; top: calc(10px + env(safe-area-inset-top)); inset-inline-end: calc(14px + max(env(safe-area-inset-left), env(safe-area-inset-right))); width: 36px; height: 36px; border-radius: 50%;
-  background: color-mix(in srgb, currentColor 18%, transparent); color: #fff; display: grid; place-items: center; }
-.viewer .x svg.i { width: 18px; height: 18px; stroke-width: 2.4; }
-.out > .viewer { pointer-events: none; animation: fadeout .2s ease-in forwards; }
 /* A word from BariStore, at the top. */
 .toast { position: fixed; z-index: 60; top: calc(10px + env(safe-area-inset-top)); left: 0; right: 0; margin: 0 auto; width: max-content;
   max-width: calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)); display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 19px; background: var(--hud);
@@ -346,11 +325,9 @@ body.typing #tabs { visibility: hidden; }
 /* ---------------------------------------------------------------- motion: one layer at a time */
 /* A press: down quickly, back with a bounce (kept a moment, so a quick tap shows too). */
 .btn, .get, .circ, .li.tap, .lock, .choice, .seg button, .chiprow button, .menu button, .dropmenu button, .alert .acts button, .back,
-.lclink, .shots .pic, .textbtn, select.pick, .acct, #side .it, .viewer .x, .desc .morebtn {
+.lclink, .textbtn, select.pick, .acct, #side .it, .desc .morebtn {
   transition: transform .45s var(--bounce), background-color .2s, opacity .2s, box-shadow .25s, color .2s; }
-.btn.press, .get.press, .circ.press, select.pick.press, .seg button.press, .chiprow button.press,
-.viewer .x.press { transform: scale(.92); transition-duration: .12s; transition-timing-function: ease-out; }
-.shots .pic.press { transform: scale(.96); transition-duration: .14s; transition-timing-function: ease-out; }
+.btn.press, .get.press, .circ.press, select.pick.press, .seg button.press, .chiprow button.press { transform: scale(.92); transition-duration: .12s; transition-timing-function: ease-out; }
 .li.tap.press, .lock.press, .acct.press, .choice.press, #side .it.press { transform: scale(.98); opacity: .65; transition-duration: .12s; }
 .menu button.press, .dropmenu button.press, .alert .acts button.press { background: var(--chip); transition-duration: .08s; }
 .back.press, .textbtn.press, .lclink.press, .desc .morebtn.press { opacity: .5; transition-duration: .1s; }
