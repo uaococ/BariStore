@@ -2482,8 +2482,13 @@ class App:
         # Only the Apple ID's apps (owner, 2026-12-24), by the record's
         # mark alone: a certificate's need no refresh, so they are not
         # waited on, dimmed or counted. A tap on a certificate app's own
-        # pill still refreshes it (refresh).
+        # pill still refreshes it (refresh). In the order Apps shows them
+        # (owner, 2026-12-26): LiveContainer first, then by name; the
+        # records themselves keep their order.
         entries = [e for e in install.installed() if e.signed_by_id and not e.options.keep_signature]
+        entries.sort(key=lambda e: (not any((i or "").rsplit(".", 1)[-1].lower() == "livecontainer"
+                                            for i in (e.bundle_id, e.original_id)),
+                                    e.name.casefold()))
         if not entries:
             return "No apps to refresh."
         return self.refresh(entries)

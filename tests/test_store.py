@@ -1624,6 +1624,23 @@ class Refreshes(unittest.TestCase):
                                      "free developer profile has been reached"))
         app_mod.full_refused(Exception("install failed: something else"))
 
+    def test_refresh_all_in_the_order_shown(self):
+        # Refresh all goes in the order Apps shows (owner, 2026-12-26):
+        # LiveContainer first, then by name, whatever the records' order,
+        # and the records keep that order.
+        now = int(time.time())
+        install.save_installed([install.Installed(bundle_id=b, original_id=o, name=n, version="1",
+                                                  signed_by_id=True, team="TEAM", expires=now + self.DAY)
+                                for b, o, n in (("w.TEAM", "w", "WQManager"),
+                                                ("i.TEAM", "i", "iPadn"),
+                                                ("lc.TEAM", "com.kdt.livecontainer", "LiveContainer"))])
+        seen = []
+        self.app.refresh = lambda entries: seen.extend(e.name for e in entries)
+        self.app.refresh_all()
+        self.assertEqual(seen, ["LiveContainer", "iPadn", "WQManager"])
+        self.assertEqual([e.name for e in install.installed()],
+                         ["WQManager", "iPadn", "LiveContainer"])
+
     def test_each_app_its_own_state(self):
         # Refresh all: the pill of the app going is busy, done ones done, the rest waiting.
         seen = {}
