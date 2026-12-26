@@ -1616,6 +1616,14 @@ class Refreshes(unittest.TestCase):
         with self.assertRaisesRegex(app_mod.TaskError, "Apple ID changed"):
             a.refresh_check([id_app], certs=[ent])
 
+    def test_free_profile_full_said_short(self):
+        """iOS refusing a fourth free-profile app: said short, any other
+        error standing as it was."""
+        with self.assertRaisesRegex(app_mod.TaskError, "Already 3 apps installed"):
+            app_mod.full_refused(Exception("install failed: Maximum number of installed apps using a "
+                                     "free developer profile has been reached"))
+        app_mod.full_refused(Exception("install failed: something else"))
+
     def test_each_app_its_own_state(self):
         # Refresh all: the pill of the app going is busy, done ones done, the rest waiting.
         seen = {}
@@ -2968,7 +2976,7 @@ class PageScripts(unittest.TestCase):
     def test_owner_20261224_batch(self):
         # Owner, 2026-12-24: a real gear, BariStore + version centred at Setting's
         # foot, Check for updates all in its row, Refresh all grey and close,
-        # apps by expiry then name, the installed badge by the record's signer,
+        # apps by name alone, the installed badge by the record's signer,
         # the main-profile switch greyed but never sliding back, Source's + in
         # black, no Add IPA square before Files, Download soft like Install.
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
@@ -2985,7 +2993,7 @@ class PageScripts(unittest.TestCase):
         self.assertIn('task.action === "update"', page["dialogs.js"])   # its end in the row
         self.assertIn(".refreshall { flex: none; background: none; border: none; padding: 6px 0 6px 12px; color: var(--muted);",
                       page["base.css"])
-        self.assertIn("(a.expires || Infinity) - (b.expires || Infinity) || a.name.localeCompare(b.name)",
+        self.assertIn("const byName = (a, b) => a.name.localeCompare(b.name);",
                       page["mine.js"])
         self.assertIn("found.copy.signer", page["store.js"])            # the record's signer
         self.assertIn('class="instpill upd"', page["store.js"])
@@ -3033,7 +3041,7 @@ class PageScripts(unittest.TestCase):
         # .56: told by the Bundle ID's last segment, case aside.
         self.assertIn('.some((id) => (id || "").split(".").pop().toLowerCase() === "livecontainer")',
                       page["mine.js"])
-        self.assertIn(".sort((a, b) => lcFirst(b) - lcFirst(a) || byExpiry(a, b))", page["mine.js"])
+        self.assertIn(".sort((a, b) => lcFirst(b) - lcFirst(a) || byName(a, b))", page["mine.js"])
         # .57: LiveContainer's + sits where Source's + sits; Source's + drops
         # a menu under itself (no centred pick), Add a file with a file icon.
         self.assertIn('<button class="circ addplus" onclick="addLcLink()"', page["mine.js"])

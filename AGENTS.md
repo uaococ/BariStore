@@ -236,7 +236,8 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   order (ucoooa, 2026-12-23).
 - **Apps** is grouped by how each app was signed: Apple ID above, Certificate below, then Its own
   signature (a module's `keep_signature` installs, not refreshed); an empty group is not shown, each group
-  is ordered by expiry, and Refresh all sits at the Apple ID group's right and refreshes that group alone.
+  is ordered by name alone (LiveContainer first in the Apple ID group), and Refresh all sits at the Apple ID
+  group's right and refreshes that group alone.
 - **Updates**: only a newer version is an update (S16, `store.newer`). Apps has no Updates row or page
   (ucoooa, 2026-12-23): pulling it down at its top checks the sources and BariStore's own build, an app
   with a newer version says Update in its pill (else the pill is the days it has left, a tap refreshes),

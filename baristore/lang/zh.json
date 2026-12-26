@@ -485,6 +485,7 @@
  "Certificate expired.": "证书已过期",
  "Not signed in to Apple ID.": "未登录 Apple ID",
  "Apple ID changed.": "Apple ID 已更换",
+ "Already 3 apps installed.": "已装满 3 个 App",
  "Off Wi-Fi the device did not accept the connection. Join Wi-Fi and try again.": "未连接无线局域网时设备没有接受连接。请连接无线局域网后重试。",
  "Couldn't pair": "无法配对",
  "Pairing file sent": "已发送配对文件",

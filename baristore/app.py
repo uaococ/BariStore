@@ -46,6 +46,17 @@ UPDATED_ELSEWHERE = "It was updated outside BariStore. Refresh it there."
 MISSING_IPA = "The IPA this app was installed from is gone. Add it again with Add IPA."
 MODULE_IPA = "The IPA its modules changed is gone: install it again."
 ON_WIFI = "Apple cannot be reached in Airplane Mode: refresh it on Wi-Fi."
+# iOS refusing a fourth free-profile app, said short (ucoooa, 2026-12-26).
+FREE_FULL = "Already 3 apps installed."
+
+
+def full_refused(error):
+    """iOS refusing a fourth free-profile app, said short (ucoooa,
+    2026-12-26), not in its own long words; any other error stands."""
+    if "maximum number of installed apps" in str(error).lower():
+        raise TaskError(FREE_FULL)
+
+
 # The certificate's exports: a .p12, and the same file as .bscert for BariStore on another device (iOS takes a .p12
 # sent by AirDrop for a profile to install).
 EXPORTS = ("BariStore-Certificate.p12", "BariStore-Certificate.bscert")
@@ -2138,6 +2149,7 @@ class App:
         try:
             return self._put(job, self._prepare(job, ipa, opts, entry, new))
         except services.ServiceError as e:
+            full_refused(e)
             self.taken_refused(job, e, opts, entry, new)
             # Its App IDs and profiles again, from Apple: Airplane Mode keeps it from there.
             other = None if job.cellular else self.main_profile_refused(job, e, opts, entry)
@@ -2150,6 +2162,7 @@ class App:
         try:
             return self._put(job, ready)
         except services.ServiceError as e:
+            full_refused(e)
             self.taken_refused(job, e, ready.opts, ready.entry, ready.new)
             raise
 

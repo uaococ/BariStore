@@ -69,15 +69,16 @@ async function refreshAll(button) {
   render();
 }
 VIEWS.home_apps = (p) => {
-  const byExpiry = (a, b) => (a.expires || Infinity) - (b.expires || Infinity) || a.name.localeCompare(b.name);
-  const list = (S.installed || []).slice().sort(byExpiry);
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const list = (S.installed || []).slice().sort(byName);
   // Two shelves (owner, 2026-12-24): the Apple ID's apps above, a
   // certificate's below (the record's signer: an enterprise serial,
-  // else the Apple ID, as the detail pill tells them apart), each by expiry then name; an empty shelf is not
+  // else the Apple ID, as the detail pill tells them apart), each by name
+  // alone (ucoooa, 2026-12-26); an empty shelf is not
   // shown. Refresh all sits at the Apple ID shelf's right and refreshes
   // that shelf alone; a certificate app's own pill still refreshes it.
   // LiveContainer first in the Apple ID shelf when it is there (owner,
-  // 2026-12-24), the rest by expiry as before. It is told by the last
+  // 2026-12-24), the rest by name. It is told by the last
   // segment of its Bundle ID being "livecontainer", whatever the rest
   // of the identifier is (owner, 2026-12-24); the original identifier
   // is looked at too, since an Apple ID install's own identifier ends
@@ -85,7 +86,7 @@ VIEWS.home_apps = (p) => {
   const lcFirst = (i) => [i.bundle_id, i.original_id]
     .some((id) => (id || "").split(".").pop().toLowerCase() === "livecontainer");
   const apple = list.filter((i) => !i.signer && !i.options.keep_signature)
-      .sort((a, b) => lcFirst(b) - lcFirst(a) || byExpiry(a, b)),
+      .sort((a, b) => lcFirst(b) - lcFirst(a) || byName(a, b)),
     cert = list.filter((i) => i.signer),
     signed = list.filter((i) => !i.signer && i.options.keep_signature);
   const other = S.other_apps || [];
