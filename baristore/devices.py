@@ -405,7 +405,7 @@ def refresh(app, d, only=""):
         app.ensure_shared(job)
         fetched = install.fetch_profiles(app.portal(job), job.team.id, mine, job.shared[0], app.step)
         again = []
-        for e, r in zip(mine, install.install_profiles(lambda: job.session, fetched, app.step)):
+        for e, r in zip(mine, install.install_profiles(lambda: job.session, fetched, app.step, job.team.id)):
             if r[0] == "ok":
                 e.expires, e.cert_serial = r[1], r[2]
                 d.save_apps([e if x.bundle_id == e.bundle_id else x for x in d.apps()])
@@ -450,7 +450,7 @@ def remove(app, d, bundle_id):
 def asked_by(app, mid):
     """What the program of the module `mid` may ask about its own devices. What installs or deletes is asked of the
     user first; refreshing is what they are there for."""
-    from . import modules, programs
+    from . import modules
     refused = []
 
     def sure(d, text, name):
@@ -496,7 +496,7 @@ def asked_by(app, mid):
 
     def device_install(r, _):
         d = find(mid, r.get("device"))
-        url = modules.address(programs.text(r.get("ipa"), 2048))
+        url = modules.address(r.get("ipa"))
         sure(d, "Install this app?", url)
         path = app.fetch({"url": url, "version": "", "date": str(time.time()), "sha256": "", "source": "", "source_url": "",
                           "public": True, "channel": "", "size": 0, "min_os": "", "notes": "", "warning": ""})

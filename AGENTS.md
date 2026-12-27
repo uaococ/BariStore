@@ -4,7 +4,7 @@
 
 BariStore is an app store for iPhone and iPad that pairs with the device, signs apps with a free Apple ID (or a
 certificate) and installs them, with no computer. This is the **uaococ/BariStore fork**, based on BariStore
-1.6.7: black-and-white, Simplified Chinese only, three tabs (**Source**, **Apps**, **Setting**), no
+1.7.1 (selected parts; ucoooa, 2026-12-27): black-and-white, Simplified Chinese only, three tabs (**Source**, **Apps**, **Setting**), no
 preloaded source (ucoooa, 2026-12-26), and no workflow running for it. It runs in **a-Shell** or **a-Shell mini**
 (holzschu/a-shell, App Store) since 1.3.0. How it works:
 `docs/how-it-works.md`; pairing: `docs/pairing.md`; Shortcuts: `docs/shortcut.md`.
@@ -35,7 +35,7 @@ There is no setup wizard and no transfer from another version (ucoooa, 2026-12-2
   `$XDG_CONFIG_HOME/gtk-3.0/settings.ini`).
 - No dead code, no extra files. Never commit secrets, pairing records, keys, profiles or IPAs.
 - Bump `VERSION` in `baristore/__init__.py` on every functional change, in the fork's short form
-  (official three parts plus build number, `1.6.7.11`; ucoooa, 2026-12-25 — the old date form is
+  (official three parts plus build number, `1.7.1.1`; ucoooa, 2026-12-27 — the old date form is
   not read): the installed stores update to what main's `__init__.py` says.
 - Say "untested on device" until ucoooa confirms. Device tests come in batches ucoooa runs; keep their
   effort low.

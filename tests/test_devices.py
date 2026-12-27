@@ -547,13 +547,13 @@ class Devices(unittest.TestCase):
             def read_dir(self, path):
                 return [n[len(path) + 1:] for n in files if n.startswith(path + "/")]
 
-            def read_file(self, path, limit):
+            def read_file(self, path, limit, at=0):
                 if path not in files:
                     raise services.ServiceError("AFC error 8")
-                return files[path][:limit]
+                return files[path][at:at + limit]
 
-            def write_file(self, path, f, total):
-                files[path] = f.read()
+            def write_file(self, path, f, total, at=None):
+                files[path] = f.read() if at is None else files[path][:at] + f.read()
 
             def remove(self, path):
                 del files[path]
@@ -562,7 +562,7 @@ class Devices(unittest.TestCase):
                 closed.append(1)
         asked = {}
 
-        def program(app, name, code, given, ops):
+        def program(app, name, code, given, ops, begin):
             asked.update(given)
             out = []
             for op, r, data in calls:
@@ -585,12 +585,24 @@ class Devices(unittest.TestCase):
                         ("document_write", {}, b"x"), ("document_write", {"path": "big"}, bytes(package.PIECE + 1))]
             said = press("note", NOTES)[0]
             self.assertEqual(files, {"/Documents/b": None, "/Documents/b/c.txt": b"two"})
-            for words in ("Not a path", "AFC error 8", "Name a file", "4 MB at most"):
+            for words in ("Not a path", "AFC error 8", "Name a file", "Write it in pieces of 4 MB"):
                 self.assertIn(words, said)
             self.assertEqual(len(closed), 2)
+            # A file of any size, a piece at a time; one too big for a piece is not cut in silence.
+            files["/Documents/big"] = b"ab" * (package.PIECE // 2) + b"cd"
+            calls[:] = [("document_read", {"path": "big"}, b"")]
+            self.assertIn("Read it in pieces of 4 MB", press("note", NOTES)[0])
+            calls[:] = [("document_read", {"path": "big", "at": package.PIECE, "length": 9}, b""),
+                        ("document_write", {"path": "big", "at": package.PIECE + 2}, b"ef")]
+            self.assertEqual(press("note", NOTES)[0], repr([b"cd", {}]))
+            self.assertEqual(files.pop("/Documents/big")[-4:], b"cdef")
+            with patch.object(buttons, "READ", 3):
+                calls[:] = [("document_read", {"path": "b/c.txt"}, b"")] * 2
+                self.assertIn("Too much to read", press("note", NOTES)[0])
             # Turned off in its settings: asked again before anything is read.
             m.request(self.app, {"op": "setting", "id": shop, "key": "documents", "value": False})
             self.replies[buttons.DOCUMENTS_WHY] = "Don't allow"
+            calls[:] = [("document_read", {"path": "gone"}, b"")]
             self.assertIn(modules.REFUSED, press("note", NOTES)[0])
             # On its other device: never a link, and the app there.
             d = self.paired()

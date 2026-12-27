@@ -21,6 +21,7 @@ import time
 import unittest
 import urllib.parse
 import zipfile
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -823,12 +824,12 @@ class MainProfile(unittest.TestCase):
         services.install_profile = lambda session, profile: sent.append(profile)
         self.addCleanup(setattr, services, "install_profile", saved)
         sh = install.Shared(self.cert, [portal.AppId("id", main, "A", {}, 1)], [main])
-        out = install.install_profiles(lambda: None, install.fetch_profiles(self.portal, self.TEAM, [e], sh, lambda s: None), lambda s: None)
+        out = install.install_profiles(lambda: None, install.fetch_profiles(self.portal, self.TEAM, [e], sh, lambda s: None), lambda s: None, self.TEAM)
         self.assertEqual(out[0][0], "ok")
         self.assertEqual((self.portal.profiles, len(sent)), ([main], 1))
         # Without it each extension's App ID is wanted: one gone needs the full refresh.
         e.options = install.Options()
-        self.assertEqual(install.install_profiles(lambda: None, install.fetch_profiles(self.portal, self.TEAM, [e], sh, lambda s: None), lambda s: None)[0][0], "full")
+        self.assertEqual(install.install_profiles(lambda: None, install.fetch_profiles(self.portal, self.TEAM, [e], sh, lambda s: None), lambda s: None, self.TEAM)[0][0], "full")
 
     def test_expired_local_app_without_ipa(self):
         from unittest.mock import patch
@@ -838,7 +839,7 @@ class MainProfile(unittest.TestCase):
         sh = install.Shared(self.cert, [portal.AppId("id", main, "A", {}, 1)], [main])
         def refresh():
             fetched = install.fetch_profiles(self.portal, self.TEAM, [entry], sh, lambda s: None)
-            return install.install_profiles(lambda: None, fetched, lambda s: None)[0]
+            return install.install_profiles(lambda: None, fetched, lambda s: None, self.TEAM)[0]
         with patch.object(services, "install_profile") as send:
             self.assertEqual(refresh()[0], "ok")
             send.assert_called_once()
@@ -857,7 +858,7 @@ class MainProfile(unittest.TestCase):
         sh = install.Shared(self.cert, [], [main])
         def refresh():
             fetched = install.fetch_profiles(self.portal, self.TEAM, [entry], sh, lambda s: None)
-            return install.install_profiles(lambda: None, fetched, lambda s: None)[0]
+            return install.install_profiles(lambda: None, fetched, lambda s: None, self.TEAM)[0]
         with patch.object(services, "install_profile") as send:
             self.assertEqual(refresh()[0], "ok")
             self.assertEqual(self.portal.added, [main])
@@ -1408,6 +1409,18 @@ class Http(unittest.TestCase):
 
     def test_an_answer_cut_short_is_no_answer(self):
         import gzip
+        # No more of an answer than asked for is unpacked, however small it was sent.
+        bomb = gzip.compress(bytes(50 << 20))
+        r = http.Response.__new__(http.Response)
+        r.raw = type("Raw", (), {"read1": lambda s, n, d=io.BytesIO(bomb): d.read(n), "length": 0, "will_close": True,
+                                 "close": lambda s: None})()
+        r._conn, r._release, r._done, r._inflating = None, None, False, False
+        r._inflate = zlib.decompressobj(47)
+        self.assertLessEqual(len(r.read(3 << 20)), 4 << 20)
+        whole = 0
+        while piece := r.chunk():
+            whole += len(piece)
+        self.assertEqual(whole, 47 << 20)
         packed = gzip.compress(b"x" * 1000)
         cut = (b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nhalf",
                b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\n\r\n" + packed[:-9])
@@ -1567,7 +1580,7 @@ class Refreshes(unittest.TestCase):
         plans = [[], ("its App ID b.TEAM expired and is registered again", install.APP_ID_EXPIRED),
                  ("it is signed with another certificate", install.ANOTHER_CERTIFICATE)]
         install.fetch_profiles = lambda portal_, team, entries, sh, status: (cert, plans[:len(entries)], {})
-        install.install_profiles = lambda device, fetched, status: [
+        install.install_profiles = lambda device, fetched, status, team: [
             ("ok", now + 6 * self.DAY + 3600, "C1") if p == [] else ("full",) + p for p in fetched[1]]
 
         def restore():
@@ -2332,7 +2345,7 @@ class MobileData(NetCase):
         install.fetch_profiles = lambda p, team, es, sh, status: events.append("profiles from Apple") or (
             cert, [[], ("signed with another", install.ANOTHER_CERTIFICATE)], {})
 
-        def put_profiles(device, fetched, status):
+        def put_profiles(device, fetched, status, team):
             events.append("profiles on the device: %s" % device())
             return [("ok", 0, "C1"), ("full", "signed with another", install.ANOTHER_CERTIFICATE)]
         install.install_profiles = put_profiles

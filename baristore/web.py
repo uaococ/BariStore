@@ -247,8 +247,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(204)
         if route == "/api/program":
             return self._program(app)
-        # A module's package comes in one (modules.PACK, in base64).
-        body = self._body(17 << 20)
+        if route == "/api/module":
+            # A module's package from Files, as it is; the answer is that of the action's `preview`.
+            from . import modules
+            body = self._body(modules.PACK)
+            if body is None:
+                return
+            try:
+                return self._json({"ok": True, **app.modules.preview(body)})
+            except (ValueError, OSError) as e:
+                return self._json({"ok": False, "message": str(e)})
+        body = self._body(17 << 20)     # a report's photos, a module's changes
         if body is None:
             return
         if route == "/api/action":
@@ -261,24 +270,29 @@ class Handler(BaseHTTPRequestHandler):
 
     def _program(self, app):
         """A request of the module's program at work (programs.py): the length of its JSON in four bytes, the JSON,
-        then its bytes. 202 while the task has not answered yet: the page asks for the answer again."""
+        then its bytes. 202 while the task has not answered yet: the page asks for the answer again. 409: refused, and
+        why. 410: its run is over, the worker ends itself."""
         from . import programs
         body = self._body(programs.CALL + (1 << 20))
         if body is None:
             return
-        at = app.program
         try:
             size = int.from_bytes(body[:4], "little")
             request = json.loads(body[4:4 + size])
-            if at is None or request["token"] != at.token or not isinstance(request.get("op"), str):
-                return self._send(409, "Module stopped.")
+            at = app.program
+            if at is None or request["token"] != at.token:
+                at = app.ending.get(request["token"])
+            if at is None:
+                return self._send(410, programs.GONE)
+            if not isinstance(request.get("op"), str):
+                raise ValueError
             answer = at.ask(request["worker"], request, body[4 + size:])
         except (ValueError, KeyError, TypeError):
             return self._send(409, "Bad request.")
         if answer is None:
             return self._send(202)
         good, data = answer
-        return self._send(200 if good else 409, data, "application/octet-stream")
+        return self._send(410 if good is None else 200 if good else 409, data, "application/octet-stream")
 
     def _upload(self):
         """Add IPA: the page sends the file's bytes as the request body. They
@@ -396,9 +410,11 @@ class Web:
     every = 3               # watch: seconds between asks of its own address
     wait_page = 1.5         # after a stop, the page that was there asks within this, or it is loaded again
     shown = 3               # front: the page asks for the state every 0.9 s while it is shown
+    silent = 15             # a shown page that asks nothing for this long as a module's program works is gone
 
     def __init__(self, app, port, key, on_quit, bridge=None):
         self.app, self.port, self.key, self.quit = app, port, key, on_quit
+        app.page_stuck = self.end_page
         self.quitting = False
         self.bridge = bridge or bridge_mod.Bridge()
         self.server = None
@@ -454,8 +470,11 @@ class Web:
         comes back in front, often before the listener is there again, and
         a page that could not load, or whose web process iOS ended, stays
         blank (M16; the owner's white page of 1.3.5). Two misses in a row
-        make the listener again too."""
-        misses, last, asked, back, there = 0, time.time(), time.time(), 0.0, False
+        make the listener again too. A shown page that falls silent while a
+        module's program works was ended by iOS, for the memory it took: the
+        program is not started again (it would do the same), its task ends,
+        and the page is loaded again."""
+        misses, last, asked, back, there, asked_again = 0, time.time(), time.time(), 0.0, False, 0.0
         feed_check = 0
         while not self.stopped.wait(self.tick):
             now = time.time()
@@ -464,7 +483,7 @@ class Web:
                 threading.Thread(target=anisette.refresh, daemon=True, name="anisette-list").start()
             if now - last > self.gap:
                 log("web: a-Shell was stopped for %d s" % (now - last))
-                back, there = now, self.asked_at > self.left_at
+                back, there, asked_again = now, self.asked_at > self.left_at, now
                 if not self.answers(timeout=0.5):
                     self.make_again()
                 misses, asked = 0, time.time()
@@ -478,6 +497,10 @@ class Web:
                         self.make_again()
                         misses = 0
                 asked = time.time()
+            at, heard = self.app.program, max(self.asked_at, asked_again)
+            if at and heard and not at.lost and self.shown_at > self.app.hidden_at and time.time() - heard >= self.silent:
+                at.lost, asked_again = True, time.time()
+                self.page_again()
             if back and time.time() - back >= self.wait_page:
                 if there and self.asked_at < back:
                     self.page_again()
@@ -505,11 +528,21 @@ class Web:
         did. With the bridge, only when a-Shell shows it (not its terminal)."""
         if self.bridge.on:
             if self.bridge.shown():
-                log("web: the page asked for nothing since a-Shell came back: loading it again")
+                log("web: the page asks for nothing: loading it again")
                 self.bridge.reload()
             return
-        log("web: the page asked for nothing since a-Shell came back: opening it again")
+        log("web: the page asks for nothing: opening it again")
         ashell.show_page(self.url())
+
+    def end_page(self):
+        """Ends the page's web process and loads the page again: a module's program that does not stop runs in it."""
+        ended = time.time()
+        if self.stopped.is_set() or not self.bridge.end_page():
+            return
+        while time.time() - ended < self.shown + 2:
+            if self.stopped.wait(0.25) or self.asked_at > ended:
+                return
+        self.page_again()
 
     left_looks, left_look = 4, 0.5      # quit_if_left: looks at the page, seconds apart
 

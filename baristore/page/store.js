@@ -378,7 +378,7 @@ function versionMeta(p, version, size, installed = "", choose = false, update = 
 }
 VIEWS.app = (p) => {
   const a = appOf(p.key);
-  if (!a) return navBar() + `<div class="empty" style="padding-top:20vh">${S.refreshing || C.rev == null ? t("Loading sources…") : t("This app is no longer in your sources.")}</div>`;
+  if (!a) return navBar() + `<div class="empty" style="padding-top:20vh">${S.refreshing || C.rev == null || !mods.rev && String(p.key).startsWith("module:") ? t("Loading sources…") : t("This app is no longer in your sources.")}</div>`;
   if (!p.opts) OPEN.app(p);
   if (p.offer && a.versions[p.v]?.offer !== p.offer) p.v = a.versions.findIndex((v) => v.offer === p.offer);
   const v = a.versions[p.v];
@@ -391,10 +391,10 @@ VIEWS.app = (p) => {
     + (v?.warning ? `<div class="notice">${esc(tr(v.warning))}</div>` : "")
     + (tooOld(v?.min_os) ? `<div class="notice bad">${t("This version needs iOS {0}; this device has {1}.", esc(v.min_os), esc(S.ios))}</div>` : "")
     + (a.versions.length > 1 ? versionPicker(a, p, v) : "")
-    + (desc ? `<div class="desc${p.more ? " open" : ""}"><p dir="auto">${esc(desc.slice(0, 4000))}</p>
+    + (desc ? `<div class="desc${p.more ? " open" : ""}"><p dir="auto">${esc(desc.slice(0, 20000))}</p>
       ${!p.more && (desc.length > 150 || desc.includes("\n")) ? `<button class="morebtn" onclick="expandText(this,'more')">${t("more")}</button>` : ""}</div>` : "")
     + (notes ? `<div class="desc${p.notes ? " open" : ""}" style="padding-top:22px"><h3>${t("What's New")}<small>${ver(String(v.date || "").slice(0, 10) || v.version || "")}</small></h3>
-      <p dir="auto">${esc(notes.slice(0, 4000))}</p>
+      <p dir="auto">${esc(notes.slice(0, 20000))}</p>
       ${!p.notes && (notes.length > 150 || notes.includes("\n")) ? `<button class="morebtn" onclick="expandText(this,'notes')">${t("more")}</button>` : ""}</div>` : "")
     + optionsCard(a, p);
 };

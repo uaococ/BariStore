@@ -366,6 +366,8 @@ class App:
         self.apple_pair = None
         self.answers = {}
         self.on_updated = None      # set by main: the store starts again into a new build
+        self.ending = {}            # {token: the run of a module's program} that is over, until its worker heard so
+        self.page_stuck = lambda: None      # ends the page's process (Web.end_page): a module's program does not stop
         self.hidden_at = 0.0        # when the page last went hidden (wall time): another app came in front
         self.cancelled = threading.Event()      # the page's Cancel, for the task that waits (pairing, LiveContainer)
         self.catalog_at = time.time()           # when the catalog was last read (refresh_old_catalog)
@@ -1433,12 +1435,13 @@ class App:
 
     def _pictures(self):
         """Pictures no app or source shows now go; every app's icon made ready."""
-        from . import icons
+        from . import icons, modules
         with self.lock:
             catalog = self.i["catalog"]
         keep = [a.get("icon", "") for a in catalog]
         keep += [u for e in install.installed() for u in (e.shown_icon(), e.icon_url)]
         keep += [a["icon"] for a in lcapps.saved_apps()]
+        keep += [u for a in modules.on_offer().values() for u in a["screenshots"] + [a["icon"]]]
 
         def pictures():
             icons.prune(keep)
@@ -2636,7 +2639,7 @@ class App:
             asked.append(True)
             return job.session
 
-        results = install.install_profiles(profile_device, fetched, lambda text: self.progress(text, 75))
+        results = install.install_profiles(profile_device, fetched, lambda text: self.progress(text, 75), job.team.id)
         saved, more = install.installed(), []
         for e, r in zip(entries, results):
             if r[0] == "ok":
@@ -4012,7 +4015,8 @@ def stopped_task():
 
 def prune_files():
     """Drops the IPAs no installed app needs and broken downloads, and the
-    icons chosen for no installed app. Files from the last hour stay: an
+    icons chosen for no installed app, and what a module's work on an app left
+    where a-Shell was closed in the middle of it. Files from the last hour stay: an
     install sheet may be open for one, or a failed install be tried again. A
     signed IPA left by a task that stopped goes too. Run while no task is."""
     from . import icons
@@ -4047,6 +4051,10 @@ def prune_files():
                 freed += st.st_size
             except OSError:
                 pass
+    for name in os.listdir(state.home()) if os.path.isdir(state.home()) else ():
+        p = state.path(name)
+        if name.startswith("package-") and os.path.isdir(p) and os.stat(p).st_mtime < hour_ago:
+            state.remove_tree(p)
     if freed:
         log("cache: %d MB of IPAs no app needs removed" % (freed // 1000000))
 

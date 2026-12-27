@@ -569,7 +569,7 @@ const KEPT = { app: ["key", "v", "offer"], sources: ["q"], source: ["url"],
 addipa: ["url"], local: ["ipa"], enterprises: [], enterprise: [],
   appids: [], account: [], pairing: [], install: [], appearance: [],
   shortcuts: [], storage: [], certs: [], anisette: [], home: [], lcapps: [],
-  lcapp: ["id"], scripts: [], modules: [], module: ["id"], modfolder: ["id"],
+  lcapp: ["id"], scripts: [], modules: [], module: ["id"], modfolder: ["id"], modnews: ["id"],
   moddevice: ["module", "id"], devices: [], repositories: [], catalogue: ["url"],
   modulesource: ["id"] };
 function saveNav() {
@@ -652,7 +652,7 @@ function pageTitle(p) {
 }
 const TITLES = {
   modules: () => t("Modules"), module: () => t("Module settings"), repositories: () => t("Module repositories"),
-  catalogue: p => p.url?t("Module repositories"):t("Community Modules"), modulesource: () => t("Module sources"),
+  catalogue: p => p.url?t("Module repositories"):t("Community Modules"), modulesource: () => t("Module sources"), modnews: () => t("News"),
   sources: () => t("Sources"), appids: () => t("App IDs"), local: () => t("Add IPA"), addipa: () => t("Download from a link"),
   account: () => t("Apple ID"), pairing: () => t("Pairing and loopback"), install: () => t("Install options"), appearance: () => t("Appearance"),
   shortcuts: () => t("Shortcuts"), storage: () => t("Storage"),

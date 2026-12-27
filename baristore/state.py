@@ -7,6 +7,7 @@ should see (exports) goes to ~/Documents/BariStore."""
 
 import json
 import os
+import shutil
 import threading
 
 
@@ -53,17 +54,21 @@ def remove_tree(path):
         pass
 
 
-def write_private(target, data):
-    """Writes `data` whole or not at all (pairing records, sessions, keys):
-    to a file beside it, then in its place, readable by this user only."""
+def write_private(target, data, sync=True):
+    """Writes `data` (a text, bytes, or a file read a piece at a time) whole or not at all (pairing records, sessions,
+    keys): to a file beside it, then in its place, readable by this user only. Without `sync` iOS writes it to the disk in its own time: for many files at once."""
     os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
     tmp = target + "." + os.urandom(6).hex() + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         with os.fdopen(fd, "wb") as f:
-            f.write(data if isinstance(data, (bytes, bytearray)) else data.encode())
+            if hasattr(data, "read"):
+                shutil.copyfileobj(data, f, 1 << 20)
+            else:
+                f.write(data if isinstance(data, (bytes, bytearray)) else data.encode())
             f.flush()
-            os.fsync(f.fileno())
+            if sync:
+                os.fsync(f.fileno())
         os.replace(tmp, target)
     except BaseException:
         try:

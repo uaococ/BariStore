@@ -98,8 +98,8 @@ def developer_mode(session):
 
 AFC_MAGIC = b"CFA6LPAA"
 OP_STATUS, OP_DATA, OP_READ_DIR, OP_REMOVE, OP_MKDIR = 0x01, 0x02, 0x03, 0x08, 0x09
-OP_OPEN, OP_OPEN_RESULT, OP_READ, OP_WRITE, OP_CLOSE = 0x0D, 0x0E, 0x0F, 0x10, 0x14
-READ, WRITE_TRUNCATE = 1, 3
+OP_OPEN, OP_OPEN_RESULT, OP_READ, OP_WRITE, OP_SEEK, OP_CLOSE = 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x14
+READ, READ_WRITE, WRITE_TRUNCATE = 1, 2, 3
 
 
 class Afc:
@@ -158,13 +158,19 @@ class Afc:
     def _fclose(self, handle):
         self._op(OP_CLOSE, struct.pack("<Q", handle))
 
-    def write_file(self, path, f, total, progress=lambda done, total: None):
+    def _seek(self, handle, at):
+        """`at` bytes from the file's start (whence 0)."""
+        if at:
+            self._op(OP_SEEK, struct.pack("<QQq", handle, 0, at))
+
+    def write_file(self, path, f, total, progress=lambda done, total: None, at=None):
         """Writes `total` bytes from the file object `f` to `path`, 1 MiB per
         write, as libimobiledevice's afcclient and idevice use (each write is
-        a round trip to the device)."""
-        handle = self._fopen(path, WRITE_TRUNCATE)
+        a round trip to the device). `at`: into the file as it is, from there."""
+        handle = self._fopen(path, WRITE_TRUNCATE if at is None else READ_WRITE)
         sent = 0
         try:
+            self._seek(handle, at)
             while True:
                 chunk = f.read(1 << 20)
                 if not chunk:
@@ -180,12 +186,14 @@ class Afc:
             raise
         self._fclose(handle)
 
-    def read_file(self, path, limit):
+    def read_file(self, path, limit, at=0):
+        """At most `limit` bytes of `path`, from `at` on."""
         handle = self._fopen(path, READ)
         out = bytearray()
         try:
+            self._seek(handle, at)
             while len(out) < limit:
-                block = self._op(OP_READ, struct.pack("<QQ", handle, 256 * 1024))
+                block = self._op(OP_READ, struct.pack("<QQ", handle, min(256 * 1024, limit - len(out))))
                 if not block:
                     break
                 out += block
@@ -325,6 +333,17 @@ def install_profile(session, profile):
     status = reply.get("Status")
     if status != 0:
         raise ServiceError("the device refused the profile (status %r)" % (status,))
+
+
+def remove_profile(session, ident):
+    """Removes the provisioning profile whose UUID is `ident`."""
+    s = ServiceConn.open(session, MISAGENT)
+    try:
+        reply = s.request({"MessageType": "Remove", "ProfileID": ident, "ProfileType": "Provisioning"})
+    finally:
+        s.close()
+    if reply.get("Status") != 0:
+        raise ServiceError("the device kept the profile (status %r)" % (reply.get("Status"),))
 
 
 def installed_profiles(session):

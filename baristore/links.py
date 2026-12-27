@@ -35,7 +35,7 @@ from .log import line as log
 KINDS = {"module": ("id", "id"), "action": ("json",), "source": ("url",), "app": ("id",), "sourceapp": ("url", "id"), "ipa": ("url",),
          "certificate": ("url", "url"), "jit": ("id",), "lcjit": ("id",)}
 MOST = 4096
-ID = re.compile(r"[A-Za-z0-9.-]+")
+ID = re.compile(r"[A-Za-z0-9._-]+")
 
 
 class LinkError(Exception):

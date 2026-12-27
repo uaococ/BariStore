@@ -736,7 +736,7 @@ class ClassicDirect(unittest.TestCase):
                 raise Exception("connection closed")
 
         with mock.patch.object(services, "install_profile", install_profile):
-            out = install.install_profiles(lambda: next(sessions), fetched, lambda s: None)
+            out = install.install_profiles(lambda: next(sessions), fetched, lambda s: None, "TEAM")
         self.assertEqual(out[0][0], "ok")
         self.assertEqual(sent, [direct, loopback])
 
