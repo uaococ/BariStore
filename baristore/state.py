@@ -33,13 +33,15 @@ def exports():
     return d
 
 
-def remove_tree(path):
+def remove_tree(path, check=None):
     """Deletes a folder and everything in it, one name at a time. Not
     shutil.rmtree: Clear cache, which used it, never answered in a-Shell and
     the whole store stopped (owner, 1.2.4-alpha.1); its dir_fd calls (openat,
     unlinkat, fdopendir) are what nothing else in BariStore does."""
     for root, dirs, files in os.walk(path, topdown=False):
         for name in files + dirs:
+            if check:
+                check()
             p = os.path.join(root, name)
             try:
                 if name in dirs and not os.path.islink(p):

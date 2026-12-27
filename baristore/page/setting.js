@@ -420,7 +420,9 @@ let cacheBytes = null, ipaBytes = null, offlineBytes = 0;
 const mb = (bytes) => `<span dir="ltr">${(bytes / 1e6).toFixed(1)} MB</span>`;
 async function loadCacheSize() { const r = await act("cache_size"); if (r.ok) { cacheBytes = r.cache; ipaBytes = r.ipas; offlineBytes = r.offline || 0; render(); } }
 OPEN.storage = () => loadCacheSize();
-async function clearFiles(action) { const r = await act(action); toast(r.message, !r.ok); loadCatalog(); loadCacheSize(); }
+/** Clearing runs as a task (its capsule shows, Cancel works); its end
+ *  toasts and the sizes are read again (`followToast`, dialogs.js). */
+function clearFiles(action) { actShown(action); }
 /** Clear cache keeps the IPAs installed apps are signed from; Clear stored IPAs deletes only those. */
 function confirmClearCache() {
   ask({ title: t("Clear the cache?"), message: t("Deletes pictures, the copy of the catalog and downloads no installed app needs. Installed apps and their stored IPAs stay."),

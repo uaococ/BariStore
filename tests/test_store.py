@@ -3317,44 +3317,73 @@ for (const [last, want] of cases) if (kept(last) !== want) process.exit(1);
                              capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
 
-    def test_delete_is_the_original_path(self):
-        # 1.7.1.6 (ucoooa, 2026-12-27): deleting worked before today's
-        # batches, so it is the original again whole -- the page asks
-        # with act, uninstall waits reply by reply for Complete, and
-        # the device's list is read on a new session after the delete's
-        # own is closed (load_device_apps), not on the same one.
-        class Conn:
+    def test_delete_wait_is_bounded_and_hears_cancel(self):
+        # 1.7.1.5/1.7.1.7 (ucoooa, 2026-12-27): a delete froze the page.
+        # Step by step it sat in silent reads -- connecting with no
+        # whole deadline, then the uninstall, then reading the list
+        # back, each up to 120 s in one read that heard Cancel only
+        # between replies. Now every wait is bounded and the read
+        # itself waits in slices, so Cancel is heard while the device
+        # says nothing at all.
+        import plistlib
+        import struct
+        import threading
+
+        class Wire:
+            """A service wire feeding `replies` a byte at a time, or
+            silent for ever (`replies` None)."""
             def __init__(self, replies):
-                self.replies, self.sent, self.closed = list(replies), [], False
-            def send(self, value):
-                self.sent.append(value)
-            def recv(self, timeout=60):
-                return self.replies.pop(0)
+                self.data = b"".join(
+                    struct.pack(">I", len(b)) + b for b in
+                    (plistlib.dumps(r, fmt=plistlib.FMT_XML) for r in replies or []))
+                self.silent = replies is None
+            def write_all(self, data, timeout=120):
+                pass
+            def read_some(self, n, timeout=60):
+                if self.silent or not self.data:
+                    time.sleep(timeout)
+                    raise TimeoutError("silent")
+                chunk, self.data = self.data[:1], self.data[1:]
+                return chunk
             def close(self):
-                self.closed = True
-        conns = []
-        def open_conn(session, names):
-            conns.append(Conn([{"Status": "Uninstalling"}, {"Status": "Complete"}]
-                              if not conns else
-                              [{"CurrentList": [{"CFBundleIdentifier": "a.b"}]},
-                               {"Status": "Complete"}]))
-            return conns[-1]
-        real = services.ServiceConn.open
-        services.ServiceConn.open = staticmethod(open_conn)
-        try:
-            services.uninstall(object(), "a.b")
-            self.assertEqual(conns[0].sent,
-                             [{"Command": "Uninstall", "ApplicationIdentifier": "a.b"}])
-            self.assertTrue(conns[0].closed)
-            apps = services.installed_apps(object())
-            self.assertEqual([a["CFBundleIdentifier"] for a in apps], ["a.b"])
-            self.assertEqual(conns[1].sent[0]["Command"], "Browse")
-        finally:
-            services.ServiceConn.open = real
-        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                            "baristore", "page")
-        with open(os.path.join(root, "mine.js"), encoding="utf-8") as f:
-            self.assertIn('const r = await act("delete", { bundle_id: id, name })', f.read())
+                pass
+
+        endless = [{"Status": "Uninstalling"}] * 50
+        with self.assertRaises(services.ServiceError):
+            list(services._replies(services.ServiceConn(Wire(endless)),
+                                   {"Command": "Uninstall"}, 0.2, None))
+        # Silence: Cancel at 0.3 s is heard at once, not at the deadline.
+        cancelled = threading.Event()
+        threading.Timer(0.3, cancelled.set).start()
+        def cancel():
+            if cancelled.is_set():
+                raise RuntimeError("cancelled")
+        started = time.monotonic()
+        with self.assertRaises(RuntimeError):
+            list(services._replies(services.ServiceConn(Wire(None)),
+                                   {"Command": "Uninstall"}, 60, cancel))
+        self.assertLess(time.monotonic() - started, 2)
+        done = list(services._replies(
+            services.ServiceConn(Wire([{"Status": "Uninstalling"}, {"Status": "Complete"}])),
+            {"Command": "Uninstall"}, 60, None))
+        self.assertEqual(len(done), 2)
+
+    def test_clearing_is_a_task_with_a_capsule(self):
+        # 1.7.1.7 (ucoooa, 2026-12-27): Clear stored IPAs froze like
+        # Delete did. It ran inside the page's request -- no capsule,
+        # no Cancel, nothing until it answered. It is a task now.
+        from baristore import web
+        a = app_mod.App()
+        r = web.action(a, {"action": "clear_ipas"}, None)
+        self.assertEqual(r, {"ok": True, "message": "started"})
+        for _ in range(100):
+            task = a.snapshot()["task"]
+            if task and task["done"]:
+                break
+            time.sleep(0.05)
+        self.assertTrue(task["done"])
+        self.assertEqual(task["show"], "toast")
+        self.assertEqual(task["title"], "Stored IPAs cleared")
 
     def test_an_imported_ipa_install_names_its_app(self):
         # 1.7.1.5 (ucoooa, 2026-12-27): an imported IPA has no key, and

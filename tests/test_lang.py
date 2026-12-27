@@ -87,7 +87,7 @@ class Catalogs(unittest.TestCase):
             src = f.read()
         body = src[src.index("ENDS = ("):src.index("def ended")]
         titles = {t.replace("%s", "{0}") for t in re.findall(r'"([^"]+)"', body)}
-        self.assertEqual(len(titles), 63, titles)
+        self.assertEqual(len(titles), 72, titles)
         for code, catalog in self.catalogs.items():
             self.assertEqual(sorted(titles - set(catalog)), [], code)
 

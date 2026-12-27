@@ -78,6 +78,20 @@ class SocketConn:
             out += chunk
         return bytes(out)
 
+    def read_some(self, n, timeout=60):
+        """Up to `n` bytes as they come; TimeoutError when none did in
+        `timeout` seconds (services.ServiceConn buffers and decides)."""
+        self.sock.settimeout(timeout)
+        try:
+            chunk = self.sock.recv(n)
+        except socket.timeout as e:
+            raise TimeoutError(str(e)) from e
+        except OSError as e:
+            raise TcpError(str(e)) from e
+        if not chunk:
+            raise TcpError("connection closed")
+        return chunk
+
     def close(self):
         try:
             self.sock.shutdown(socket.SHUT_RDWR)

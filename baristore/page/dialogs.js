@@ -420,6 +420,7 @@ function followToast(p) {
   // The user's own Cancel (`dismiss`) says nothing. BariStore's own update
   // ends the same way; Setting's row reads its state from BariStore.
   if (task.show === "toast") toast(task.error || task.step || task.title, !!task.error);
+  if (["clear_ipas", "clear_cache", "clear_offline"].includes(task.action)) { loadCatalog(); loadCacheSize(); }
   act("dismiss");
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) renderOverlay(); });

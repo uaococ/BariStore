@@ -858,12 +858,15 @@ def action(app, r, web):
             return started("Signing %s again" % _s(r, "name"), lambda a: a.sign_again(bid))
         if name == "save_records":
             return started("Saving", lambda a: a.save_records(), renew=False)
+        # Clearing is a task (ucoooa, 2026-12-27): deleting files inside
+        # the page's request showed no progress and heard no Cancel, so
+        # the page looked frozen until it answered.
         if name == "clear_offline":
-            return ok(app.clear_offline())
+            return started("Clearing offline sources", lambda a: a.clear_offline(), renew=False)
         if name == "clear_cache":
-            return ok(app.clear_cache())
+            return started("Clearing the cache", lambda a: a.clear_cache(), renew=False)
         if name == "clear_ipas":
-            return ok(app.clear_ipas())
+            return started("Clearing stored IPAs", lambda a: a.clear_ipas(), renew=False)
         if name == "cache_size":
             cache, ipas = app.cache_sizes()
             from .app import dir_size
