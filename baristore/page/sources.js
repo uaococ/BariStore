@@ -191,8 +191,8 @@ function placeSort() {
   let to = d.from;
   d.rows.forEach((row, i) => {
     let shift = 0;
-    if (i > d.from && mid > d.mids[i]) { shift = -d.h; to++; }
-    else if (i < d.from && mid < d.mids[i]) { shift = d.h; to--; }
+    if (i > d.from && mid >= d.mids[i]) { shift = -d.h; to++; }
+    else if (i < d.from && mid <= d.mids[i]) { shift = d.h; to--; }
     if (i !== d.from) row.style.translate = shift ? `0 ${shift}px` : "";
   });
   d.wrap.style.translate = `0 ${dy}px`;
