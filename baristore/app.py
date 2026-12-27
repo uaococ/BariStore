@@ -2451,6 +2451,7 @@ class App:
             entry.name = opts.rename
         entry.team, entry.expires, entry.custom_icon, entry.options = job.team.id, prepared.expires, opts.icon, opts
         entry.signed_by_id = job.certificate is None and not opts.keep_signature
+        entry.lc_scheme = install.takes_certificate(prepared.kind) and not opts.keep_signature
         return Ready(entry, prepared, opts, new, moved)
 
     def held(self, ready):
@@ -3253,18 +3254,39 @@ class App:
         log("open: %s %s" % (url.split("?")[0], "opened" if opened else "not opened"))
         return opened
 
-    def give_certificate(self, cert):
-        """LiveContainer's certificate import with the certificate BariStore
-        signs with (a .p12 with a new password); whether it was opened. The
-        records of LiveContainer signed with it remember that it has it."""
+    def lc_entry(self, bundle_id):
+        """The LiveContainer copy `bundle_id` names, as BariStore installed
+        it; every LiveContainer task names its copy (ucoooa, 2026-12-28)."""
+        e = next((x for x in install.installed()
+                  if x.bundle_id == bundle_id and install.takes_certificate(x.kind)), None)
+        if e is None:
+            raise TaskError("LiveContainer is not on this device")
+        return e
+
+    def lc_open_scheme(self, e):
+        """Copy `e`'s own scheme, or said plainly: a copy signed before it
+        had one cannot be opened alone, and the plain livecontainer://
+        would open whichever copy iOS picks. Reinstalling or updating the
+        copy whole signs it with the scheme; a quick refresh only replaces
+        profiles and cannot add it."""
+        if not e.lc_scheme:
+            raise TaskError("Reinstall or update this LiveContainer first, then try again.")
+        return install.lc_scheme(e.team)
+
+    def give_certificate(self, cert, e):
+        """LiveContainer's certificate import with the certificate copy `e`
+        was signed with (a .p12 with a new password), opened by `e`'s own
+        scheme so this copy alone stores it; whether it was opened. Only
+        `e`'s record remembers that it has it."""
         password = install.p12_password()
         data = p12.pkcs12(cert.der, cert.key, password, "BariStore")
-        if not self.open_app(install.livecontainer_certificate_url(data, password)):
+        url = install.livecontainer_certificate_url(data, password, self.lc_open_scheme(e))
+        if not self.open_app(url):
             return False
         entries = install.installed()
-        for e in entries:
-            if install.takes_certificate(e.kind) and e.cert_serial == cert.serial:
-                e.lc_cert = cert.serial
+        for x in entries:
+            if x.bundle_id == e.bundle_id:
+                x.lc_cert = cert.serial
         install.save_installed(entries)
         log("livecontainer: given certificate …%s" % cert.serial[-6:])
         return True
@@ -3274,14 +3296,17 @@ class App:
             raise TaskError("LiveContainer did not open. Is it installed and trusted (Settings › General › VPN & Device "
                             "Management)?")
 
-    def lc_install(self, key, index, expected=None, review=None):
+    def lc_install(self, key, index, expected=None, review=None, lc=""):
         """Install to LiveContainer, for an app from a source. An app from one
         of the user's AltSources goes through LiveContainer's own Sources:
         when LiveContainer does not list that source yet, it gets it
         (livecontainer://source?url=) and shows its apps, this one installed
         from there with a tap. Otherwise LiveContainer downloads the IPA
         itself (livecontainer://install?url=). iOS lets an app open only one
-        other app at a time, so both cannot be sent."""
+        other app at a time, so both cannot be sent. `lc` names the copy it
+        goes to, opened by its own scheme (ucoooa, 2026-12-28)."""
+        e = self.lc_entry(lc)
+        scheme = self.lc_open_scheme(e)
         app, v = self.selected(key, index, expected)
         if v.get("account"):
             raise TaskError("Private downloads cannot be shared.")
@@ -3291,7 +3316,7 @@ class App:
         plan = modules.approved(self.modules, review, app["bundle_id"], key if app.get("module") else "")
         if plan:
             # LiveContainer gets the changed IPA from BariStore: the one its source has is not it.
-            return self.lc_send(modules.for_elsewhere(self, plan, self.fetch(modules.release_of(plan, v))))
+            return self.lc_send(modules.for_elsewhere(self, plan, self.fetch(modules.release_of(plan, v))), e)
         source = next((s for s in store.sources() if s["url"] == v["source_url"]), None)
         listed = None
         if source:
@@ -3300,43 +3325,30 @@ class App:
             # "Not on Wi-Fi" ended the task).
             self.step("Checking LiveContainer's sources")
             try:
-                listed = self.lc_sources()
-            except Exception as e:
-                log("livecontainer: its sources cannot be read (%s); installing %s directly" % (e, app["name"]))
+                listed = self.lc_sources(e.bundle_id)
+            except Exception as err:
+                log("livecontainer: its sources cannot be read (%s); installing %s directly" % (err, app["name"]))
         self.selected(key, index, expected)
         if listed is not None and not any(u.rstrip("/") == source["url"].rstrip("/") for u in listed):
             self.step("Opening LiveContainer")
-            self.open_livecontainer("livecontainer://source?url=" + urllib.parse.quote(source["url"], safe=""))
+            self.open_livecontainer("%s://source?url=%s" % (scheme, urllib.parse.quote(source["url"], safe="")))
             return "LiveContainer has %s in its Sources now and shows its apps: tap %s there to install it." % (
                 source["name"], app["name"])
         self.step("Opening LiveContainer")
-        self.open_livecontainer("livecontainer://install?url=" + urllib.parse.quote(v["url"], safe=""))
+        self.open_livecontainer("%s://install?url=%s" % (scheme, urllib.parse.quote(v["url"], safe="")))
         return "Installing in LiveContainer."
 
-    def lc_id(self, s):
-        """LiveContainer's identifier on the device (the first one: its copies
-        share its apps)."""
-        ids = [a["CFBundleIdentifier"] for a in services.installed_apps(s)
-               if isinstance(a.get("CFBundleIdentifier"), str)]
-        lc = next((i for i in ids if i.startswith("com.kdt.livecontainer")), None) or next(
-            (e.bundle_id for e in install.installed()
-             if e.kind in (install.LIVECONTAINER, install.LIVECONTAINER_SIDESTORE)), None)
-        if lc is None:
-            raise TaskError("LiveContainer is not on this device")
-        return lc
-
-    def lc_sources(self):
-        """The AltSources LiveContainer lists (LCAltStoreSourceURLs in its
-        preferences, read through house_arrest: a development-signed app's
-        container)."""
+    def lc_sources(self, bundle_id):
+        """The AltSources the copy `bundle_id` lists (LCAltStoreSourceURLs in
+        its preferences, read through house_arrest: a development-signed
+        app's container)."""
         import plistlib
         s = self.device()
         try:
-            lc = self.lc_id(s)
-            afc = services.app_container(s, lc, False)
+            afc = services.app_container(s, bundle_id, False)
             try:
                 try:
-                    prefs = afc.read_file("/Library/Preferences/%s.plist" % lc, 4 << 20)
+                    prefs = afc.read_file("/Library/Preferences/%s.plist" % bundle_id, 4 << 20)
                 except services.ServiceError:
                     prefs = b""
             finally:
@@ -3349,24 +3361,26 @@ class App:
         listed = d.get("LCAltStoreSourceURLs") if isinstance(d, dict) else None
         return [u for u in listed if isinstance(u, str)] if isinstance(listed, list) else []
 
-    def lc_install_local(self, path, review=None):
+    def lc_install_local(self, path, review=None, lc=""):
         """Install to LiveContainer, for an added IPA: BariStore hands the file
         to LiveContainer from its own address (a path made for this one file)
         and stays until it was all sent: the page's Picture in Picture keeps
         a-Shell running behind LiveContainer meanwhile."""
         from . import modules
+        e = self.lc_entry(lc)
+        self.lc_open_scheme(e)
         self._received(path)
         install.fits(path, {})
         plan = modules.approved(self.modules, review, bundle.peek(path).id)
-        return self.lc_send(modules.for_elsewhere(self, plan, path) if plan else path)
+        return self.lc_send(modules.for_elsewhere(self, plan, path) if plan else path, e)
 
-    def lc_send(self, path):
+    def lc_send(self, path, e):
         from . import web
         info = bundle.peek(path)
         share = web.Share(path)
         try:
             self.step("Opening LiveContainer")
-            self.open_livecontainer("livecontainer://install?url=" + urllib.parse.quote(share.url(), safe=""))
+            self.open_livecontainer("%s://install?url=%s" % (self.lc_open_scheme(e), urllib.parse.quote(share.url(), safe="")))
             self.step("Waiting for LiveContainer to ask for %s" % info.name)
             last_sent, last_at = 0, time.monotonic()
             while not share.done():
@@ -3463,11 +3477,14 @@ class App:
         log("home: the profile for %s was sent" % target.label)
         return "Downloaded. In Settings, tap Profile Downloaded, then Install."
 
-    def lc_certificate(self):
+    def lc_certificate(self, bundle_id):
         """LiveContainer stores the certificate (JIT-less mode) from its
-        livecontainer://certificate URL, the way SideStore hands it over."""
-        lc = next((e for e in install.installed() if install.takes_certificate(e.kind)), None)
-        if lc is not None and install.shelf(lc) == "certificate":
+        certificate URL, the way SideStore hands it over: the copy
+        `bundle_id` names, with the certificate that signed it, opened by
+        its own scheme (ucoooa, 2026-12-28)."""
+        lc = self.lc_entry(bundle_id)
+        self.lc_open_scheme(lc)
+        if install.shelf(lc) == "certificate":
             # The certificate that signed it alone (ucoooa, 2026-12-27):
             # another in its place would be stored and never work.
             ent = certificates.load(lc.cert_serial)
@@ -3475,9 +3492,9 @@ class App:
                 raise TaskError("Certificate deleted.")
             cert = portal_mod.DevCert(ent.cert_der, ent.key, ent.serial, "")
         else:
-            cert = self.signing_cert(ident=self.account_of(lc) if lc is not None else "")
+            cert = self.signing_cert(ident=self.account_of(lc))
         self.step("Opening LiveContainer")
-        if not self.give_certificate(cert):
+        if not self.give_certificate(cert, lc):
             raise TaskError("LiveContainer did not open. Is it installed and trusted (Settings › General › VPN & Device "
                             "Management)?")
         return "Sent."
@@ -3631,20 +3648,21 @@ class App:
 
     # --- JIT, delete, pairing file ------------------------------------------------------------------
 
-    def load_lc_apps(self):
-        """LiveContainer's apps, read on the device (lcapps.py)."""
+    def load_lc_apps(self, bundle_id):
+        """The apps in the LiveContainer copy `bundle_id`, read on the device
+        (lcapps.py); each copy's list is kept apart."""
+        self.lc_entry(bundle_id)
         s = self.device()
         try:
-            lc = self.lc_id(s)
-            before = lcapps.saved_apps()
-            afc = services.app_container(s, lc, False)
+            before = lcapps.saved_apps(bundle_id)
+            afc = services.app_container(s, bundle_id, False)
             try:
                 apps = lcapps.read(afc, before)
             finally:
                 afc.close()
         finally:
             self._close_session(s)
-        d = lcapps.save(lc, apps)
+        d = lcapps.save(bundle_id, apps)
         with self.lock:
             self.i["lc_apps"] = d
 
@@ -3662,7 +3680,7 @@ class App:
         script = jit.choose(e.name, bundle_id, e.jit_requests, self.facts, chosen, e.jit_read)
         return self._start_jit(s, bundle_id, e.name, script)
 
-    def enable_jit_lc(self, bundle_id, script=None):
+    def enable_jit_lc(self, bundle_id, lc, script=None):
         """JIT for an app inside LiveContainer, in one tap (owner, 1.4.0-alpha.3):
         LiveContainer started under the debugger with the app as its `selected`
         one, as its own JIT launch does (lcapps.py), served as StikDebug serves
@@ -3670,9 +3688,9 @@ class App:
         identifier), else the script LiveContainer keeps for it (on a device
         with TXM, where LiveContainer hands it to StikDebug), else universal.js
         (LiveContainer's apps ask through its process)."""
+        self.lc_entry(lc)
         s = self.jit_device()
-        lc = self.lc_id(s)
-        before = lcapps.saved_apps()
+        before = lcapps.saved_apps(lc)
         self.step("Reading LiveContainer")
         afc = services.app_container(s, lc, False)
         try:
@@ -4229,8 +4247,14 @@ def installed_app(bundle_id):
 
 
 def saved_lc_app(bundle_id):
-    """The LiveContainer app BariStore last read with this identifier (any case), or None."""
-    return next((a for a in lcapps.saved_apps() if a["bundle_id"].lower() == bundle_id.lower()), None)
+    """The LiveContainer app BariStore last read with this identifier (any
+    case), with the copy it was read in ("lc"), or None. The shortcuts name
+    no copy, so the first copy holding it answers (unchanged)."""
+    for lc, kept in (lcapps.saved() or {}).items():
+        a = next((a for a in kept["apps"] if a["bundle_id"].lower() == bundle_id.lower()), None)
+        if a is not None:
+            return {**a, "lc": lc}
+    return None
 
 
 def mark_task(title, retry):

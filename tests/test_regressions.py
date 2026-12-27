@@ -427,8 +427,8 @@ class Changes(unittest.TestCase):
         for name in ("A", "Enhanced"):
             store.add(URL + name, read=source(name, URL + name))
         self.app.sources_changed()
-        d = {"apps": [{"bundle_id": "example.app", "version": "1"}]}
-        choices = lcapps.with_updates(d, self.app.catalog()["apps"])["apps"][0]["update"]["choices"]
+        d = {"lc": {"apps": [{"bundle_id": "example.app", "version": "1"}]}}
+        choices = lcapps.with_updates(d, self.app.catalog()["apps"])["lc"]["apps"][0]["update"]["choices"]
         self.assertEqual({v["name"] for v in choices}, {"A", "Enhanced"})
         self.assertEqual(len({v["offer"] for v in choices}), 2)
 

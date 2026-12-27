@@ -715,7 +715,10 @@ function otherInstalls(){
         if(p.ipa||more.processors)actWithPip("lc","modules",args);else actShown("modules",args);
       }});
   })})).concat(appDevices(a).map(d=>({name:t("Install on {0}",d.name),icon:deviceIcon(d),run:()=>installOnDevice(d)})));
-  if(hasLiveContainer(a))rows.unshift({name:t("Install to LiveContainer"),icon:sq("box"),run:p.ipa?installLocalToLc:installToLc});
+  if(hasLiveContainer(a)){const copies=lcCopies();
+    for(const c of (copies.length?copies:[{id:"",who:""}]).slice().reverse())
+      rows.unshift({name:t("Install to LiveContainer"),note:copies.length>1?c.who:"",icon:sq("box"),
+        run:()=>p.ipa?installLocalToLc(c.id):installToLc(c.id)});}
   // The button names it when it is one app alone: a device is picked by its name.
   if(rows.length===1&&!appDevices(a).length)rows[0].run();else modulePick(t("Other Installs"),rows);
 }

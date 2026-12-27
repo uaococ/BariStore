@@ -387,9 +387,10 @@ def open_jit_lc(bundle_id, script, there, busy):
     if busy_there(busy, failing):
         return 1
     if there:
-        return follow_there(there, {"action": "jit", "lc": True, "bundle_id": bundle_id, "name": name,
-                                    "script": script or ""}, failing)
-    return jit_here("JIT for %s" % name, lambda a: a.enable_jit_lc(bundle_id, script), failing)
+        return follow_there(there, {"action": "jit", "lc": True, "lc_id": known["lc"] if known else "",
+                                    "bundle_id": bundle_id, "name": name, "script": script or ""}, failing)
+    return jit_here("JIT for %s" % name,
+                    lambda a: a.enable_jit_lc(bundle_id, known["lc"] if known else "", script), failing)
 
 
 def jit_here(title, job, failing):

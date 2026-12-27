@@ -256,27 +256,29 @@ function otherApps(apps, open) {
     ${open ? foot(t("Reinstall with the same App ID to register in BariStore.")) : ""}`;
 }
 // ---------------------------------------------------------------- in LiveContainer
-/** LiveContainer's apps (lcapps.py): read on the device each time the page opens, the last list shown meanwhile.
+/** One LiveContainer copy's apps (lcapps.py): read on the device each time its page opens, its last list shown meanwhile.
  *  One tap opens one with JIT: LiveContainer starts under the debugger with it (owner, 1.4.0-alpha.3). Its shared
  *  apps (in its app group) cannot be read, nor are its hidden or locked ones shown. */
 OPEN.lcapps = (p) => {
   p.loading = true; p.error = "";
-  act("lc_apps").then((r) => { p.loading = false; if (!r.ok) p.error = r.message || "LiveContainer could not be read."; render(); });
+  act("lc_apps", { bundle_id: p.id }).then((r) => { p.loading = false; if (!r.ok) p.error = r.message || "LiveContainer could not be read."; render(); });
 };
-const lcApps = () => (S.lc_apps?.apps || []).slice().sort(byName);
+/** This copy's apps alone (ucoooa, 2026-12-28): another copy's list never shows here. */
+const lcApps = (lc) => (S.lc_apps?.[lc]?.apps || []).slice().sort(byName);
 /** The sources' app with this identifier, in any case. */
 const catalogApp = (id) => { const want = String(id || "").toLowerCase(); return C.apps.find((a) => String(a.bundle_id || "").toLowerCase() === want); };
 /** A LiveContainer app with its source's icon when a source has it, which is big and drawn as the page's own shape
  *  cuts it; else the app's own (owner, 1.4.0-alpha.4: the one LiveContainer draws for its list looked poor here). */
 const lcPic = (a) => { const c = catalogApp(a.bundle_id); return c?.icon ? { name: a.name, icon: c.icon } : a; };
-const lcAppOf = (id) => (S.lc_apps?.apps || []).find((a) => a.bundle_id === id);
-function lcJit(id, name) { haptic(); act("jit", { bundle_id: id, name, lc: true }).then((r) => { if (!r.ok) toast(r.message, true); }); }
+const lcAppOf = (id, lc) => (S.lc_apps?.[lc]?.apps || []).find((a) => a.bundle_id === id);
+function lcJit(id, name, lc) { haptic(); act("jit", { bundle_id: id, name, lc: true, lc_id: lc }).then((r) => { if (!r.ok) toast(r.message, true); }); }
 /** A newer version a source offers, sent through LiveContainer's own install. */
 function lcUpdate(b) {
   const { name, id, offer } = b.dataset;
-  const update = lcAppOf(id)?.update;
+  const lc = cur().lc || cur().id;
+  const update = lcAppOf(id, lc)?.update;
   if (!update || offer !== update.offer) return toast("This version is no longer offered.", true);
-  const send = ({ key, version, offer }) => actShown("lc_install", { key, version, offer, name });
+  const send = ({ key, version, offer }) => actShown("lc_install", { key, version, offer, name, lc });
   const list = update.choices;
   if (!list) return send(update);
   ask({ title: t("Choose a version"), message: name, picks: list.map((v) => () => send(v)),
@@ -318,15 +320,15 @@ function lcLinks() {
 /** While LiveContainer is read, it says so in the list, with a spinner, and nowhere else (owner, 1.4.3: it said so
  *  above the list too). An app with an update has Update beside JIT (owner, 1.4.3: only its page had it). */
 VIEWS.lcapps = (p) => {
-  const apps = lcApps();
+  const apps = lcApps(p.id);
   const error = !p.loading && p.error
     ? `<div class="foot" style="padding-top:0">${esc(tr(p.error))} <button class="textbtn" onclick="OPEN.lcapps(cur());render()">${t("Try again")}</button></div>` : "";
-  const rows = batched(apps, p, (a) => `<div class="li tap"><button class="rowopen" data-lc="${esc(a.bundle_id)}" onclick="push({kind:'lcapp',id:this.dataset.lc})">
+  const rows = batched(apps, p, (a) => `<div class="li tap"><button class="rowopen" data-lc="${esc(a.bundle_id)}" onclick="push({kind:'lcapp',id:this.dataset.lc,lc:cur().id})">
       ${iconHtml(lcPic(a))}<div class="grow approw"><div class="ell b" dir="auto">${esc(a.name)}</div>${a.update
         ? `<div class="ell vers small verline updline">${t("New version found: {0}", ver(a.update.to))}</div><div class="ell vers muted small verline">${t("Now {0}", ver(a.version || "?"))}</div>`
         : `<div class="ell muted small verline">${ver(a.version)}</div>`}</div></button>
       ${a.update ? lcUpdateBtn(a) : ""}
-      <button class="get" data-id="${esc(a.bundle_id)}" data-name="${esc(a.name)}" onclick="event.stopPropagation();lcJit(this.dataset.id, this.dataset.name)">JIT</button></div>`);
+      <button class="get" data-id="${esc(a.bundle_id)}" data-name="${esc(a.name)}" onclick="event.stopPropagation();lcJit(this.dataset.id, this.dataset.name, cur().id)">JIT</button></div>`);
   const reading = rows || S.lc_links?.length ? `<div class="li reading"><span class="spin"></span><div class="grow muted">${t("Reading LiveContainer…")}</div></div>`
     : `<div class="empty"><div style="position:relative;height:40px"><span class="spin"></span></div>${t("Reading LiveContainer…")}</div>`;
   return pageHtml(t("In LiveContainer"), `${lcLinks()}${error}
@@ -350,16 +352,16 @@ function identifierRow(ids, label = ids.length > 1 ? t("App IDs") : "App ID") {
 /** An app in LiveContainer: its head as an app's page in Featured has it (owner, 1.4.3: its buttons were not under
  *  its name, nor centred): the icon beside its name, Open with JIT wide under them, Open small. */
 VIEWS.lcapp = (p) => {
-  const a = lcAppOf(p.id);
+  const a = lcAppOf(p.id, p.lc);
   if (!a) return navBar() + `<div class="empty" style="padding-top:20vh">${t("LiveContainer no longer has this app.")}</div>`;
   const command = "baristore openjit lc " + a.bundle_id;
   const auto = a.lc_script ? t("LiveContainer's") : JIT_NAMES.universal;
   const lcApp = catalogApp("com.kdt.livecontainer");
-  const jit = `data-id="${esc(a.bundle_id)}" data-name="${esc(a.name)}" onclick="lcJit(this.dataset.id, this.dataset.name)"`;
+  const jit = `data-id="${esc(a.bundle_id)}" data-name="${esc(a.name)}" onclick="lcJit(this.dataset.id, this.dataset.name, cur().lc)"`;
   return navBar(appBarMid(lcPic(a), a.name), `<button class="get fill late" ${jit}>JIT</button>`)
     + `<div class="dhead ins" id="dhead">${iconHtml(lcPic(a), "i140")}<div class="col"><h1 dir="auto">${esc(a.name)}</h1>
       <div class="acts"><button class="btn dl" ${jit}>${ic("bolt")}<span class="ell">${t("Open with JIT")}</span></button>
-        <button class="lclink" data-f="${esc(a.folder)}" onclick="act('lc_open',{folder:this.dataset.f}).then((r) => { if (!r.ok) toast(r.message, true); })">${lcApp ? iconHtml(lcApp, "i20") : ic("box")}<span class="ell">${t("Open")}</span></button>
+        <button class="lclink" data-f="${esc(a.folder)}" onclick="act('lc_open',{folder:this.dataset.f,lc_id:cur().lc}).then((r) => { if (!r.ok) toast(r.message, true); })">${lcApp ? iconHtml(lcApp, "i20") : ic("box")}<span class="ell">${t("Open")}</span></button>
       </div></div></div>
     ${a.update ? `${lab(t("Update"))}<div class="card"><div class="li"><div class="grow"><div class="updline">${t("New version found: {0}", ver(a.update.to))}</div>
       <div class="muted small">${t("Now {0}", ver(a.version || "?"))}</div></div>${lcUpdateBtn(a)}</div></div>
@@ -395,7 +397,7 @@ document.addEventListener("click", (e) => {
   if (!row) return;
   const fired = held?.fired;
   clearTimeout(holdTimer); held = null;
-  if (!fired && !e.target.closest(".get") && isLcKind(installedOf(row.dataset.id)?.kind)) push({ kind: "lcapps" });
+  if (!fired && !e.target.closest(".get") && isLcKind(installedOf(row.dataset.id)?.kind)) push({ kind: "lcapps", id: row.dataset.id });
 });
 document.addEventListener("contextmenu", (e) => {
   const row = e.target.closest?.(".mine .li[data-id]");

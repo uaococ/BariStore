@@ -21,7 +21,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import helpers  # noqa: E402
-from baristore import app as app_mod, bridge as bridge_mod, state, web  # noqa: E402
+from baristore import app as app_mod, bridge as bridge_mod, install, state, web  # noqa: E402
 
 KEY = "a" * 32
 
@@ -331,13 +331,53 @@ class Web(unittest.TestCase):
 
         def unreachable():
             raise session.NoRoute(session.NO_VPN)
-        self.app.lc_sources = unreachable
+        self.app.lc_sources = lambda bundle_id: unreachable()
         self.app.open_livecontainer = opened.append
-        self.assertEqual(self.app.lc_install("x", 0), "Installing in LiveContainer.")
-        self.app.lc_sources = lambda: []
-        self.assertIn("in its Sources now", self.app.lc_install("x", 0))
-        self.assertEqual(opened, ["livecontainer://install?url=https%3A%2F%2Fs.example%2Fx.ipa",
-                                  "livecontainer://source?url=https%3A%2F%2Fs.example%2Fs.json"])
+        install.save_installed([install.Installed(bundle_id="com.kdt.livecontainer.TEAM1", team="TEAM1",
+                                                  kind=install.LIVECONTAINER, lc_scheme=True)])
+        self.addCleanup(lambda: install.save_installed([]))
+        self.assertEqual(self.app.lc_install("x", 0, lc="com.kdt.livecontainer.TEAM1"),
+                         "Installing in LiveContainer.")
+        self.app.lc_sources = lambda bundle_id: []
+        self.assertIn("in its Sources now", self.app.lc_install("x", 0, lc="com.kdt.livecontainer.TEAM1"))
+        self.assertEqual(opened, ["livecontainer-team1://install?url=https%3A%2F%2Fs.example%2Fx.ipa",
+                                  "livecontainer-team1://source?url=https%3A%2F%2Fs.example%2Fs.json"])
+
+    def test_each_livecontainer_copy_gets_its_own_certificate(self):
+        # Two copies (ucoooa, 2026-12-28): each is opened by its own scheme
+        # with its own account's certificate, and only its record is marked;
+        # a copy signed before it had a scheme is told to reinstall whole.
+        from baristore.apple import portal as portal_mod
+        copies = [install.Installed(bundle_id="com.kdt.livecontainer." + team, team=team,
+                                    kind=install.LIVECONTAINER, lc_scheme=True, signed_by_id=True)
+                  for team in ("TEAM1", "TEAM2")]
+        install.save_installed(copies)
+        self.addCleanup(lambda: install.save_installed([]))
+        opened, idents = [], {"TEAM1": "a1", "TEAM2": "a2"}
+        saved = self.app.open_app, self.app.signing_cert, self.app.account_of
+        self.addCleanup(lambda: (setattr(self.app, "open_app", saved[0]),
+                                 setattr(self.app, "signing_cert", saved[1]),
+                                 setattr(self.app, "account_of", saved[2])))
+        self.app.open_app = lambda url: opened.append(url) or True
+        self.app.account_of = lambda e: idents[e.team]
+        self.app.signing_cert = lambda ident="": portal_mod.DevCert(
+            b"der-" + ident.encode(), object(), "SER-" + ident, "")
+        # p12 packing needs a real key; the URL's scheme and marking are the point.
+        from baristore.sign import p12
+        real = p12.pkcs12
+        p12.pkcs12 = lambda der, key, password, name: der
+        self.addCleanup(lambda: setattr(p12, "pkcs12", real))
+        self.assertEqual(self.app.lc_certificate("com.kdt.livecontainer.TEAM2"), "Sent.")
+        self.assertTrue(opened[0].startswith("livecontainer-team2://certificate?"), opened)
+        self.assertIn("ZGVyLWEy", opened[0])  # der-a2, base64: TEAM2's certificate
+        marked = {e.team: e.lc_cert for e in install.installed()}
+        self.assertEqual(marked, {"TEAM1": "", "TEAM2": "SER-a2"})
+        install.save_installed([install.Installed(bundle_id="com.kdt.livecontainer.TEAM1", team="TEAM1",
+                                                  kind=install.LIVECONTAINER, signed_by_id=True)])
+        with self.assertRaises(app_mod.TaskError) as caught:
+            self.app.lc_certificate("com.kdt.livecontainer.TEAM1")
+        self.assertIn("Reinstall or update", str(caught.exception))
+        self.assertEqual(len(opened), 1)
 
     def test_check_wakes_a_wait(self):
         # The task square's Check wakes the wait the task is in.

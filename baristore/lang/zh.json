@@ -1003,5 +1003,6 @@
  "Enter the LiveContainer link.": "请输入 LiveContainer 链接。",
  "Could not load the repository.": "无法加载仓库。",
  "The saved sign-in no longer works. Sign in again in Setting.": "已保存的登录已无法使用。请在 Setting 中重新登录。",
- "Can add buttons to its apps in Apps.": "可在“App”中为其 App 添加按钮。"
+ "Can add buttons to its apps in Apps.": "可在“App”中为其 App 添加按钮。",
+ "Reinstall or update this LiveContainer first, then try again.": "请先整包重装或更新这一份 LiveContainer，再试一次。"
 }

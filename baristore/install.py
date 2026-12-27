@@ -124,7 +124,7 @@ class Options:
 FIELDS = {"bundle_id": "", "original_id": "", "name": "", "version": "", "source_url": "", "ipa_path": "",
           "team": "", "expires": 0, "installed_at": 0, "icon_url": "", "ids": {}, "increased_memory": False,
           "kind": "", "cert_serial": "", "signed_by_id": False, "store_key": "", "origin": "", "channel": "", "custom_icon": "",
-          "lc_cert": "", "jit_requests": [], "jit_read": False, "version_date": "", "ipa_version": "",
+          "lc_cert": "", "lc_scheme": False, "jit_requests": [], "jit_read": False, "version_date": "", "ipa_version": "",
           "ipa_build": "", "ipa_id": "", "profile_groups": {}, "modules": {}}
 
 
@@ -136,7 +136,11 @@ class Installed:
     signs with it, a refresh only needs new profiles); store_key, origin,
     channel: where in the catalog it came from, to offer its updates;
     custom_icon: the user's picture it was signed with ("" its own);
-    lc_cert: LiveContainer's certificate for its JIT-less mode;
+    lc_cert: LiveContainer's certificate for its JIT-less mode; lc_scheme:
+    this copy was signed with its own second URL scheme
+    (livecontainer-<team>, ucoooa, 2026-12-28), so BariStore can open this
+    copy alone; a record from before has none and must be reinstalled
+    whole (a quick refresh only replaces profiles and cannot add it);
     version: as its source lists it (store.newer: its updates); version_date:
     its version's date as its source gave it; ipa_version, ipa_build: what
     the IPA it was signed from says (CFBundleShortVersionString,
@@ -268,6 +272,33 @@ def takes_certificate(kind):
     return kind in (LIVECONTAINER, LIVECONTAINER_SIDESTORE)
 
 
+def lc_scheme(team):
+    """One LiveContainer copy's own URL scheme: the team that signed it,
+    lower-cased. It is the copy's second scheme; the first stays
+    livecontainer, which is how LiveContainer knows it is the primary
+    instance, and its URL handling routes by host alone, so
+    livecontainer-<team>://certificate opens this copy and still imports
+    (LiveContainer source, read 2026-12-28)."""
+    return "livecontainer-" + team.lower()
+
+
+def with_lc_scheme(info, team):
+    """`info` with this copy's own scheme appended to its first URL type's
+    schemes, the first scheme untouched; unchanged when already there."""
+    scheme = lc_scheme(team)
+    types = info.get("CFBundleURLTypes")
+    types = [dict(t) if isinstance(t, dict) else t for t in types] if isinstance(types, list) else []
+    if not types or not isinstance(types[0], dict):
+        types.insert(0, {"CFBundleURLName": "com.kdt.livecontainer.urlscheme",
+                         "CFBundleURLSchemes": ["livecontainer"]})
+    schemes = types[0].get("CFBundleURLSchemes")
+    schemes = list(schemes) if isinstance(schemes, list) else ["livecontainer"]
+    if scheme not in [str(x).lower() for x in schemes]:
+        schemes.append(scheme)
+    types[0]["CFBundleURLSchemes"] = schemes
+    return {**info, "CFBundleURLTypes": types}
+
+
 def reads_pairing_file(kind):
     return kind in (SIDESTORE, ALTSTORE, LIVECONTAINER_SIDESTORE, STIKDEBUG)
 
@@ -300,9 +331,11 @@ def now():
 
 
 def livecontainer_group(team):
-    """The app group of the LiveContainer BariStore installed, which its copies
-    share (LCSharedUtils.appGroupID): SideStore's for LiveContainer+SideStore."""
-    lc = next((e for e in installed() if e.kind in (LIVECONTAINER, LIVECONTAINER_SIDESTORE)), None)
+    """The app group of the LiveContainer this team signed, which its copies
+    share (LCSharedUtils.appGroupID): SideStore's for LiveContainer+SideStore.
+    Another team's copy is another LiveContainer (ucoooa, 2026-12-28)."""
+    lc = next((e for e in installed()
+               if e.kind in (LIVECONTAINER, LIVECONTAINER_SIDESTORE) and e.team == team), None)
     if lc is None:
         raise InstallError("Install LiveContainer first: its copies share its apps.")
     if lc.kind == LIVECONTAINER_SIDESTORE:
@@ -544,6 +577,8 @@ def read_ipa(ipa_path, opts, team, status, progress):
     # document-browser behaviour is the app's own to declare, not the
     # switch's to add.
     info = dict(main.info)
+    if not opts.copy and takes_certificate(kind_for(main.id, has_sidestore_framework(ipa))):
+        info = with_lc_scheme(info, team)
     if isinstance(opts.file_access, bool):
         for key in ("UIFileSharingEnabled", "LSSupportsOpeningDocumentsInPlace"):
             if opts.file_access:
@@ -1029,12 +1064,14 @@ def p12_password():
     return "".join(secrets.choice(alphabet) for _ in range(10))
 
 
-def livecontainer_certificate_url(data, password):
+def livecontainer_certificate_url(data, password, scheme="livecontainer"):
     """LiveContainer's certificate import (LCSettingsView.handleURL, the
     callback SideStore's certificate export calls): the p12 in base64 and its
-    password; LiveContainer stores both in its app group for JIT-less mode."""
-    return "livecontainer://certificate?cert=%s&password=%s" % (
-        urllib.parse.quote(base64.b64encode(data).decode(), safe=""), urllib.parse.quote(password, safe=""))
+    password; LiveContainer stores both in its app group for JIT-less mode.
+    `scheme` is the copy's own (lc_scheme), so this copy alone opens."""
+    return "%s://certificate?cert=%s&password=%s" % (
+        scheme, urllib.parse.quote(base64.b64encode(data).decode(), safe=""),
+        urllib.parse.quote(password, safe=""))
 
 
 def place_pairing_file(session, installed_id, kind, record):

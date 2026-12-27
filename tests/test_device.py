@@ -1158,7 +1158,7 @@ class InLiveContainer(unittest.TestCase):
     def test_kept_and_icons_pruned(self):
         apps = self.lcapps.read(FakeAfc(self.files))
         self.lcapps.save("com.kdt.livecontainer", apps)
-        self.assertEqual(self.lcapps.saved()["apps"], apps)
+        self.assertEqual(self.lcapps.saved()["com.kdt.livecontainer"]["apps"], apps)
         self.lcapps.save("com.kdt.livecontainer", apps[1:])
         self.assertIsNone(self.lcapps.icon(apps[0]["icon"]), "the icon of an app LiveContainer no longer has goes")
 
@@ -1170,7 +1170,7 @@ class InLiveContainer(unittest.TestCase):
             {"version": "2.0b1", "channel": "beta"}, {"version": "1.4", "channel": ""},
             {"version": "1.3", "channel": ""}, {"version": "1.1", "channel": ""}]},
             {"key": "reader", "bundle_id": "app.reader.Reader", "versions": [{"version": "6", "channel": ""}]}]
-        d = self.lcapps.with_updates({"apps": apps, "at": 1}, catalog)
+        d = self.lcapps.with_updates({"com.kdt.livecontainer": {"apps": apps, "at": 1}}, catalog)["com.kdt.livecontainer"]
         self.assertEqual(d["apps"][0]["update"], {"key": "emu", "version": 1, "to": "1.4"})
         self.assertIsNone(d["apps"][1]["update"])
         self.assertIsNone(self.lcapps.with_updates(None, catalog))

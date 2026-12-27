@@ -834,10 +834,10 @@ def action(app, r, web):
             return started("Downloading the IPA", lambda a: a.fetch_ipa(url), renew=False)
         if name == "lc_install":
             key, index = _s(r, "key"), _int(r, "version")
-            return started("%s to LiveContainer" % _s(r, "name"), lambda a: a.lc_install(key, index, _s(r, "offer"), **reviewed))
+            return started("%s to LiveContainer" % _s(r, "name"), lambda a: a.lc_install(key, index, _s(r, "offer"), lc=_s(r, "lc"), **reviewed))
         if name == "lc_install_local":
             path = _s(r, "path")
-            return started("%s to LiveContainer" % _s(r, "name"), lambda a: a.lc_install_local(path, **reviewed))
+            return started("%s to LiveContainer" % _s(r, "name"), lambda a: a.lc_install_local(path, lc=_s(r, "lc"), **reviewed))
         if name == "app_options":
             bid, title = _s(r, "bundle_id"), _s(r, "name")
             icon = r.get("icon") if isinstance(r.get("icon"), str) else None
@@ -873,7 +873,7 @@ def action(app, r, web):
         if name == "jit":
             bid, script = _s(r, "bundle_id"), _s(r, "script") or None
             if r.get("lc") is True:
-                return started("JIT for %s" % _s(r, "name"), lambda a: a.enable_jit_lc(bid, script))
+                return started("JIT for %s" % _s(r, "name"), lambda a: a.enable_jit_lc(bid, _s(r, "lc_id"), script))
             return started("JIT for %s" % _s(r, "name"), lambda a: a.enable_jit(bid, script))
         if name == "add_home":
             # BariStore's own icon or an app's, as a profile Safari installs (home.py): the page names the app, the
@@ -886,7 +886,7 @@ def action(app, r, web):
                            lambda a: a.add_home(target, web.bridge.keep_running))
         if name == "lc_apps":
             try:
-                app.load_lc_apps()
+                app.load_lc_apps(_s(r, "bundle_id"))
             except Exception as e:
                 return {"ok": False, "message": str(e)}
             return ok()
@@ -898,8 +898,13 @@ def action(app, r, web):
             if name == "lc_link_remove":
                 lcapps.remove_bookmark(_s(r, "id"))
                 return ok()
-            url = (lcapps.bookmark_url(_s(r, "id")) if name == "lc_link_open" else
-                   "livecontainer://livecontainer-launch?bundle-name=" + urllib.parse.quote(_s(r, "folder"), safe=""))
+            if name == "lc_link_open":
+                url = lcapps.bookmark_url(_s(r, "id"))
+            else:
+                # Open in the copy whose page this is, by its own scheme.
+                entry = app.lc_entry(_s(r, "lc_id"))
+                url = ("%s://livecontainer-launch?bundle-name=%s" % (app.lc_open_scheme(entry),
+                       urllib.parse.quote(_s(r, "folder"), safe="")))
             if app.open_app(url):
                 return ok("opened")
             return {"ok": False, "message": "LiveContainer did not open. Is it installed and trusted (Settings › General › "
@@ -981,7 +986,7 @@ def action(app, r, web):
             data, password, ident = _s(r, "base64"), _s(r, "password"), _s(r, "id")
             return started("Importing a certificate", lambda a: a.import_certificate(data, password, ident), retry=False)
         if name == "lc_certificate":
-            return started("Certificate for LiveContainer", lambda a: a.lc_certificate())
+            return started("Certificate for LiveContainer", lambda a: a.lc_certificate(_s(r, "bundle_id")))
         if name == "settings":
             patch = r.get("settings") if isinstance(r.get("settings"), dict) else {}
             state.save_settings(patch)

@@ -327,35 +327,50 @@ def icon(url):
 
 
 def saved():
-    """LiveContainer's apps as last read: {"lc", "apps", "at"}, or None."""
+    """LiveContainer's apps as last read, per copy (ucoooa, 2026-12-28):
+    {bundle_id: {"apps", "at"}}, or None. The old single-copy file
+    ({"lc", "apps", "at"}) is read as that copy's."""
     try:
         with open(state.path("lc-apps.json"), "rb") as f:
             d = json.load(f)
     except (OSError, ValueError):
         return None
-    if not isinstance(d, dict) or not isinstance(d.get("apps"), list):
+    if not isinstance(d, dict):
         return None
-    d["apps"] = [a for a in d["apps"] if isinstance(a, dict) and isinstance(a.get("bundle_id"), str)
-                 and isinstance(a.get("folder"), str)]
-    return d
+    if isinstance(d.get("apps"), list) and isinstance(d.get("lc"), str):
+        d = {d["lc"]: {"apps": d["apps"], "at": d.get("at", 0)}}
+    out = {}
+    for lc, kept in d.items():
+        if not isinstance(kept, dict) or not isinstance(kept.get("apps"), list):
+            continue
+        out[lc] = {"apps": [a for a in kept["apps"] if isinstance(a, dict)
+                            and isinstance(a.get("bundle_id"), str) and isinstance(a.get("folder"), str)],
+                   "at": kept.get("at", 0)}
+    return out or None
 
 
-def saved_apps():
-    """The apps last read, or []."""
-    return (saved() or {"apps": []})["apps"]
+def saved_apps(lc=""):
+    """The apps last read in copy `lc`, or in every copy when none is named
+    (the shortcuts, which name no copy), or []."""
+    kept = saved() or {}
+    if lc:
+        return (kept.get(lc) or {"apps": []})["apps"]
+    return [a for one in kept.values() for a in one["apps"]]
 
 
 def save(lc, apps):
-    d = {"lc": lc, "apps": apps, "at": int(time.time())}
-    state.write_private(state.path("lc-apps.json"), json.dumps(d))
-    wanted = {_icon_name(a["bundle_id"]) for a in apps}
+    """Copy `lc`'s apps as just read; the other copies' lists and icons stay."""
+    kept = saved() or {}
+    kept[lc] = {"apps": apps, "at": int(time.time())}
+    state.write_private(state.path("lc-apps.json"), json.dumps(kept))
+    wanted = {_icon_name(a["bundle_id"]) for one in kept.values() for a in one["apps"]}
     try:
         for name in os.listdir(icon_dir()):
             if name not in wanted:
                 os.remove(os.path.join(icon_dir(), name))
     except OSError:
         pass
-    return d
+    return kept
 
 
 # --- updates -------------------------------------------------------------------------------
@@ -372,6 +387,10 @@ def with_updates(d, catalog):
     version (its index), to})."""
     if not d:
         return None
+    return {lc: _with_updates(one, catalog) for lc, one in d.items()}
+
+
+def _with_updates(d, catalog):
     by_id = {}
     for c in catalog:
         by_id.setdefault(str(c.get("bundle_id", "")).lower(), []).append(c)

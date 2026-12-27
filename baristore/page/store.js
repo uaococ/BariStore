@@ -281,6 +281,14 @@ function lcOnDevice() {
 }
 // Not on LiveContainer's own pages, its copies' (com.kdt.LiveContainer2, 3) too.
 function hasLiveContainer(app) { return !app?.versions?.some(v=>v.account) && !isLc(app?.bundle_id) && lcOnDevice(); }
+/** The LiveContainer copies BariStore installed, each named by who signed it
+ *  (ucoooa, 2026-12-28): the account's email, else the certificate's team. */
+function lcCopies() {
+  return (S.installed || []).filter((i) => isLcKind(i.kind)).map((i) => ({
+    id: i.bundle_id,
+    who: (S.accounts || []).find((a) => a.team === i.team)?.email
+      || S.setup.certificates.find((c) => c.serial === i.signer)?.team_name || i.team }));
+}
 /** A version's name: its track as its source names it ("Nightly", in every language), "Stable" beside tracks,
  *  else its source. */
 function channelName(a, x) {
@@ -343,11 +351,15 @@ function installWays(app) {
   }
   if (moduleTargets(app).length || appDevices(app).length)
     row("box", t("Other Installs"), "", otherInstalls);
-  else if (!forTv(app, p) && hasLiveContainer(app))
-    row("box", "LiveContainer", t("Install to LiveContainer"), () => {
-      p.installAsked = true; p.installAskedAt = Date.now(); render();
-      if (p.kind === "app") installToLc(); else installLocalToLc();
-    });
+  else if (!forTv(app, p) && hasLiveContainer(app)) {
+    const copies = lcCopies();
+    for (const c of copies.length ? copies : [{ id: "", who: "" }])
+      row("box", "LiveContainer",
+        [t("Install to LiveContainer"), copies.length > 1 ? c.who : ""].filter(Boolean).join(" · "), () => {
+          p.installAsked = true; p.installAskedAt = Date.now(); render();
+          if (p.kind === "app") installToLc(c.id); else installLocalToLc(c.id);
+        });
+  }
   if (!ways.length) row("ipa", t("Install on Home Screen"), "", go(""));
   return ways;
 }
@@ -469,12 +481,12 @@ function signerRows(app) {
 }
 /** LiveContainer keeps the app in its own container: no App ID, no signing here. An app from one of your sources
  *  goes through LiveContainer's Sources (the source is given to it first when it does not list it). */
-function installToLc() {
+function installToLc(lc) {
   const p = cur(), a = appOf(p.key);
   if (!a) return;
   const { offer, v: version } = p;
   reviewShared(a, (more) => {
-    const args = { key: a.key, version, offer, name: a.name, ...more };
+    const args = { key: a.key, version, offer, name: a.name, lc, ...more };
     if (more.processors) actWithPip("lc", "lc_install", args); else actShown("lc_install", args);
   });
 }
@@ -595,10 +607,10 @@ function installLocal(signer, account = "") {
   });
 }
 /** BariStore hands the IPA to LiveContainer from its own address and waits until it has it all. */
-function installLocalToLc() {
+function installLocalToLc(lc) {
   const ipa = cur().ipa;
   reviewShared(ipa, (more) => {
     taskIpa = { name: ipa.name, icon_url: ipa.icon_url, action: "lc_install_local" };
-    actWithPip("lc", "lc_install_local", { path: ipa.path, bundle_id: ipa.bundle_id, name: ipa.name, ...more });
+    actWithPip("lc", "lc_install_local", { path: ipa.path, bundle_id: ipa.bundle_id, name: ipa.name, lc, ...more });
   });
 }

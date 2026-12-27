@@ -643,6 +643,30 @@ class Install(unittest.TestCase):
         self.assertEqual(install.livecontainer_group("T1"), "group.com.SideStore.SideStore.T1")
         install.save_installed([])
 
+    def test_each_livecontainer_copy_has_its_own_scheme(self):
+        info = {"CFBundleURLTypes": [{"CFBundleURLName": "com.kdt.livecontainer.urlscheme",
+                                      "CFBundleURLSchemes": ["livecontainer"]}]}
+        got = install.with_lc_scheme(info, "TEAM1")
+        self.assertEqual(got["CFBundleURLTypes"][0]["CFBundleURLSchemes"],
+                         ["livecontainer", "livecontainer-team1"])
+        self.assertEqual(install.with_lc_scheme(got, "TEAM1"), got)  # never twice
+        self.assertEqual(info["CFBundleURLTypes"][0]["CFBundleURLSchemes"], ["livecontainer"])
+        # Another team's copy does not answer for this team's group.
+        install.save_installed([install.Installed(bundle_id="com.kdt.livecontainer.T2", team="T2",
+                                                  kind=install.LIVECONTAINER)])
+        with self.assertRaises(install.InstallError):
+            install.livecontainer_group("T1")
+        install.save_installed([])
+
+    def test_livecontainer_apps_kept_per_copy(self):
+        from baristore import lcapps
+        app = lambda bid: {"bundle_id": bid, "folder": bid + ".app", "name": bid, "version": "1"}
+        lcapps.save("lc.one", [app("a.one")])
+        lcapps.save("lc.two", [app("a.two")])
+        self.assertEqual([a["bundle_id"] for a in lcapps.saved_apps("lc.one")], ["a.one"])
+        self.assertEqual([a["bundle_id"] for a in lcapps.saved_apps("lc.two")], ["a.two"])
+        self.assertEqual(sorted(lcapps.with_updates(lcapps.saved(), [])), ["lc.one", "lc.two"])
+
     def test_kinds_of_old_entries(self):
         # No kind on the record is no kind (ucoooa, 2026-12-27: old-record guessing is gone);
         # LiveContainer is known by its identifier alone.
@@ -753,6 +777,32 @@ class MainProfile(unittest.TestCase):
                     self.assertEqual(ents.get(bundle.APP_GROUPS), [wanted] if wanted else None, d)
                     self.assertEqual(plistlib.loads(z.read(d + "/Info.plist")).get("ALTAppGroups"),
                                      [wanted] if wanted else None, d)
+
+    def test_livecontainer_signed_with_its_scheme_and_group(self):
+        # The finished IPA (ucoooa, 2026-12-28): the first scheme stays
+        # livecontainer, this team's is appended, and the main app and its
+        # extension both carry the same App Group entitlement.
+        info = lambda id_, exe, extra=None: plistlib.dumps(
+            {"CFBundleIdentifier": id_, "CFBundleExecutable": exe, "CFBundleShortVersionString": "1.0",
+             **(extra or {})})
+        d = helpers.scratch("lc-signed")
+        self.addCleanup(helpers.rmtree, d)
+        self.ipa = os.path.join(d, "lc.ipa")
+        helpers.make_ipa(self.ipa, [
+            (self.MAIN + "/Info.plist", info("com.kdt.livecontainer", "A",
+             {"CFBundleURLTypes": [{"CFBundleURLSchemes": ["livecontainer"]}]}), 0o644),
+            (self.MAIN + "/A", helpers.macho(0x8000), 0o755),
+            (self.WIDGET + "/Info.plist", info("com.kdt.livecontainer.widget", "W"), 0o644),
+            (self.WIDGET + "/W", helpers.macho(0x8000), 0o755)])
+        prepared = self.sign(install.Options())
+        group = "group.com.kdt.livecontainer." + self.TEAM
+        with zipfile.ZipFile(prepared.path) as z:
+            main_info = plistlib.loads(z.read(self.MAIN + "/Info.plist"))
+            self.assertEqual(main_info["CFBundleURLTypes"][0]["CFBundleURLSchemes"],
+                             ["livecontainer", "livecontainer-" + self.TEAM.lower()])
+            for d, exe in ((self.MAIN, "A"), (self.WIDGET, "W")):
+                ents = plistlib.loads(helpers.blob_at(z.read(d + "/" + exe), 5)[8:])
+                self.assertEqual(ents.get(bundle.APP_GROUPS), [group], d)
 
     def test_one_app_id_signs_the_extensions(self):
         prepared = self.sign(install.Options(increased_memory=True, main_profile=True))
