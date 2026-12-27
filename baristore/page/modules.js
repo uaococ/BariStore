@@ -705,10 +705,6 @@ function installOnDevice(d){
   else modulePick(t("Install on {0}",d.name),ways);
 }
 const installWith=m=>m.destination.mode==="to"?t("Install to {0}",m.name):t("Install with {0}",m.name);
-function moduleInstallInner(targets,lc) {
-  const solo=!lc&&targets.length===1&&!appDevices(pageApp(cur())).length;
-  return `${solo?moduleIcon(targets[0].manifest):ic("box")}<span>${solo?esc(installWith(targets[0].manifest)):t("Other Installs")}</span>`;
-}
 function otherInstalls(){
   const p=cur(),a=pageApp(p);
   const rows=moduleTargets(a).map(({manifest:m,hash})=>({name:installWith(m),icon:moduleIcon(m),run:()=>reviewShared(a,more=>{

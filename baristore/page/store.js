@@ -300,13 +300,12 @@ function tooOld(minOs) {
   for (let i = 0; i < 3; i++) { if ((have[i] || 0) !== (want[i] || 0)) return (have[i] || 0) < (want[i] || 0); }
   return false;
 }
-/** The head of an install page (owner, 2026-12-23): a 72 px icon, the name beside it left-aligned,
- *  developer and subtitle on one grey line, then equal buttons in one row, one per way to install:
- *  with a certificate, with the Apple ID, and to LiveContainer (a module's other installs take the
- *  last one's place, LiveContainer among them). Only the ways there are show; the words are one size,
- *  one line whole. Tapping one signs that way at once: no Sign with question. */
-/** The install task running for this app, if any: its progress shows in the button that was
- *  tapped (owner, 2026-12-23), the others greyed; no square over the page. A task names its
+/** The head of an install page: a 72 px icon, the name beside it left-aligned, developer and
+ *  subtitle on one grey line, then one full-width Install button (ucoooa, 2026-12-28). Tapping it
+ *  asks how -- each signed-in Apple ID, each added certificate, LiveContainer, the other installs --
+ *  unless there is one way alone, which installs at once. Progress shows in that same button. */
+/** The install task running for this app, if any: its progress shows in the Install button,
+ *  which a tap then cancels; no square over the page. A task names its
  *  app by key (a source app) or bundle id (an imported IPA, which has no key): the page
  *  sends that identity with every install, and only it matches -- never the name, which
  *  another app may share (ucoooa, 2026-12-27: an imported IPA sent no identity at all, so
@@ -319,35 +318,63 @@ function installTask(app) {
 function cancelInstall() {
   ask({ title: t("Cancel the installation?"), ok: t("Cancel"), danger: true, run: () => cancelTask() });
 }
-function installButtons(app, lc) {
-  const certs = S.setup.certificates, lcLink = hasLiveContainer(app), targets = moduleTargets(app);
-  const task = installTask(app);
-  const kinds = [];
-  if (forTv(app, cur())) kinds.push(["tv", t("Install on Apple TV"), "installOnTv()"]);
-  else if (asSigned(installSelection(cur()))) kinds.push(["", t("Install on Home Screen"), "installAs('')"]);
+/** Every way this app can be installed from its page, as rows for the Install question:
+ *  each signed-in Apple ID, each added certificate, LiveContainer, and the other installs
+ *  (a module's targets and the other devices, LiveContainer among them) as one row into
+ *  their own list. An Apple TV app, an as-signed one and one with no signer at all keep
+ *  their single way, which the button then runs as it always did. */
+function installWays(app) {
+  const p = cur(), ways = [];
+  const go = (signer, account = "") => () => {
+    p.installAsked = true; p.installAskedAt = Date.now(); render();
+    if (p.kind === "app") install(signer, account); else installLocal(signer, account);
+  };
+  const row = (icon, name, sub, run, apps) => ways.push({ icon, name, sub, run, apps });
+  if (forTv(app, p)) row("film", t("Install on Apple TV"), "", installOnTv);
+  else if (asSigned(installSelection(p))) row("ipa", t("Install on Home Screen"), "", go(""));
   else {
-    if (certs.length) kinds.push(["cert", t("Install with certificate"), "installAs('cert')"]);
-    if (S.setup.signed_in) kinds.push(["apple", t("Install with Apple ID"), "installAs('apple')"]);
-    if (!kinds.length) kinds.push(["", t("Install on Home Screen"), "installAs('')"]);
-  }
-  if (targets.length || appDevices(app).length) kinds.push(["other", null, "otherInstalls()"]);
-  else if (lcLink && !forTv(app, cur())) kinds.push(["lc", "LiveContainer", lc]);
-  const active = !task ? "" : task.action.startsWith("lc_") ? (targets.length || appDevices(app).length ? "other" : "lc")
-    : task.signer === "apple" ? "apple" : task.signer ? "cert" : kinds[0][0];
-  const asked = !task && cur().installAsked && (alertBox || Date.now() - cur().installAskedAt < 3000) ? cur().installAsked : null;
-  return kinds.map(([kind, label, onclick]) => {
-    if (asked && kind === asked)
-      return `<button class="btn instbtn busy" disabled><span class="busyline"><span class="capspin"></span><span>${t("Installing…")}</span></span></button>`;
-    if (task && kind === active) {
-      const pct = task.pct || 0;
-      return `<button class="btn instbtn busy" aria-label="${t("Cancel")}" onclick="cancelInstall()">
-        <span class="fillbar" data-key="fill" style="width:${pct}%"></span>
-        <span class="busyline"><span class="capspin"></span><bdi>${pct}%</bdi></span>
-        <span class="busystep ell">${esc(tr(task.short))}</span></button>`;
+    for (const a of S.accounts || []) {
+      const left = appIdsLeft(a);
+      row("person", a.email, ["Apple ID", plural(a.apps, "app"), left].filter(Boolean).join(" · "), go("apple", a.id));
     }
-    const inner = kind === "other" ? moduleInstallInner(targets, lcLink) : `<span>${label}</span>`;
-    return `<button class="btn instbtn" onclick="${onclick}"${task || asked ? " disabled" : ""}>${inner}</button>`;
-  }).join("");
+    for (const c of S.setup.certificates)
+      row("cert", c.team_name, [t("certificate"), c.team, t("until {0}", dateText(c.expires, true))].join(" · "),
+        go(c.serial), (S.installed || []).filter((i) => i.signer === c.serial).length);
+  }
+  if (moduleTargets(app).length || appDevices(app).length)
+    row("box", t("Other Installs"), "", otherInstalls);
+  else if (!forTv(app, p) && hasLiveContainer(app))
+    row("box", "LiveContainer", t("Install to LiveContainer"), () => {
+      p.installAsked = true; p.installAskedAt = Date.now(); render();
+      if (p.kind === "app") installToLc(); else installLocalToLc();
+    });
+  if (!ways.length) row("ipa", t("Install on Home Screen"), "", go(""));
+  return ways;
+}
+/** The one Install button: its word, then Installing… from the tap until the task is
+ *  there, then the task's fill, percentage and step, a tap cancelling it. */
+function installButton(app) {
+  const task = installTask(app);
+  if (task) {
+    const pct = task.pct || 0;
+    return `<button class="btn instbtn busy" aria-label="${t("Cancel")}" onclick="cancelInstall()">
+      <span class="fillbar" data-key="fill" style="width:${pct}%"></span>
+      <span class="busyline"><span class="capspin"></span><bdi>${pct}%</bdi></span>
+      <span class="busystep ell">${esc(tr(task.short))}</span></button>`;
+  }
+  if (cur().installAsked && (alertBox || Date.now() - cur().installAskedAt < 3000))
+    return `<button class="btn instbtn busy" disabled><span class="busyline"><span class="capspin"></span><span>${t("Installing…")}</span></span></button>`;
+  return `<button class="btn instbtn" onclick="installTap()"><span>${t("Install")}</span></button>`;
+}
+/** Install tapped: one way alone runs at once; several are asked, a row each. */
+function installTap() {
+  const p = cur(), app = p.kind === "app" ? appOf(p.key) : { ...p.ipa, bundle_id: p.ipa.bundle_id };
+  const ways = installWays(app);
+  if (ways.length === 1) return ways[0].run();
+  ask({ title: t("Install {0}", app.name), picks: ways.map((w) => w.run),
+    html: () => `<div class="signers">${ways.map((w, n) => `<button class="signer" onclick="picked(${n})">${sq(w.icon)}<div class="grow">
+      <div class="b ell" dir="auto">${esc(w.name)}</div>${w.sub ? `<div class="muted small ell" dir="auto">${esc(w.sub)}</div>` : ""}
+      ${w.apps != null ? `<div class="facts2"><span>${plural(w.apps, "app")}</span></div>` : ""}</div></button>`).join("")}</div>` });
 }
 /** The installed copy a store app's page speaks for: the one with an update waiting,
  *  else the newest installed; its badge beside the name says how it was signed
@@ -366,28 +393,16 @@ function installBadge(a) {
   return found.update ? `<span class="instpill upd">${t("Can update")} · ${how}</span>`
     : `<span class="instpill">${t("Installed")} · ${how}</span>`;
 }
-function installHead(app, p, { title, sub, version, lc, meta, badge = "" }) {
+function installHead(app, p, { title, sub, version, meta, badge = "" }) {
   return `<div class="dhead" id="dhead">${iconHtml(app, "i72")}<div class="col"><div class="titlerow"><h1 dir="auto">${esc(title)}</h1>${badge}</div>
       <div class="subrow"><span class="sub ell" dir="auto">${esc(sub)}</span></div>${meta || ""}</div></div>
-    <div class="installacts">${installButtons(app, lc)}</div>`;
+    <div class="installacts">${installButton(app)}</div>`;
 }
 /** An app page's bar (owner, 2026-12-25): icon and name in the middle once the head is scrolled
  *  away, and nothing on the other side -- no black install capsule in any state; installing is
  *  the buttons in the head, where its progress and cancel live too. */
 function appBar(app, name) {
   return navBar(appBarMid(app, name));
-}
-/** Install the way the button said: a certificate (asked which, only with several), an
- *  Apple ID (asked which, only with several signed in; ucoooa, 2026-12-27). */
-function installAs(kind) {
-  const p = cur(), app = p.kind === "app" ? appOf(p.key) : p.ipa;
-  const go = (signer, account = "") => { p.installAsked = kind || "cert"; p.installAskedAt = Date.now(); render();
-    if (p.kind === "app") install(signer, account); else installLocal(signer, account); };
-  if (kind === "apple") return pickAppleAccount((id) => go("apple", id));
-  if (kind !== "cert") return go(kind);
-  const certs = S.setup.certificates;
-  if (certs.length < 2) return go(certs[0]?.serial || "");
-  ask({ title: t("Certificates"), picks: certs.map((c) => () => go(c.serial)), html: () => signerRows(app) });
 }
 /** The head's third line (owner, 2026-12-23): the full version and the size in small grey
  *  words, never cut short; an installed copy of another version is named too. With more
@@ -408,7 +423,7 @@ VIEWS.app = (p) => {
   if (!v || !p.offer) return pageHtml(a.name, `<div class="notice">${t("This version is no longer offered.")}</div>` + versionRows(a, p));
   const desc = plain(tr(a.description || "")), notes = plain(v?.notes, v?.version);
   const found = pageCopy(a);
-  return appBar(a, v?.app_name || a.name) + installHead(a, p, { title: v?.app_name || a.name, sub: [a.developer, shortText(a)].filter(Boolean).join(" · "), version: v?.version, lc: "installToLc()",
+  return appBar(a, v?.app_name || a.name) + installHead(a, p, { title: v?.app_name || a.name, sub: [a.developer, shortText(a)].filter(Boolean).join(" · "), version: v?.version,
       badge: installBadge(a),
       meta: versionMeta(p, v?.version, v?.size, found?.copy.version || "", a.versions.length > 1, found?.update) })
     + (v?.warning ? `<div class="notice">${esc(tr(v.warning))}</div>` : "")
@@ -563,7 +578,7 @@ OPEN.local = (p) => {
 };
 VIEWS.local = (p) => {
   const ipa = p.ipa, app = { name: ipa.name, icon_url: ipa.icon_url, bundle_id: ipa.bundle_id };
-  return appBar(app, ipa.name) + installHead({ ...ipa, ...app }, p, { title: ipa.name, sub: ipa.bundle_id, version: ipa.version, lc: "installLocalToLc()",
+  return appBar(app, ipa.name) + installHead({ ...ipa, ...app }, p, { title: ipa.name, sub: ipa.bundle_id, version: ipa.version,
       meta: versionMeta(p, ipa.version, ipa.size) })
     + optionsCard(ipa, p);
 };

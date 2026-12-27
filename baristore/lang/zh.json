@@ -88,6 +88,7 @@
  "Version": "版本",
  "Install to LiveContainer": "安装到 LiveContainer",
  "Install": "安装",
+ "Install {0}": "安装 {0}",
  "Update": "更新",
  "Stable": "稳定版",
  "Cancel": "取消",

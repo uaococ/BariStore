@@ -1050,7 +1050,7 @@ class PairingStates(unittest.TestCase):
     def test_app_bar_icon_name_no_install_capsule(self):
         # Detail top bar (ucoooa, 2026-12-25): icon and name centred
         # together once scrolled, no black install capsule on the
-        # right in any state; installing stays in the head buttons.
+        # right in any state; installing stays in the head button.
         page = os.path.join(os.path.dirname(__file__), "..", "baristore", "page")
         def read(name):
             with open(os.path.join(page, name), encoding="utf-8") as fh:
@@ -1058,7 +1058,7 @@ class PairingStates(unittest.TestCase):
         nav, store, mine, css = read("nav.js"), read("store.js"), read("mine.js"), read("base.css")
         self.assertIn('return `${iconHtml(app, "i30")}<span class="barname ell" dir="auto">${esc(name)}</span>`;', nav)
         self.assertIn(".nav .mid .barname { min-width: 0; }", css)
-        bar = store[store.index("function appBar("):store.index("/** Install the way the button said:")]
+        bar = store[store.index("function appBar("):store.index("/** The head's third line")]
         self.assertIn("return navBar(appBarMid(app, name));", bar)
         self.assertNotIn("get fill", bar)
         self.assertNotIn("installBar", store)
@@ -1068,7 +1068,7 @@ class PairingStates(unittest.TestCase):
         self.assertIn("appBar(a, v?.app_name || a.name)", store)
         self.assertIn("appBar(app, ipa.name)", store)
         self.assertIn("navBar(appBarMid(lcPic(a), a.name)", mine)
-        # Progress and cancel stay in the head's install buttons.
+        # Progress and cancel stay in the head's Install button.
         self.assertIn('class="btn instbtn busy"', store)
         self.assertIn('onclick="cancelInstall()"', store)
 
