@@ -126,7 +126,7 @@ class SignInLost(SessionEnded):
         return SIGN_IN_LOST
 
 
-SIGN_IN_LOST = "The saved sign-in no longer works. Sign in again in Options."
+SIGN_IN_LOST = "The saved sign-in no longer works. Sign in again in Setting."
 
 
 def check(response):

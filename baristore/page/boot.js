@@ -2,7 +2,7 @@
 // ---------------------------------------------------------------- BariStore's state
 /** `boot` is BariStore's run this page knows; kept for the session with the tab, its pages, the exit screen and the
  *  last state (`nav`, `last`), so what is kept belongs to its run: a new run (BariStore quit and was started again at the
- *  same address) finds a page of the old one, drops them and starts at Featured's home, never at an exit screen. */
+ *  same address) finds a page of the old one, drops them and starts at Source's home, never at an exit screen. */
 let rev = "", failures = 0, polling = false, boot = null;
 try { boot = sessionStorage.getItem("boot"); } catch (e) {}
 function dropKept() {
@@ -37,9 +37,14 @@ async function poll() {
     if (s.modules_rev && s.modules_rev !== mods.rev) await moduleCall("model", {}, false);
     if (C.rev !== s.catalog_rev && !catalogAsk && !catalogRetry) loadCatalog();
     if (s.app_name) APP = s.app_name;
-    const want = wantedLanguage();
-    if (want !== LANG_CODE) await useLanguage(want);
+    if (!LANG_LOADED) await loadLanguage();
     const was = before?.task;
+    if (selfCheck?.state === "updating" && s.task?.done && s.task.action === "update")
+      selfCheck = /cancel/i.test(s.task.error || "") ? null
+        : s.task.error ? { state: "error", kind: "update", message: s.task.error } : selfCheck;
+    if (s.task?.done && ["revoke_certificate", "import_certificate"].includes(s.task.action)
+        && !(was?.done && was.started_ms === s.task.started_ms) && cur().kind === "certs")
+      OPEN.certs(cur());
     if (s.task ? s.task.done && !(was?.done && was.started_ms === s.task.started_ms) : was && !was.done) retrySignIn();
     // Only what shows over the page changed (a task's step, its progress): that alone is drawn again (M15).
     if (booted && before && !motion && overOnly(before, s)) {
@@ -131,7 +136,7 @@ function keepLast() {
   if (!S || closed) return;
   // Only navigation data. Never serialize one-time codes, export data, passwords or pending links.
   const safe = { ...S, lc_links: [], task: null, question: null, link: null, pairing_code: "", pairing_waiting: false, added: null, program: null };
-  const last = { S: safe, lang: [LANG_CODE, LANG] }, base = JSON.stringify(last), same = kept.C === C && kept.mods === mods;
+  const last = { S: safe, lang: LANG }, base = JSON.stringify(last), same = kept.C === C && kept.mods === mods;
   if (same && kept.base === base) return;
   const parts = [{ C, mods }, { C }, {}];
   for (let from = same ? kept.from : 0; from < parts.length; from++) {
@@ -161,7 +166,7 @@ function readLast() {
     S = last.S;
     if (last.C) C = last.C;
     if (last.mods) mods = last.mods;
-    if (Array.isArray(last.lang) && last.lang[0] === "zh") applyLanguage("zh", last.lang[1] || {});
+    if (last.lang && typeof last.lang === "object") applyLanguage(last.lang);
   }
   const asked = poll(), fresh = Promise.all([asked, loadCatalog()]);
   if (!last || !last.C) await fresh;

@@ -123,7 +123,7 @@ class Install(unittest.TestCase):
         # Open Minis's and rootshell's lines reach the same script: it says where BariStore went.
         out = self.install(TERM_PROGRAM="")
         self.assertIn("BariStore now runs in a-Shell", out)
-        self.assertIn("Switch to a-Shell", out)
+        self.assertNotIn("Switch to a-Shell", out)
         self.assertEqual(os.listdir(self.docs), [])
         with open(os.path.join(ROOT, "docs", "install.sh")) as f:
             script = f.read()

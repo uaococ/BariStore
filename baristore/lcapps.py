@@ -1,4 +1,4 @@
-"""LiveContainer's apps (My Apps › In LiveContainer), read on the device
+"""LiveContainer's apps (Apps › In LiveContainer), read on the device
 through house_arrest as LiveContainer lists them (LiveContainerSwiftUIApp.swift,
 LCAppInfo.m; LiveContainer/LiveContainer, read 2026-12-09): each folder
 Documents/Applications/*.app, its Info.plist and LCAppInfo.plist, and its icon

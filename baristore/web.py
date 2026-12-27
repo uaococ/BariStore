@@ -35,7 +35,7 @@ PIECE = 4 << 20
 PAGE_FILES = {name: kind for kind, names in (
     ("text/css; charset=utf-8", ("base.css", "screens.css")),
     ("text/javascript; charset=utf-8", ("core.js", "nav.js", "dialogs.js", "account.js", "store.js", "sources.js",
-                                        "mine.js", "options.js", "links.js", "modules.js", "boot.js"))) for name in names}
+                                        "mine.js", "setting.js", "links.js", "modules.js", "boot.js"))) for name in names}
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -635,8 +635,7 @@ def _options(r):
     return install.Options(r.get("remove_extensions") is True, r.get("increased_memory") is True, _s(r, "icon"),
                            main_profile=r.get("main_profile") is True, rename=_s(r, "rename"),
                            custom_bundle_id=_s(r, "custom_bundle_id"),
-                           remove_watch=r.get("remove_watch") is True if "remove_watch" in r
-                           else r.get("remove_extensions") is True,
+                           remove_watch=state.remove_watch_of(r),
                            file_access=r.get("file_access") is True)
 
 
@@ -654,7 +653,7 @@ BUSY = "BariStore is busy with another task: try again once it ends."
 
 
 def device_action(app, op, r, started):
-    """What My Apps does with a module's other devices (devices.py)."""
+    """What Apps does with a module's other devices (devices.py)."""
     from . import devices
     mid, ident, name = _s(r, "id"), _s(r, "device"), _s(r, "name")
     on = lambda job: (lambda a: job(a, devices.find(mid, ident)))
@@ -700,6 +699,12 @@ def action(app, r, web):
             return {"ok": False, "message": BUSY}
         return ok("started")
 
+    # What would pull the ground from under a running task is refused
+    # while one runs (ucoooa, 2026-12-27): signing out, removing a
+    # certificate or a source, clearing stored files.
+    if name in ("sign_out", "certificate_remove", "source_remove",
+                "clear_offline", "clear_cache", "clear_ipas") and app.busy():
+        return {"ok": False, "message": BUSY}
     try:
         if name == "modules":
             from . import modules
@@ -741,9 +746,9 @@ def action(app, r, web):
             if not email or not password:
                 return {"ok": False, "message": "Enter your Apple ID email and password"}
             return started("Signing in", lambda a: a.login(email, password), retry=False, renew=False)
-        if name == "enterprise":
+        if name == "certificate_add":
             try:
-                return ok(app.use_enterprise(_s(r, "p12"), _s(r, "password"), _s(r, "profile")))
+                return ok(app.add_certificate(_s(r, "p12"), _s(r, "password"), _s(r, "profile")))
             except TaskError as e:
                 return {"ok": False, "message": str(e)}
         if name == "certificate_file":
@@ -757,8 +762,8 @@ def action(app, r, web):
                 return {"ok": True, **app.certificate_archive(_s(r, "data"))}
             except TaskError as e:
                 return {"ok": False, "message": str(e)}
-        if name == "enterprise_stop":
-            app.stop_enterprise(_s(r, "serial"))
+        if name == "certificate_remove":
+            app.remove_certificate(_s(r, "serial"))
             return ok("stopped")
         if name == "sign_out":
             app.sign_out()
@@ -808,8 +813,8 @@ def action(app, r, web):
         if name in ("install", "install_local"):
             chosen, extra = _options(r), reviewed
             if _s(r, "signer") not in ("", "apple") and chosen.increased_memory:
-                from . import enterprise
-                ent = enterprise.load(_s(r, "signer"))
+                from . import certificates
+                ent = certificates.load(_s(r, "signer"))
                 if not ent or ent.entitlements.get(install.INCREASED_MEMORY) is not True:
                     raise ValueError("This profile does not allow Increased Memory Limit.")
         if name == "install":

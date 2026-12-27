@@ -1073,7 +1073,7 @@ def png_head(width, cgbi=False):
 
 
 class InLiveContainer(unittest.TestCase):
-    """My Apps › In LiveContainer (lcapps.py)."""
+    """Apps › In LiveContainer (lcapps.py)."""
 
     def setUp(self):
         from baristore import lcapps

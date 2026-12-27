@@ -1,4 +1,4 @@
-/* ---------------------------------------------------------------- featured */
+/* ---------------------------------------------------------------- source */
 .chiprow { display: flex; overflow-x: auto; overscroll-behavior-x: none; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .chiprow::-webkit-scrollbar { display: none; }
 .lock { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 0; position: relative; cursor: pointer; text-align: start; }
@@ -36,7 +36,7 @@
 .installacts .btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 4px; gap: 6px; border-radius: 14px;
   font-size: clamp(10.5px, 3.7vw, 14.5px); white-space: nowrap; }
 .installacts .btn svg.i { width: 20px; height: 20px; stroke-width: 2.1; flex: none; }
-/* My Apps' heads keep their centred column and stacked buttons. */
+/* Apps' heads keep their centred column and stacked buttons. */
 .dhead.ins { align-items: stretch; padding-inline: 20px; }
 .dhead.ins .col { text-align: center; padding: 2px 0; }
 .dhead.ins .subrow { justify-content: center; }
@@ -107,7 +107,6 @@
 .actions .cmd { background: var(--card); }
 .turn { transition: rotate .3s var(--spring); }
 .turn.on { rotate: 90deg; }
-[dir="rtl"] .turn.on { rotate: -90deg; }
 /* BariStore's icon for the Shortcut, to be kept with a long press (owner, 1.4.0-alpha.2). */
 .scicon { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 .scicon img { flex: none; width: 60px; height: 60px; border-radius: 14px; -webkit-touch-callout: default; }
@@ -172,12 +171,10 @@ body.typing #tabs { visibility: hidden; }
 @media (min-width: 900px) {
   #tabs { display: none; }
   #views { inset-inline-start: calc(290px + env(safe-area-inset-left)); }
-  [dir="rtl"] #views { inset-inline-start: calc(290px + env(safe-area-inset-right)); }
   body.bare #views { left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
   .pg > .sc > .pc, .pg.deep > .sc > .pc { padding-bottom: 40px; }
   #side { display: flex; position: fixed; top: 0; bottom: 0; inset-inline-start: 0; z-index: 20; width: calc(290px + env(safe-area-inset-left)); flex-direction: column; gap: 4px;
     padding: calc(20px + env(safe-area-inset-top)) 14px 18px calc(14px + env(safe-area-inset-left)); background: var(--side); box-shadow: inset -.5px 0 0 var(--line); }
-  [dir="rtl"] #side { width: calc(290px + env(safe-area-inset-right)); padding: calc(20px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 18px 14px;
     box-shadow: inset .5px 0 0 var(--line); }
   #side[hidden] { display: none; }
   #side .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; font-weight: 760; font-size: 20px; }
@@ -284,7 +281,6 @@ body.typing #tabs { visibility: hidden; }
 .ctx .lift { position: absolute; border-radius: 20px; background: var(--card); box-shadow: 0 16px 50px rgba(0,0,0,.25); animation: lift .3s var(--spring) both; }
 .ctx .menu { position: absolute; width: 250px; border-radius: 16px; background: var(--hud); overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.3);
   animation: menu .32s var(--spring) both; transform-origin: 30px 0; }
-[dir="rtl"] .ctx .menu { transform-origin: calc(100% - 30px) 0; }
 .ctx.out { pointer-events: none; }
 .ctx.out::before { animation: fadeout .18s ease-in forwards; }
 .ctx.out .menu, .ctx.out .lift { animation: popout .18s ease-in forwards; }
@@ -302,7 +298,6 @@ body.typing #tabs { visibility: hidden; }
 .dropwrap.out .dropmenu { animation: popout .18s ease-in forwards; }
 .dropmenu { position: absolute; width: 200px; border-radius: 24px; background: var(--hud); overflow: hidden;
   box-shadow: var(--float); animation: menu .32s var(--spring) both; transform-origin: calc(100% - 24px) 0; }
-[dir="rtl"] .dropmenu { transform-origin: 24px 0; }
 .dropmenu button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 15px 20px;
   font-size: 17px; text-align: start; position: relative; }
 .dropmenu button + button::before { content: ""; position: absolute; top: 0; left: 20px; right: 20px;
@@ -402,7 +397,6 @@ body.typing #tabs { visibility: hidden; }
 .card.apps .li:has(> .rowopen) { gap: 6px; }
 .fillbar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--btn);
   transition: width .35s linear; }
-[dir="rtl"] .fillbar { left: auto; right: 0; }
 .busyline { position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; font-weight: 700; }
 .busystep { position: relative; z-index: 1; max-width: 100%; font-size: 11px; font-weight: 600; opacity: .95; }
 .capspin { width: 15px; height: 15px; flex: none; }
@@ -433,7 +427,6 @@ body.typing #tabs { visibility: hidden; }
   margin: 0 auto; width: max-content; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 9px;
   padding: 7px 7px 7px 14px; border-radius: 999px; background: var(--hud); box-shadow: var(--float);
   font-weight: 600; font-size: 13.5px; color: var(--acc); animation: drop .45s var(--spring) both; }
-[dir="rtl"] .taskcap { padding: 7px 14px 7px 7px; }
 .taskcap .capmsg { color: var(--text); max-width: 62vw; }
 .taskcap .cappct { font-variant-numeric: tabular-nums; }
 .taskcap .capx { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;

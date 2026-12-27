@@ -1,19 +1,14 @@
-"""App icons and screenshots, served from BariStore's own cache: each one is
-fetched once, shrunk (PNG/JPEG; other formats are kept as they are) and
-kept in ~/.baristore/icons. Sources link images of up to several megabytes
-on slow hosts; the page then loads small copies from the device itself.
-Screenshots must be shrunk: a 1290×2796 one takes 14 MB once decoded, and a
-page of them would take the web view's memory. The icon of an app added as
-an IPA comes from inside the IPA ("ipa:<file>"); a picture the user chose as
-an app's icon from app-icons/ ("custom:<file>"). Pictures are decoded with
-Pillow, which a-Shell's Python ships. a-Shell mini's has no Pillow: there
-pictures are kept as they are, Apple's CgBI icons are made plain, and the
-user's icons are read and sized by png.py; a picture bigger than its size
-is shrunk by the page the first time it shows it, which gives the small
-copy back to keep in its place (`keep_small`): a source's 1024 px icons and
-1290×2796 screenshots, each 4 to 14 MB once decoded, filled the web view's
-memory as a big source was looked through (1.3.5-alpha.1, a user: "very
-laggy and sometimes crashes the store")."""
+"""App icons, served from BariStore's own cache: each one is fetched
+once, shrunk and kept in ~/.baristore/icons. Sources link images of up to
+several megabytes on slow hosts; the page then loads small copies from the
+device itself. The icon of an app added as an IPA comes from inside the
+IPA ("ipa:<file>"); a picture the user chose as an app's icon from
+app-icons/ ("custom:<file>"). Pictures are decoded with Pillow, which
+a-Shell's Python ships. a-Shell mini's has no Pillow: there pictures are
+kept as they are, Apple's CgBI icons are made plain, and the user's icons
+are read and sized by png.py; a picture bigger than its size is shrunk by
+the page the first time it shows it, which gives the small copy back to
+keep in its place (`keep_small`)."""
 
 import hashlib
 import io
@@ -35,21 +30,18 @@ except ImportError:     # a-Shell mini: png.py instead
     Image = LANCZOS = None
 
 # Icons fit 120 px in lists and 360 px where they are drawn big (an app's
-# page, the task's square: 120 px enlarged was blurry there), screenshots
-# 1100 px (an app's page; Featured's tiles show none since 1.1.0). The page
+# page, the task's square: 120 px enlarged was blurry there). The page
 # asks only for these.
 ICON = 120
 BIG = 360
 ICONS = (ICON, BIG)
-SIZES = (ICON, BIG, 1100)
+SIZES = (ICON, BIG)
 MAX_BYTES = 8 << 20
 CAP = 80 << 20          # the cache's size at most: the oldest pictures go first
 
-# Bounded decoding: one icon and two screenshots at a time (iOS gives an app
-# only so much memory, and takes some back in the background); icons never
-# wait behind a screenshot.
+# Bounded decoding: one icon at a time (iOS gives an app only so much
+# memory, and takes some back in the background).
 _ICON_TURN = threading.Semaphore(1)
-_SHOT_TURN = threading.Semaphore(2)
 
 # A picture being made: who asks for it meanwhile waits for it instead of
 # making it again (the page and the prefetch ask for the same icons).
@@ -202,8 +194,8 @@ def open_picture(data):
 
 def shrink(data, size):
     """("smaller", bytes), ("fits", None) or ("unreadable", None): fits the
-    image into size×size, PNG for icons (transparency), JPEG for screenshots
-    (a tenth of the bytes). A CgBI PNG always becomes a plain one. Without
+    image into size×size as PNG (transparency). A CgBI PNG always becomes
+    a plain one. Without
     Pillow (a-Shell mini) pictures stay as they are, a CgBI PNG made plain."""
     apple = crushed(data)
     if Image is None:
@@ -228,10 +220,7 @@ def shrink(data, size):
         if not fits:
             img.thumbnail((size, size), LANCZOS)
         out = io.BytesIO()
-        if size in ICONS:
-            img.save(out, "PNG")
-        else:
-            img.convert("RGB").save(out, "JPEG", quality=75)
+        img.save(out, "PNG")
         return "smaller", out.getvalue()
     except Exception:
         return "unreadable", None
@@ -368,8 +357,8 @@ def _seconds(retry_after):
 
 def get(client, url, size):
     """The image at `url` fitted into `size` (one of SIZES), from the cache
-    or made (and cached) now. An icon that cannot be decoded is kept as it is
-    (SVG, WebP); a screenshot is not, it would be too big. Raises ValueError,
+    or made (and cached) now. An icon that cannot be decoded is kept as it
+    is (SVG, WebP). Raises ValueError,
     the same one again while the picture is not to be asked for again."""
     if size not in SIZES:
         raise ValueError("no such size")
@@ -402,12 +391,10 @@ def _make(client, url, size, path):
     data = _original(client, url)
     if len(data) > MAX_BYTES or kind(data) == "application/octet-stream":
         raise ValueError("not an image")
-    with _ICON_TURN if size in ICONS else _SHOT_TURN:
+    with _ICON_TURN:
         result, small = shrink(data, size)
     if result == "smaller":
         data = small
-    elif result == "unreadable" and size not in ICONS:
-        raise ValueError("the screenshot is too big or not readable")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "wb") as f:

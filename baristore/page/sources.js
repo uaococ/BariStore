@@ -252,14 +252,14 @@ document.addEventListener("touchstart", (e) => {
   const row = e.target.closest?.(".swipe > .slide");
   if (openSwipe && !e.target.closest?.(".swipe.open")) closeSwipe();
   const x = e.touches[0]?.clientX ?? 0;
-  rowSwipe = row && e.touches.length === 1 && !sorting && (sign() > 0 ? x : innerWidth - x) >= EDGE
+  rowSwipe = row && e.touches.length === 1 && !sorting && x >= EDGE
     ? { row, x0: x, y0: e.touches[0].clientY, x: 0, on: false, open: row.parentNode.classList.contains("open") } : null;
 }, { passive: true });
 document.addEventListener("touchmove", (e) => {
   const d = rowSwipe;
   if (!d || e.touches.length !== 1) return;
   if (sorting) { rowSwipe = null; return; }       // its handle took it up or down
-  const dx = (e.touches[0].clientX - d.x0) * sign(), dy = e.touches[0].clientY - d.y0;
+  const dx = e.touches[0].clientX - d.x0, dy = e.touches[0].clientY - d.y0;
   if (!d.on) {
     if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { rowSwipe = null; return; }
     if (Math.abs(dx) < 8) return;
@@ -278,10 +278,10 @@ document.addEventListener("touchmove", (e) => {
     wrap.classList.add("drag");
   }
   e.preventDefault();
-  const x = Math.min(0, d.base + (e.touches[0].clientX - d.x0) * sign()), full = -x > d.w * 0.6;
+  const x = Math.min(0, d.base + e.touches[0].clientX - d.x0), full = -x > d.w * 0.6;
   if (full !== d.full) { d.full = full; d.row.parentNode.classList.toggle("full", full); if (full) haptic(); }
   d.x = x;
-  d.row.style.translate = `${sign() * x}px 0`;
+  d.row.style.translate = `${x}px 0`;
 }, { passive: false });
 const endRowSwipe = () => {
   const d = rowSwipe;

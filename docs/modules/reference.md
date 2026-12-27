@@ -16,7 +16,7 @@ An app listing is optional. A language pack or one install option can be a compl
 | appActions | Up to eight [buttons on your own apps](runtime.md#add-buttons-to-your-apps) in Apps. |
 | devices | `tv`, `mobile` or both: [other devices](runtime.md#work-with-other-devices) the user can pair for this module. |
 | folder | `true` for the apps this module installed, shown as "Apps from …" in Apps. Or up to 24 original bundle IDs. A custom ID or team suffix applied by BariStore does not change the match. The host builds the Apps view. |
-| language | A name and strings dictionary. See [the Italian example](examples/italiano.json) for the complete navigation allowlist. Select the pack under Language. Account, permission and signing text stays under host control. |
+| language | A name and strings dictionary. See [the Italian example](examples/italiano.json) for the complete navigation allowlist. BariStore speaks Simplified Chinese only, so a language pack installs and changes nothing. |
 | commands | A dictionary from a simple lower-case command name to settings, sources, featured, folder or requests. For a custom command, map its name to `run` and declare `runtime`. See [the guide command](examples/edition.json). |
 | settings | Boolean switches for declared features such as folder or processor. Installation choices stay on the app page. |
 | ownAppsOnly | Set to `true` to show install controls and alternative installers only for your direct `featured` offers with a `bundleID`. Local files and other catalogs do not qualify, even for the same ID. You can also use `targets` to narrow this list. Requires BariStore 1.6.0 or later. |
@@ -44,9 +44,9 @@ Use a `featured` entry like the following in your manifest.
 }
 ```
 
-The app joins Featured and search. Its detail page shows the module name. Sources → Module sources lists the provider separately from ordinary sources. Disabling it hides its listings. Each direct bundle ID must be unique within the module. The host checks the downloaded IPA's identifier before signing.
+The app joins Source and search. Its detail page shows the module name. Sources → Module sources lists the provider separately from ordinary sources. Disabling it hides its listings. Each direct bundle ID must be unique within the module. The host checks the downloaded IPA's identifier before signing.
 
-A string entry references a matching app in an existing source and retains that source's attribution. A direct listing can also have `icon`, `description`, `screenshots` (up to 12 addresses), `size` in bytes, `date`, `minOS` and `notes`. Set `"platform": "tv"` for an Apple TV app: it is offered for a paired Apple TV and cannot be installed on this device. BariStore looks into the IPA as well, so an app for another kind of device, or for a newer system, is refused with the reason before it is signed.
+A string entry references a matching app in an existing source and retains that source's attribution. A direct listing can also have `icon`, `description`, `size` in bytes, `date`, `minOS` and `notes`. Set `"platform": "tv"` for an Apple TV app: it is offered for a paired Apple TV and cannot be installed on this device. BariStore looks into the IPA as well, so an app for another kind of device, or for a newer system, is refused with the reason before it is signed.
 
 If your module changes the app or its install and another module or a source offers it too, the user is asked where to install it from. A copy that already came from you is not asked about again.
 
@@ -54,7 +54,7 @@ Legacy entries with only a name and IPA URL use the normal Add IPA flow. Use a b
 
 ## Add a destination
 
-Use `destination` to send an IPA link to a container or companion app. Add `folder` for a My Apps group, and `requests` for [user-approved transfers](#exchange-data-with-a-cooperating-app). Each works independently. Protected downloads stay inside BariStore.
+Use `destination` to send an IPA link to a container or companion app. Add `folder` for a Apps group, and `requests` for [user-approved transfers](#exchange-data-with-a-cooperating-app). Each works independently. Protected downloads stay inside BariStore.
 
 ```json
 {

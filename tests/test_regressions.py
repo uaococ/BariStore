@@ -91,7 +91,7 @@ class Changes(unittest.TestCase):
                 self.assertEqual([e.bundle_id for e in install.installed()], [bid] if came else [])
 
     def test_another_tools_refresh_is_seen(self):
-        """iLoader X or SideStore renewed an app's profiles (issue 89): My Apps shows until when they last now. One of
+        """iLoader X or SideStore renewed an app's profiles (issue 89): Apps shows until when they last now. One of
         another certificate, an older one, or one for only some of its App IDs changes nothing."""
         import datetime
         import plistlib
@@ -398,7 +398,7 @@ class Changes(unittest.TestCase):
         gone = "/private/var/mobile/Containers/Data/Application/OLD/Documents/.baristore/ipas/"
         install.save_installed([install.Installed(bundle_id="a", ipa_path=gone + "a.ipa"),
                                 install.Installed(bundle_id="b", ipa_path=gone + "b.ipa")])
-        self.assertEqual([e.ipa_path for e in install.installed()], [state.path("ipas/a.ipa"), gone + "b.ipa"])
+        self.assertEqual([e.ipa_path for e in install.installed()], [gone + "a.ipa", gone + "b.ipa"])  # no guessing (ucoooa, 2026-12-27)
 
     def test_forgotten_names_leave_the_log(self):
         from baristore import log
@@ -459,16 +459,16 @@ class Changes(unittest.TestCase):
 
     def test_certificates_page_cards_and_no_suggested(self):
         page = Path(helpers.ROOT, "baristore", "page")
-        options = (page / "options.js").read_text()
+        options = (page / "setting.js").read_text()
         sources = (page / "sources.js").read_text()
         nav = (page / "nav.js").read_text()
         base = (page / "base.css").read_text()
-        self.assertNotIn("VIEWS.certificate", options)
+        self.assertNotIn("VIEWS.certificate =", options)
         self.assertNotIn("Suggested", sources)
         self.assertNotIn("suggested", sources)
         self.assertIn('pageHtml(t("Certificates")', options)
-        self.assertIn('class="circ addplus" onclick="push({kind:\'enterprise\'})"', options)
-        self.assertIn('confirmEnterpriseStop(this.dataset.serial)', options)
+        self.assertIn('class="circ addplus" onclick="push({kind:\'certificate_add\'})"', options)
+        self.assertIn('confirmCertificateRemove(this.dataset.serial)', options)
         self.assertEqual(options.count("copyLine(t("), 5)  # serial first (ucoooa, 2026-12-26)
         self.assertIn(".rowacts { position: absolute; inset: -1px 0;", base)
         self.assertIn(".card > .swipe:only-child { border-radius: 20px; }", base)
@@ -481,7 +481,7 @@ class Changes(unittest.TestCase):
         import plistlib, tempfile
         page = Path(helpers.ROOT, "baristore", "page")
         store_js = (page / "store.js").read_text()
-        options_js = (page / "options.js").read_text()
+        options_js = (page / "setting.js").read_text()
         self.assertLess(store_js.index('opt:file_access'), store_js.index('opt:remove_extensions'))
         self.assertLess(options_js.index('"file_access"'), options_js.index('"remove_extensions"'))
         self.assertLess(store_js.index('t("Rename App")'), store_js.index('t("Change Bundle ID")'))

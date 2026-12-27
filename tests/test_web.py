@@ -446,10 +446,10 @@ class Web(unittest.TestCase):
         gsa.Account(email="Jane.Doe@Example.com", first_name="Jane", last_name="Doe").save()
         state.write_private(state.path("team"), "ABCDE12345\nAcme Studio\nfree")
         udid = "00008110-001A2B3C4D5E6F78"
-        saved = doctor.flow.load_record, doctor.enterprise.load_all
+        saved = doctor.flow.load_record, doctor.certificates.load_all
         doctor.flow.load_record = lambda: SimpleNamespace(peer=SimpleNamespace(name="Kitchen Phone", model="iPhone14,5",
                                                                                udid=udid))
-        doctor.enterprise.load_all = lambda: [SimpleNamespace(name="Big Corp Distribution", team="ZZZZZ99999",
+        doctor.certificates.load_all = lambda: [SimpleNamespace(name="Big Corp Distribution", team="ZZZZZ99999",
                                                               team_name="Big Corp Ltd")]
         home = os.path.expanduser("~")
         secrets = ["jane.doe@example.com", "Jane", "ABCDE12345", "Acme Studio", "Kitchen Phone", udid, "stranger@mail.org",
@@ -473,7 +473,7 @@ class Web(unittest.TestCase):
                 self.assertIn("~/Documents/x.py", text)
                 self.assertIn("Developer Mode", text)
         finally:
-            doctor.flow.load_record, doctor.enterprise.load_all = saved
+            doctor.flow.load_record, doctor.certificates.load_all = saved
             for name in ("account.plist", "team", "baristore.log"):
                 os.remove(state.path(name))
 

@@ -3,13 +3,11 @@
 /** Each tab keeps its own pages, as iOS's navigation does: its home and what was opened from it. A page is a plain
  *  object ({kind, …}) and keeps its own state (what it loaded). Each page is a layer of its own (`.pg`) that scrolls in its own box: the page under the one shown is
  *  there, drawn, so a swipe back shows it from its first frame, and each keeps its scroll. */
-const TABS = ["featured", "apps", "options"];
-let tab = "featured", motion = "";
-const stacks = { featured: [{ kind: "home" }], apps: [{ kind: "home" }], options: [{ kind: "home" }] };
+const TABS = ["source", "apps", "setting"];
+let tab = "source", motion = "";
+const stacks = { source: [{ kind: "home" }], apps: [{ kind: "home" }], setting: [{ kind: "home" }] };
 const stack = () => stacks[tab];
 const cur = () => { const s = stack(); return s[s.length - 1]; };
-/** The direction a swipe back goes: right, left in a right-to-left language. */
-const sign = () => document.documentElement.dir === "rtl" ? -1 : 1;
 
 // ---------------------------------------------------------------- layers
 const layers = new WeakMap();
@@ -193,7 +191,7 @@ const OPEN = {};
  *  store's from a tab's home toward the back side, where the finger started. */
 let slide = null;
 const width = () => views().clientWidth || innerWidth;
-function startSlide(kind, top, under, from, to, then, dir = kind === "exit" || kind === "close" ? 1 : sign()) {
+function startSlide(kind, top, under, from, to, then, dir = 1) {
   finishSlide();
   slide = { kind, top, under, x: from, v: 0, to, then, dir, w: kind === "exit" || kind === "close" ? innerWidth : width(), frame: 0, anims: null };
   top.classList.add("moving");
@@ -322,7 +320,7 @@ document.addEventListener("touchstart", (e) => {
   touch = null;
   swallow = false;
   if (e.touches.length !== 1 || !S || !booted || blocked()) return;
-  const t = e.touches[0], from = sign() > 0 ? t.clientX : innerWidth - t.clientX;
+  const t = e.touches[0], from = t.clientX;
   const edge = from < EDGE || innerWidth - from < EDGE;
   if (edge && !S.bridge?.edges) return;
   // The exit screen's physical left edge is a-Shell's own pan to the terminal, except in BariStore's own view; its
@@ -342,7 +340,7 @@ document.addEventListener("touchmove", (e) => {
   const g = touch;
   if (!g || e.touches.length !== 1) return;
   const t = e.touches[0];
-  let dx = (t.clientX - g.x0) * sign();
+  let dx = t.clientX - g.x0;
   const dy = t.clientY - g.y0;
   if (!g.mode) {
     if (g.caught) {
@@ -375,7 +373,7 @@ document.addEventListener("touchmove", (e) => {
 /** What a sideways swipe moves, `dx` its way (more than 0: toward the back; on the exit screen, to the right). */
 function pickSwipe(dx) {
   if (exitOpen) {
-    if (dx * sign() > 0) {
+    if (dx > 0) {
       startSlide("close", $("#exit"), $("#closing"), 0, null, (done) => { if (done) quitStore(); });
       touch.start = 0;
       return "close";
@@ -391,7 +389,7 @@ function pickSwipe(dx) {
     // A tab's home, from the back side's edge: the store slides away over the exit screen, drawn live under it.
     if (!touch.back || !S.bridge?.edges) return "";
     drawExit();
-    startSlide("exit", $("#app"), $("#exit"), 0, null, (out) => { if (out) exitByEdge(); }, sign());
+    startSlide("exit", $("#app"), $("#exit"), 0, null, (out) => { if (out) exitByEdge(); }, 1);
     touch.start = 0;
     return "exit";
   }
@@ -566,10 +564,10 @@ addEventListener("popstate", async (e) => {
  *  is where they were, scrolled as they were. Only what names a page is kept (an IPA added, a
  *  typed password are not). */
 const KEPT = { app: ["key", "v", "offer"], sources: ["q"], source: ["url"],
-addipa: ["url"], local: ["ipa"], enterprises: [], enterprise: [],
+addipa: ["url"], local: ["ipa"], certificates: [], certificate_add: [],
   appids: [], account: [], pairing: [], install: [], appearance: [],
   shortcuts: [], storage: [], certs: [], anisette: [], home: [], lcapps: [],
-  lcapp: ["id"], scripts: [], modules: [], module: ["id"], modfolder: ["id"], modnews: ["id"],
+  lcapp: ["id"], scripts: [], modules: [], module: ["id"], modfolder: ["id"],
   moddevice: ["module", "id"], devices: [], repositories: [], catalogue: ["url"],
   modulesource: ["id"] };
 function saveNav() {
@@ -582,6 +580,7 @@ function saveNav() {
 function restoreNav() {
   try {
     const n = JSON.parse(sessionStorage.getItem("nav") || "null");
+    if (n) n.tab = { featured: "source", options: "setting" }[n.tab] || n.tab;
     if (!n || !TABS.includes(n.tab)) return;
     const s = (n.stacks?.[n.tab] || []).filter((p) => p && p.kind in KEPT);
     if (s[0]?.kind !== "home") return;
@@ -652,12 +651,12 @@ function pageTitle(p) {
 }
 const TITLES = {
   modules: () => t("Modules"), module: () => t("Module settings"), repositories: () => t("Module repositories"),
-  catalogue: p => p.url?t("Module repositories"):t("Community Modules"), modulesource: () => t("Module sources"), modnews: () => t("News"),
+  catalogue: p => p.url?t("Module repositories"):t("Community Modules"), modulesource: () => t("Module sources"),
   sources: () => t("Sources"), appids: () => t("App IDs"), local: () => t("Add IPA"), addipa: () => t("Download from a link"),
   account: () => t("Apple ID"), pairing: () => t("Pairing and loopback"), install: () => t("Install options"), appearance: () => t("Appearance"),
   shortcuts: () => t("Shortcuts"), storage: () => t("Storage"),
-  lcapps: () => t("In LiveContainer"), scripts: () => t("JIT scripts"), enterprises: () => t("Certificates"), certs: () => t("Apple certificates"), anisette: () => t("Anisette server"),
-  enterprise: () => t("Add a certificate"), devices: () => t("Other devices"),
+  lcapps: () => t("In LiveContainer"), scripts: () => t("JIT scripts"), certificates: () => t("Certificates"), certs: () => t("Apple certificates"), anisette: () => t("Anisette server"),
+  certificate_add: () => t("Add a certificate"), devices: () => t("Other devices"),
   modfolder: () => t("Apps"), moddevice: p => deviceOf(p)?.name || t("Other devices"),
 };
 /** The bar's line and title come once the page is scrolled; an app page's icon and name, once its head is gone. */
@@ -669,9 +668,9 @@ function lineNav(el) {
 }
 
 // ---------------------------------------------------------------- the shell
-const TAB_ICONS = { featured: "star", apps: "grid", options: "gear" };
+const TAB_ICONS = { source: "star", apps: "grid", setting: "gear" };
 const tabIcon = (k) => ic(TAB_ICONS[k]);
-const tabName = (k) => ({ featured: t("Source"), apps: t("Apps"), options: "Setting" })[k];
+const tabName = (k) => ({ source: t("Source"), apps: t("Apps"), setting: "Setting" })[k];
 let booted = false, chromeMade = false, selfChecked = false;
 /** A row dragged or swiped (Sources) is not drawn again under the finger: once let go, the page is. */
 let heldRender = false, lateRender = false;
@@ -729,7 +728,7 @@ function makeChrome() {
   const n = updatesCount();
   const mark = (b, cls) => {
     if (b.dataset.t === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
-    const want = b.dataset.t === "apps" && n ? String(n) : b.dataset.t === "options" && S.self_update ? "1" : null;
+    const want = b.dataset.t === "apps" && n ? String(n) : b.dataset.t === "setting" && S.self_update ? "1" : null;
     let m = b.querySelector("." + cls);
     if (want === null) { m?.remove(); return; }
     if (!m) { m = document.createElement("span"); m.className = cls; b.appendChild(m); }
@@ -850,7 +849,7 @@ function switchTab(next, slid) {
   motion = "tab";
   saveNav();
   render();
-  if (next === "options") loadCacheSize();
+  if (next === "setting") loadCacheSize();
   // Once per page: is a newer BariStore published?
   if (next === "apps" && !selfChecked) { selfChecked = true; act("check_self_update"); }
 }

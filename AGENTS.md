@@ -53,11 +53,11 @@ There is no setup wizard and no transfer from another version (ucoooa, 2026-12-2
 again into a new build), `main.py` (the commands, the window, `baristore open` for links), `app.py` (the store's state
 and its tasks), `web.py` (the page's server, its watch, shares), `page/` (the page: `index.html`, `base.css`,
 `screens.css` and classic scripts sharing one scope, loaded in order: `core.js`, `nav.js`, `dialogs.js`, `account.js`,
-`store.js`, `sources.js`, `mine.js`, `options.js`, `links.js`, `modules.js`, `boot.js`; no build step), `bridge.py`
+`store.js`, `sources.js`, `mine.js`, `setting.js`, `links.js`, `modules.js`, `boot.js`; no build step), `bridge.py`
 (a-Shell's web view and windows, from inside its process), `links.py` (the `ashell://` links), `home.py` (Home Screen
 profiles), `ashell.py` (a-Shell's commands), `held.py` (iOS stopping a-Shell), `awake.py` (silent audio while JIT is
 served), `update.py`, `store.py` (sources, catalog, downloads), `install.py` (signing plans, the installed apps),
-`enterprise.py` (certificates), `modules.py`, `package.py`, `programs.py`, `devices.py`, `buttons.py` (§ Modules), `icons.py`,
+`certificates.py` (certificates), `modules.py`, `package.py`, `programs.py`, `devices.py`, `buttons.py` (§ Modules), `icons.py`,
 `png.py` (PNGs without Pillow), `lcapps.py` (LiveContainer's apps), `doctor.py` (`baristore log`), `texts.py` (answers in
 the page's language), `state.py`, `log.py`, `http.py`, `der.py`, `crypto.py`, `srp.py`; `apple/`
 (anisette, GrandSlam, developer portal); `sign/` (code signature, bundles, zip, PKCS#12); `device/` (RemotePairing,
@@ -125,7 +125,7 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   sight); once the view has shrunk over the keyboard, a field left out of sight is revealed smoothly
   (`nav.js`), and one already in sight is left alone.
 - **Setting**: every row's icon a light-grey tile with a black glyph, the same on every page. Its rows:
-  Sources, Modules, Pairing and loopback, Other devices, Added certificates, Install options, JIT scripts;
+  Sources, Certificates, Pairing and loopback, Install options, Modules, JIT scripts, Other devices;
   Appearance, Shortcuts; Storage, Check for updates; and the version centred at the bottom. Source's top:
   a full-round search capsule that filters as typed, and + to add an IPA (Sources is in Setting). No news,
   categories or recommendations anywhere.
@@ -267,7 +267,7 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   a certificate takes it exactly, the Apple ID with the team appended. An identifier another app on the
   device already has is refused before signing, with the way out said; no other identifier is made up,
   and no App ID is taken over from another app. An update or refresh keeps the copy's identifier.
-  **Extension profiles** of the same team sign the extensions they are for.
+  A certificate signs every bundle with its one profile (ucoooa, 2026-12-27: extension profiles are gone).
 - **Use main profile** (issues 26-28): one App ID and profile for an app and its extensions; on at first for a
   free Apple ID, off for a paid one. A refusal by iOS asks: an App ID for each extension, without them, or Cancel.
 - **LiveContainer**: an app or an added IPA sent with `livecontainer://`; LiveContainer2 and 3 made from its IPA

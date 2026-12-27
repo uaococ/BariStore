@@ -9,7 +9,7 @@ also, own (uaococ's: listed first)}; a version {source,
 source_url, channel, version, date, url, size, sha256, min_os, notes,
 warning, copy, app_name (when its source names the app otherwise)}; an app
 {key, bundle_id, name, developer, subtitle, description, icon,
-screenshots, versions}. A source's `news` and `featuredApps` are ignored."""
+versions}. A source's `news`, `featuredApps` and screenshots are ignored."""
 
 import hashlib
 import json
@@ -239,26 +239,6 @@ def _list(v, k):
     return x if isinstance(x, list) else []
 
 
-def screenshots(a):
-    """Screenshots as AltSources give them: `screenshots` as URLs, as
-    {imageURL, width, height} objects, or as {iphone: […], ipad: […]}; or
-    the legacy `screenshotURLs`."""
-    def url(v):
-        if isinstance(v, str):
-            return v
-        if isinstance(v, dict) and isinstance(v.get("imageURL"), str):
-            return v["imageURL"]
-        return None
-
-    def urls(v):
-        return [u for u in (url(x) for x in (v if isinstance(v, list) else [])) if u]
-
-    s = a.get("screenshots")
-    out = urls(s.get("iphone")) + urls(s.get("ipad")) if isinstance(s, dict) else urls(s)
-    if not out:
-        out = urls(a.get("screenshotURLs"))
-    return [u for u in out if u.startswith(("https://", "http://"))][:6]
-
 
 def _numbers(version):
     n = [int(x) for x in re.findall(r"\d+", version or "")]
@@ -385,7 +365,7 @@ def parse_source(doc, source):
         apps.append({"key": _text(ours(a), "key") or bundle_id, "bundle_id": bundle_id, "name": _text(a, "name"),
                      "developer": _text(a, "developerName"), "subtitle": _text(a, "subtitle"),
                      "description": _text(a, "localizedDescription"), "icon": _text(a, "iconURL"),
-                     "screenshots": screenshots(a), "versions": versions})
+                     "versions": versions})
     return name, apps
 
 
@@ -470,19 +450,6 @@ def forget(url):
         pass
 
 
-def _from_old_catalog(s, cached):
-    """A source 1.4.4 read, which does not answer at the first refresh after
-    the update: its own versions in 1.4.4's catalog, in copies (another
-    source's would keep that source's newer ones out). uaococ's are 1.4.2's
-    picks too, until its source has answered once ("stable" theirs)."""
-    mine = is_own if s.get("own") else (lambda u: address(u) == address(s["url"]))
-
-    def kept_version(v):
-        return dict(v, source_url=s["url"], channel="" if v.get("channel") == "stable" else v.get("channel", ""))
-    apps = [dict(a, versions=[kept_version(v) for v in a["versions"] if mine(v.get("source_url", ""))])
-            for a in cached if any(mine(v.get("source_url", "")) for v in a.get("versions", []))]
-    return {"url": s["url"], "name": s["name"], "identifier": s["identifier"], "icon": s.get("icon", ""), "apps": apps, "at": 0}
-
 
 def build(listed=None):
     """The catalog of the sources that are on, from what each
@@ -496,13 +463,9 @@ def build(listed=None):
 
 
 def _build(listed):
-    merged, old = {}, None
+    merged = {}
     for s in sorted((x for x in listed if not x["off"]), key=lambda x: (not x.get("own"), x["n"])):
-        read = kept(s["url"])
-        if read is None:
-            # Not read yet since the update (or its file could not be written): what the catalog has of it.
-            old = cached_catalog() if old is None else old
-            read = _from_old_catalog(s, old)
+        read = kept(s["url"]) or {"apps": [], "at": 0}
         s["cached_at"] = read.get("at", 0)
         for app in read["apps"]:
             existing = merged.get(app["key"])
@@ -518,9 +481,8 @@ def _build(listed):
                     if name and name != existing["name"]:
                         v["app_name"] = name
                     existing["versions"].append(v)
-            for k in ("icon", "screenshots"):
-                if not existing.get(k):
-                    existing[k] = app.get(k)
+            if not existing.get("icon"):
+                existing["icon"] = app.get("icon")
     # First seen first: uaococ's source, then the others in the order
     # they were added, each in its own order (the home list's order).
     catalog = list(merged.values())
@@ -585,8 +547,6 @@ def refresh(on_progress=None):
                 _errors.pop(url, None)
             else:
                 _errors[url] = r
-                if kept(url) is None:
-                    keep(_from_old_catalog(next(s for s in wanted if s["url"] == url), cached_catalog()))
         _offline[0] = bool(active) and all(_errors.get(u) == NOT_FOUND for u in active)
         listed = change(named)
         # What sources no longer listed gave goes (removed meanwhile, or found to be another's).

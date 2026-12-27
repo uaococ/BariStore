@@ -5,7 +5,7 @@
 <p align="center"><b>An app store for iPhone and iPad that needs no computer.</b><br>
 Install, refresh and update sideloaded apps with a free Apple ID or a certificate.</p>
 
-<p align="center">This is the <b>uaococ/BariStore</b> fork (based on BariStore 1.6.7). Its interface is in
+<p align="center">This is the <b>uaococ/BariStore</b> fork (based on BariStore 1.7.1, with its own build number after it). Its interface is in
 Simplified Chinese, in black and white, with three tabs: <b>Source</b>, <b>Apps</b> and <b>Setting</b>.</p>
 
 <p align="center"><a href="https://github.com/uaococ/BariStore">Repository</a> ·
@@ -52,8 +52,8 @@ you like) and Open an app with JIT.
 - **All 3 app slots stay yours:** BariStore runs inside a-Shell or a-Shell mini.
 - **Three tabs:** Source lists every app from your sources in the sources' own order, with search and
   Add IPA; Apps lists what is installed, grouped by how it was signed (Apple ID, certificate, or its own
-  signature); Setting holds sources, modules, pairing and loopback, other devices, certificates, install
-  options, JIT scripts, appearance, Shortcuts, storage and Check for updates. There is no news,
+  signature); Setting holds sources, certificates, pairing and loopback, install
+  options, modules, JIT scripts, other devices, appearance, Shortcuts, storage and Check for updates. There is no news,
   categories or recommendations page, and no Help, Support or About page.
 - **Refresh in seconds:** only the profiles are renewed, nothing is signed or sent again. A refresh never changes
   an app's version; its one-line answer says how long the apps last. Refresh all sits on the Apple ID
@@ -70,8 +70,7 @@ you like) and Open an app with JIT.
 - **JIT scripts:** each app gets the script it needs, as StikDebug's; import your own .js in Setting › JIT scripts.
 - **Sources and updates:** no source is preloaded; add your own AltSources,
   any IPA from Files or a link, beta tracks per app. Import up to 500 sources at once (a TXT or JSON list),
-  export them, drag them into your order, turn one off without removing it. A source's news and
-  featured-apps list are ignored.
+  export them, drag them into your order, turn one off without removing it. A source's news, featured-apps list and screenshots are ignored.
 - **Links:** an `ashell://` link opens a source, an app, an IPA or a certificate in BariStore.
 - **One Bundle ID rule:** the install page's Change Bundle ID is the only identifier option, for either
   signing. Left empty, a certificate installs the app's own identifier and an Apple ID installs it with
@@ -87,8 +86,7 @@ you like) and Open an app with JIT.
   to Settings), import it on the other.
 - **Certificates:** sign with a .p12 and its profile, beside your Apple ID or instead of it. The install
   page has one button per way — Install with certificate, Install with Apple ID, LiveContainer — and
-  tapping one starts at once; only several certificates ask which of them signs. Profiles of your own
-  can sign an app's extensions.
+  tapping one starts at once; only several certificates ask which of them signs.
 - **Works with the other tools:** SideStore, AltStore, LiveContainer and StikDebug get the pairing file or the
   certificate.
 - **[Modules](docs/modules/README.md):** add sources, installation options and Shortcuts in

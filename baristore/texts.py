@@ -2,9 +2,8 @@
 command's one line, which a Shortcut gets as its result and can show as a
 notification. The page's catalog (lang/zh.json), read as the page reads
 it: the whole text, else a key with {0}…, else sentence by sentence;
-what has no key stays English. `code="en"` is the English source text
-itself (no catalog); every other code is Simplified Chinese, the only
-language BariStore speaks (owner, 2026-12-23)."""
+what has no key stays English. Simplified Chinese is the only language
+BariStore speaks (owner, 2026-12-23)."""
 import functools
 import json
 import os
@@ -13,10 +12,6 @@ import re
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lang")
 
-
-def language():
-    """Simplified Chinese always (owner, 2026-12-23), as the page speaks."""
-    return "zh"
 
 
 @functools.lru_cache(maxsize=None)
@@ -66,11 +61,10 @@ def _one(text):
     return None
 
 
-def tr(text, code=None):
-    """`text` in Simplified Chinese (the English itself for code="en")."""
-    code = code or language()
+def tr(text):
+    """`text` in Simplified Chinese."""
     text = str(text or "")
-    if code == "en" or not text:
+    if not text:
         return text
     whole = _one(text)
     if whole is not None:
@@ -93,51 +87,43 @@ def tr(text, code=None):
     return "".join("" if i % 2 and p == " " and re.search(r"[。！？]$", out[i - 1]) else p for i, p in enumerate(out))
 
 
-def sentences(*texts, code=None):
-    """Sentences in one line, each ended as its language ends one."""
-    code = code or language()
+def sentences(*texts):
+    """Sentences in one line, each ended as Chinese ends one."""
     out = []
     for text in texts:
-        text = tr(text, code).strip()
+        text = tr(text).strip()
         if text and text[-1] not in ".!?。！？":
-            text += "." if code == "en" else "。"
+            text += "。"
         out.append(text)
-    return (" " if code == "en" else "").join(out)
+    return "".join(out)
 
 
-def say(key, *args, code=None):
+def say(key, *args):
     """The catalog's sentence `key` with `args` (already in the language)
     for its {0}…; for a line put together of parts that are each
     translated (a refresh's: S31), where matching the whole could not
     tell a reason from a name."""
-    code = code or language()
-    to = key if code == "en" else _text_of(_catalog()[0].get(key)) or key
+    to = _text_of(_catalog()[0].get(key)) or key
     return re.sub(r"\{(\d)\}", lambda h: str(args[int(h.group(1))]) if int(h.group(1)) < len(args) else h.group(0), to)
 
 
-def clauses(first, second, code=None):
+def clauses(first, second):
     """Two sentences as one, joined by the language's comma (S31: "3 apps
     refreshed, valid for 6 days."): the first's end mark left off, the
     second's first letter small where letters have a case."""
-    code = code or language()
     first = re.sub(r"[.!?。！？]+$", "", first.strip())
     second = second.strip()
-    if code == "en":
-        if second[:1].isupper():
-            second = second[0].lower() + second[1:]
-        return first + ", " + second
     return first + "，" + second
 
 
-def listed(groups, code=None):
+def listed(groups):
     """Names with why, in the language's marks: [(names, why)] as
     "A, B (why); C (why)"; `why` already in the language, its end mark
     left off (a sentence in brackets)."""
-    code = code or language()
-    comma, semi = (", ", "; ") if code == "en" else ("、", "；")
+    comma, semi = "、", "；"
     out = []
     for names, why in groups:
         why = re.sub(r"[.!?。！？]+$", "", why.strip())
         names = comma.join(names)
-        out.append(("%s (%s)" if code == "en" else "%s（%s）") % (names, why) if why else names)
+        out.append("%s（%s）" % (names, why) if why else names)
     return semi.join(out)

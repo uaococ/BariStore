@@ -71,13 +71,13 @@ Modules run one after another, each on what the one before left. A file, an Info
 
 ## Install an app as it is signed
 
-`{"changes":{"keep_signature":true}}` installs an IPA with the signature it has. BariStore does not sign it, needs no Apple ID for it and does not refresh it. It cannot be combined with changes to the app. [archive.json](examples/archive.json) is a store that does this and lists its apps in My Apps.
+`{"changes":{"keep_signature":true}}` installs an IPA with the signature it has. BariStore does not sign it, needs no Apple ID for it and does not refresh it. It cannot be combined with changes to the app. [archive.json](examples/archive.json) is a store that does this and lists its apps in Apps.
 
 iOS still decides. It opens an ad hoc or enterprise app only while its profile is valid for the device, and an App Store IPA only with its own licence for the Apple ID on the device. BariStore looks at the signature, the date, the device list and whether the licence file is there before it sends the app. It does not remove or replace App Store protection.
 
 ## Work with other devices
 
-A module with `"devices": ["tv","mobile"]` gets **Paired devices** in its settings, a row for each device in My Apps ("Ada's iPad", "Living Room") and **Other Installs → Install on …** on app pages. No program is needed for that. Pairing, signing, installing, the list of installed apps, Refresh and Delete are BariStore's.
+A module with `"devices": ["tv","mobile"]` gets **Paired devices** in its settings, a row for each device in Apps ("Ada's iPad", "Living Room") and **Other Installs → Install on …** on app pages. No program is needed for that. Pairing, signing, installing, the list of installed apps, Refresh and Delete are BariStore's.
 
 * The user is asked before the module may use other devices and can turn it off again in its settings. Removing the module removes the pairings.
 * The user pairs each device on that device. `tv` is an Apple TV on **Settings → Remotes and Devices → Remote App and Devices**, `mobile` an iPhone or iPad on **Settings → Privacy & Security → Developer Mode**.

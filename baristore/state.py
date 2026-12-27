@@ -138,6 +138,16 @@ def _merge(into, patch):
                 into[k] = v
 
 
+def remove_watch_of(d):
+    """Remove Watch App as a record, settings or request `d` says it: before
+    the two switches were split Remove extensions took the watch app with
+    it, so a `d` without remove_watch reads it as that switch. The one
+    place this old shape is read (ucoooa, 2026-12-27)."""
+    if not isinstance(d, dict):
+        return False
+    return d.get("remove_watch") is True if "remove_watch" in d else d.get("remove_extensions") is True
+
+
 def settings():
     return normalized_settings(read_json(path("settings.json")))
 
@@ -149,10 +159,8 @@ def normalized_settings(saved):
         # Up to 1.4.4 Use main profile was on unless turned off (`main_profile`): off stays off.
         if isinstance(saved, dict) and "install_main_profile" not in saved and saved.get("main_profile") is False:
             s["install_main_profile"] = "off"
-        # Before the switches were split, Remove extensions took the watch
-        # app with it: an old setting keeps doing so until changed.
         if isinstance(saved, dict) and "remove_watch" not in saved:
-            s["remove_watch"] = s["remove_extensions"]
+            s["remove_watch"] = remove_watch_of(saved)
     return s
 
 

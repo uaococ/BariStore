@@ -42,7 +42,7 @@ const $ = (s) => scope?.querySelector(s) || document.querySelector(s);
 /** Reduce Motion: what moves by script (the Shortcuts' cards, a scroll) moves at once. */
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-/** A version, escaped, read left to right also in Arabic ("1.5.0-alpha.1" would show "alpha.1-1.5.0" there). */
+/** A version, escaped, read left to right. */
 const ver = (v) => `<bdi dir="ltr">${esc(v)}</bdi>`;
 /** A certificate's name as shown: Apple's kind prefix ("iPhone Distribution: ") says nothing
  *  the page has not, so only the name and team show (owner, 2026-12-23). */
@@ -299,15 +299,14 @@ function morphNode(a, b) {
  *  lacks stays English. `t` for the page's own text ({0}, {1}… stand for what is put in); `tr` for what BariStore
  *  says (messages, task steps, errors), which comes in English: a key with {0}… matches any text in its place, and a
  *  message made of several sentences is translated a sentence at a time. No language row: the device's language
- *  and any old setting are ignored. LANG_CODE is "en" only until the catalog is in. */
-let LANG = {}, LANG_CODE = "en", LANG_PATTERNS = [];
-function wantedLanguage() { return "zh"; }
+ *  and any old setting are ignored. */
+let LANG = {}, LANG_LOADED = false, LANG_PATTERNS = [];
 /** Loads the Simplified Chinese catalog and draws the page again. */
 let languageRequest = 0, retryLanguage = 0;
-async function useLanguage(code, attempt = 0) {
+async function loadLanguage(attempt = 0) {
   const request = ++languageRequest;
   clearTimeout(retryLanguage);
-  if (LANG_CODE === "zh") return;
+  if (LANG_LOADED) return;
   let catalog;
   try {
     const response = await timed(T + "/lang/zh.json", {}, 10000);
@@ -317,16 +316,16 @@ async function useLanguage(code, attempt = 0) {
   }
   catch (e) {
     if (request === languageRequest && attempt < 3)
-      retryLanguage = setTimeout(() => useLanguage(wantedLanguage(), attempt + 1), 600 * 2 ** attempt);
+      retryLanguage = setTimeout(() => loadLanguage(attempt + 1), 600 * 2 ** attempt);
     return;
   }
   if (request !== languageRequest) return;
-  applyLanguage("zh", catalog);
+  applyLanguage(catalog);
   if (S) render();
 }
-function applyLanguage(code, catalog) {
+function applyLanguage(catalog) {
   translations.clear();
-  LANG = catalog; LANG_CODE = code;
+  LANG = catalog; LANG_LOADED = true;
   LANG_PATTERNS = Object.keys(catalog).filter((k) => /\{\d\}/.test(k)).map((k) => {
     const order = [];
     const re = k.split(/(\{\d\})/).map((part) => {
@@ -348,7 +347,7 @@ function t(text, ...args) {
 /** What BariStore says, translated: the whole text, else its pattern, else sentence by sentence. */
 const translations = new Map();
 function tr(text) {
-  if (!text || LANG_CODE === "en" || typeof text !== "string" || text.length < 80 || text.length > 12000)
+  if (!text || !LANG_LOADED || typeof text !== "string" || text.length < 80 || text.length > 12000)
     return translateText(text);
   if (translations.has(text)) return translations.get(text);
   const translated = translateText(text);
@@ -357,7 +356,7 @@ function tr(text) {
   return translated;
 }
 function translateText(text) {
-  if (!text || LANG_CODE === "en") return text || "";
+  if (!text || !LANG_LOADED) return text || "";
   text = String(text);
   const whole = trOne(text);
   if (whole !== null) return whole;
@@ -401,9 +400,9 @@ function plural(n, one, many) {
 }
 /** Dates and numbers, as Simplified Chinese writes them. */
 function locale() { return "zh-Hans"; }
-/** "6 days, 4 hours left", in short "7 days left" and in My Apps' pill just "7 days" (days rounded, so a
+/** "6 days, 4 hours left", in short "7 days left" and in Apps' pill just "7 days" (days rounded, so a
  *  fresh 7-day app says 7), and its colour; null without an expiry. */
-function timeLeft(expires, free = freeTeam()) {
+function timeLeft(expires) {
   if (!expires) return null;
   const ms = expires * 1000 - Date.now();
   if (ms <= 0) return { text: t("Expired"), short: t("Expired"), pill: t("Expired"), cls: "bad" };
@@ -427,8 +426,8 @@ function mainProfileOn() {
   const v = S.settings.install_main_profile;
   return v === "on" || v !== "off" && freeTeam();
 }
-/** An installed app's time left: an app an enterprise certificate signed lasts as its profile does. */
-const appLeft = (i) => timeLeft(i.expires, !i.signer && freeTeam());
+/** An installed app's time left: an app an added certificate signed lasts as its profile does. */
+const appLeft = (i) => timeLeft(i.expires);
 /** Apps that read BariStore's pairing file (install.rs reads_pairing_file). */
 const PAIRING_KINDS = ["sidestore", "altstore", "livecontainer+sidestore", "stikdebug"];
 function toggleRow(id, label, note, on, disabled, icon = "") {

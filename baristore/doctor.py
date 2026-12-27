@@ -12,7 +12,7 @@ import re
 import time
 import urllib.parse
 
-from . import VERSION, ashell, devices, enterprise, install, state, store
+from . import VERSION, ashell, devices, certificates, install, state, store
 from . import log as log_mod
 from .apple import anisette, gsa
 from .device import services, session
@@ -152,7 +152,7 @@ def private_words(app):
     for d in devices.everyone():
         words += [d.name, d.about.get("udid")]
     try:
-        for c in enterprise.load_all():
+        for c in certificates.load_all():
             words += [c.name, c.team, c.team_name]
     except OSError:         # a 1.3.x certificate not moved: the log is still shown
         pass

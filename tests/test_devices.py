@@ -20,9 +20,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import helpers  # noqa: E402
 import mock_other_device as mock  # noqa: E402
-import test_enterprise  # noqa: E402
+import test_certificates  # noqa: E402
 import test_modules  # noqa: E402
-from baristore import app as app_mod, buttons, devices, enterprise, install, modules, package, programs, state  # noqa: E402
+from baristore import app as app_mod, buttons, devices, certificates, install, modules, package, programs, state  # noqa: E402
 from baristore.device import services, session  # noqa: E402
 from baristore.pairing import netinfo  # noqa: E402
 from baristore.sign import bundle, p12  # noqa: E402
@@ -122,8 +122,8 @@ class Devices(unittest.TestCase):
             self.addCleanup(p.stop)
         self.fakes = Fakes(self, self.tv, self.pad)
         cert, key = self.cert
-        self.ent = enterprise.save(p12.pkcs12(cert, key, "pw", "T"), "pw", test_enterprise.profile(cert), "")
-        self.addCleanup(enterprise.forget)
+        self.ent = certificates.save(p12.pkcs12(cert, key, "pw", "T"), "pw", test_certificates.profile(cert), "")
+        self.addCleanup(certificates.forget)
         self.app = app_mod.App()
         self.said = []              # the questions asked
         self.replies = {}           # a question's title or message: its answer

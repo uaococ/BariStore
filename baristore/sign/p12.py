@@ -7,7 +7,7 @@ ask Apple for a new certificate or to revoke one. The key bag uses PBES2
 and Apple's Security framework write them (LiveContainer's OpenSSL 3 opens
 it; the `cryptography` a-Shell ships would write 3DES/RC2, which it does
 not). `open_p12` reads such a file back (Setting › Apple ID › Certificates ›
-Import, an enterprise certificate), and the older encryption too: SHA-1
+Import, an added certificate), and the older encryption too: SHA-1
 key derivation with Triple DES or RC2 (RFC 7292 appendix C), as Keychain
 Access, OpenSSL 1.x and certificate sellers write it (1.3.3 read only
 PBES2: a user's Kravasign .p12 did not open)."""

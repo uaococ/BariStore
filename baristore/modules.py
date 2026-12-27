@@ -291,7 +291,7 @@ def own(entry, m):
 
 
 def in_folder(entry, m):
-    """Whether My Apps lists `entry` under this module: `folder` names it, or is true for what the module installs."""
+    """Whether Apps lists `entry` under this module: `folder` names it, or is true for what the module installs."""
     if m.get("folder") is True:
         return own(entry, m)
     return any(same(app_id(entry), i) for i in m.get("folder", []))
@@ -315,7 +315,7 @@ SCHEMES = {"ashell", "ashellmini", "ashellplus", "file", "http", "https", "javas
 def featured(item):
     require({"name", "ipa"} <= set(item) <= {
         "name", "ipa", "category", "bundleID", "version", "account", "sha256", "builds", "icon", "description",
-        "screenshots", "size", "date", "minOS", "notes", "platform"})
+        "size", "date", "minOS", "notes", "platform"})
     require(item.get("platform", "tv") == "tv")
     if "builds" in item:
         builds = item["builds"]
@@ -352,10 +352,6 @@ def featured(item):
     for key in ("description", "notes"):
         if key in item:
             text(item[key], 20000)
-    shots = item.get("screenshots", [])
-    require(isinstance(shots, list))
-    for shot in shots:
-        address(shot)
     label(item["name"])
     address(item["ipa"])
 
@@ -486,14 +482,17 @@ def program(raw, m):
 def validate(m, assets=None):
     """The manifest, checked field by field; `assets`: the package's other files, when it is one being read, each by what
     opens it."""
-    # Retired fields an older module may still carry are dropped, not fatal:
-    # its news, a featured app's category, a command or setting for the
-    # news, and language strings for pages that are gone.
+    # Migration, said plainly (ucoooa, 2026-12-27): retired fields an older
+    # module may still carry are dropped here, not fatal, and the manifest
+    # is kept without them from then on: its news, a featured app's
+    # category and screenshots, a command or setting for the news, and
+    # language strings for pages that are gone.
     if isinstance(m, dict):
         m.pop("news", None)
         for item in m.get("featured", []) if isinstance(m.get("featured"), list) else []:
             if isinstance(item, dict):
                 item.pop("category", None)
+                item.pop("screenshots", None)
         for key in ("commands", "settings"):
             if isinstance(m.get(key), dict):
                 m[key] = {k: v for k, v in m[key].items() if v != "news" and k != "news"}
@@ -713,7 +712,7 @@ def records():
 
 def names(url):
     """Whether a module here names `url`: such an address is asked on the internet alone (http.Client's `public`)."""
-    return any(url in (x["ipa"], x.get("icon"), *x.get("screenshots", []), *(b["ipa"] for b in x.get("builds", [])))
+    return any(url in (x["ipa"], x.get("icon"), *(b["ipa"] for b in x.get("builds", [])))
                for r in listed() for x in r["manifest"].get("featured", []) if isinstance(x, dict))
 
 
@@ -871,7 +870,7 @@ def offers(m):
             release["offer"] = store.offer_id(key, release)
         result.append(dict(key=key, bundle_id=bid, name=item["name"],
                            developer=m["author"], icon=item.get("icon", ""), description=item.get("description", ""),
-                           screenshots=item.get("screenshots", [])[:12], module=m["id"], versions=versions))
+                           module=m["id"], versions=versions))
     return result
 
 
@@ -1044,10 +1043,15 @@ class Manager:
             return {"items": catalogue(url)}
         if op == "check":
             self.check()
+        if op == "update_all":
+            # The Modules page's Update all (ucoooa, 2026-12-27): check
+            # first, then every enabled module that declares auto updates.
+            self.check()
+            self.update_all()
         with LOCK:
             c = config()
             val = req.get("value")
-            if op == "model" or op == "check":
+            if op in ("model", "check", "update_all"):
                 pass
             elif op == "commit":
                 self.commit(req["token"])

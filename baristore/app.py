@@ -12,7 +12,7 @@ import traceback
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-from . import VERSION, ashell, devices, enterprise, held, home, http, install, lcapps, links, state, store, texts
+from . import VERSION, ashell, devices, certificates, held, home, http, install, lcapps, links, state, store, texts
 from .apple import anisette, gsa, portal as portal_mod
 from .device import classic as classic_mod, jit, jsjit, rppairing, services, session as session_mod
 from .device.tcp import TcpError
@@ -126,26 +126,25 @@ class Report:
     def left(self, entries, why):
         self.failed += [(e.name, why) for e in entries if e.bundle_id not in self.ok + self.kept]
 
-    def line(self, code=None):
-        """The line in `code` (the page's language when None): each part
-        translated, then put together (a reason in brackets could not be
-        told from a name by matching the whole)."""
-        code = code or texts.language()
-        say = lambda key, *a: texts.say(key, *a, code=code)
+    def line(self):
+        """The line in Simplified Chinese: each part translated, then put
+        together (a reason in brackets could not be told from a name by
+        matching the whole)."""
+        say = texts.say
 
         def grouped(pairs):
             out = []
             for name, why in pairs:
                 if isinstance(why, tuple):
-                    why = texts.clauses(texts.tr(why[0], code), texts.tr(why[1], code), code)
+                    why = texts.clauses(texts.tr(why[0]), texts.tr(why[1]))
                 else:
-                    why = texts.tr(why, code)
+                    why = texts.tr(why)
                 at = next((g for g in out if g[1] == why), None)
                 if at is None:
                     out.append(([name], why))
                 elif name not in at[0]:
                     at[0].append(name)
-            return texts.listed(out, code)
+            return texts.listed(out)
 
         parts = []
         n = len(self.ok)
@@ -156,7 +155,7 @@ class Report:
             days = (max(until - int(time.time()), 0) + 43200) // 86400
             valid = say("Valid for less than a day.") if days == 0 else say("Valid for 1 day.") if days == 1 \
                 else say("Valid for {0} days.", days)
-            parts[-1] = texts.clauses(parts[-1], valid, code)
+            parts[-1] = texts.clauses(parts[-1], valid)
         if self.kept:
             k = len(self.kept)
             parts.append(say("1 app with a certificate needs no refresh.") if k == 1 else
@@ -166,11 +165,11 @@ class Report:
         if self.failed:
             parts.append(say("Not refreshed: {0}.", grouped(self.failed)))
         if self.gone:
-            names = texts.listed([(self.gone, "")], code)
+            names = texts.listed([(self.gone, "")])
             parts.append(say("{0} is no longer on this device: BariStore forgot it." if len(self.gone) == 1 else
                              "{0} are no longer on this device: BariStore forgot them.", names))
-        parts += [texts.tr(x, code) for x in self.notes if x]
-        return self._line(parts, code)
+        parts += [texts.tr(x) for x in self.notes if x]
+        return self._line(parts)
 
     def short_line(self, total):
         """The toast's line (owner, 2026-12-23): short; counts when several
@@ -184,10 +183,10 @@ class Report:
             return texts.say("Refreshed.") if done else texts.say("No apps to refresh.")
         return texts.say("{0} apps refreshed.", done)
 
-    def _line(self, parts, code):
+    def _line(self, parts):
         if not parts:
-            parts.append(texts.say("No apps to refresh.", code=code))
-        return (" " if code == "en" else "").join(p.strip() for p in parts)
+            parts.append(texts.say("No apps to refresh."))
+        return "".join(p.strip() for p in parts)
 
 
 def _bounded(f, secs, why, late=None):
@@ -305,10 +304,10 @@ class Job:
     user trusts the Apple ID); `signed`: the apps it signed and installed;
     `moved`: those installed anew beside their copy signed by another team."""
 
-    def __init__(self, session, apple, team, udid, device_name, enterprise=None, reach=None, other=None):
+    def __init__(self, session, apple, team, udid, device_name, certificate=None, reach=None, other=None):
         self.other = other          # one of a module's devices (devices.Device), not this one
         self._session, self.apple, self.team, self.udid, self.device_name = session, apple, team, udid, device_name
-        self.enterprise = enterprise        # signing with the user's own certificate: no Apple ID
+        self.certificate = certificate        # signing with the user's own certificate: no Apple ID
         # On mobile data (S27): no device yet; `reach` opens it at the task's first step on it (App.airplane).
         self.reach = reach
         self.shared = [None]
@@ -385,8 +384,6 @@ class App:
         self.link_seq = 0
         self.tasks = 0                          # how many have started (quiet)
         self.task_hold = False                  # the running task's end says more than that it worked
-        if not reading:
-            flow.adopt_lab_pairing()
         self.pending_records = {}
         self.program = None             # the module's program at work (programs.run)
         self.i = self._fresh_inner()
@@ -418,7 +415,7 @@ class App:
         lines = state.read_text("team").splitlines()
         if account and lines and lines[0].strip():
             i["setup"].update(signed_in=True, email=account.email, name=account.name())
-        i["setup"]["enterprise"] = [e.json() for e in enterprise.load_all()]
+        i["setup"]["certificates"] = [e.json() for e in certificates.load_all()]
         if lines:
             i["setup"]["team"] = lines[0].strip()
             i["setup"]["team_name"] = lines[1].strip() if len(lines) > 1 else ""
@@ -444,10 +441,9 @@ class App:
         entries = []
         for e in installed:
             d = e.json()
-            # The record's mark alone tells the shelves apart (ucoooa,
-            # 2026-12-26): signed_by_id, the Apple ID's shelf; else a
-            # certificate's, told by its serial.
-            d["signer"] = "" if e.signed_by_id else e.cert_serial
+            # The shelf alone tells them apart (install.shelf): a
+            # certificate's app by its serial, the others by no serial.
+            d["signer"] = e.cert_serial if install.shelf(e) == "certificate" else ""
             d["icon_url"] = e.shown_icon()
             d["ipa"] = os.path.isfile(e.ipa_path)
             d["jit_auto"] = jit.choose(e.name, e.bundle_id, e.jit_requests, self.facts, read=e.jit_read)
@@ -1441,7 +1437,7 @@ class App:
         keep = [a.get("icon", "") for a in catalog]
         keep += [u for e in install.installed() for u in (e.shown_icon(), e.icon_url)]
         keep += [a["icon"] for a in lcapps.saved_apps()]
-        keep += [u for a in modules.on_offer().values() for u in a["screenshots"] + [a["icon"]]]
+        keep += [a["icon"] for a in modules.on_offer().values()]
 
         def pictures():
             icons.prune(keep)
@@ -1481,9 +1477,18 @@ class App:
         2026-12-24: an app deleted on the Home Screen is forgotten here too,
         not only at a refresh). The device part is silent when it cannot be
         asked: no pairing, no loopback, no Wi-Fi or a task running."""
-        self.refresh_sources()
+        # The sources failing never skips the rest (ucoooa, 2026-12-27):
+        # BariStore's own update and the device's list are still checked,
+        # then the sources' failure is said.
+        failed = None
+        try:
+            self.refresh_sources()
+        except TaskError as e:
+            failed = e
         self.check_self_update()
         self.reconcile_device_apps()
+        if failed:
+            raise failed
 
     def reconcile_device_apps(self):
         if self.busy() or (flow.load_record() is None and flow.load_classic_record() is None):
@@ -1892,7 +1897,7 @@ class App:
 
     def job(self, signer="", other=None, session=None):
         """The start of an install, update or refresh: the device (with
-        Developer Mode on) and what signs: the enterprise certificate whose
+        Developer Mode on) and what signs: the added certificate whose
         serial `signer` is, or the Apple ID and its team ("apple"; when none
         is named, the Apple ID if signed in, else the first certificate).
         `other`: one of a module's devices, and its open `session`."""
@@ -1901,9 +1906,9 @@ class App:
                 return Job(session, None, portal_mod.Team("", "", "", False), session.udid, other.name, other=other)
             signer = signer or ("apple" if self.signed_in() else "")
             ent = None if signer == "apple" else next(
-                (c for c in enterprise.load_all() if signer in ("", c.serial)), None)
+                (c for c in certificates.load_all() if signer in ("", c.serial)), None)
             if ent is not None:
-                return Job(session, None, portal_mod.Team(ent.team, ent.team_name, "enterprise", False), session.udid,
+                return Job(session, None, portal_mod.Team(ent.team, ent.team_name, "certificate", False), session.udid,
                            other.name, ent, other=other)
             if signer != "apple":
                 raise TaskError("Sign in to Apple first (Setting › Apple ID).")
@@ -1922,13 +1927,13 @@ class App:
             udid, name = self.device_ids(s)
             return Job(s, None, portal_mod.Team("", "", "", False), udid, name or "iOS device", reach=reach)
         if signer != "apple":
-            certs = enterprise.load_all()
+            certs = certificates.load_all()
             ent = next((c for c in certs if c.serial == signer), None) if signer else \
                 certs[0] if certs and not self.signed_in() else None
             if signer and ent is None:
                 raise TaskError("That certificate is no longer in BariStore.")
             if ent is not None:
-                return self.enterprise_job(s, ent, reach)
+                return self.certificate_job(s, ent, reach)
         self.step("Checking your Apple ID")
         apple = self.apple()
         team = self.team_checked(apple)
@@ -1946,33 +1951,32 @@ class App:
         with self.lock:
             return self.i["setup"]["signed_in"]
 
-    def signer_of(self, entry, certs):
-        """What signs an installed app again, by the record's mark alone
-        (ucoooa, 2026-12-26): a certificate app's own certificate, never
-        another signer; an Apple ID app's the Apple ID ("" when no one is
-        signed in: the first certificate then, as job says, for the
-        update and sign-again entries); "none" for one that is installed
-        as it came signed."""
-        if entry.options.keep_signature:
-            return "none"
-        if not entry.signed_by_id:
-            return entry.cert_serial
-        return "apple" if self.signed_in() else ""
+    def signer_of(self, entry):
+        """What signs an installed app again (install.signer): its own
+        signer alone, never another in its place."""
+        return install.signer(entry)
 
     def jobs(self):
         """A job for each signer a task meets, made once."""
-        made, certs = {}, enterprise.load_all()
+        made = {}
 
         def of(entry):
-            signer = self.signer_of(entry, certs)
+            # An update or signing again answers to the signer that signed
+            # the app alone, as a refresh does (ucoooa, 2026-12-27): signed
+            # out, another account, a deleted or expired certificate is
+            # said at once, never another signer in its place.
+            why = self.refresh_check([entry]).get(entry.bundle_id)
+            if why:
+                raise TaskError(why)
+            signer = self.signer_of(entry)
             if signer not in made:
                 made[signer] = self.job(signer)
             return made[signer]
         return of, made
 
-    def enterprise_job(self, s, ent, reach=None):
+    def certificate_job(self, s, ent, reach=None):
         udid, name = self.device_ids(s)
-        return Job(s, None, portal_mod.Team(ent.team, ent.team_name, "enterprise", False), udid, name or "iOS device",
+        return Job(s, None, portal_mod.Team(ent.team, ent.team_name, "certificate", False), udid, name or "iOS device",
                    ent, reach)
 
     def downloading(self):
@@ -2017,7 +2021,7 @@ class App:
                 job.shared[0] = install.shared(self.portal(job), job.team.id, job.udid,
                                                job.device_name, job.device_ids(self.i["device_apps"]), self.asker())
             # What the install verified: LiveContainer's certificate right after needs no Apple (`signing_cert`).
-            if job.enterprise is None and not job.other:
+            if job.certificate is None and not job.other:
                 self.cert_kept = (job.team.id, job.shared[0].cert)
 
     def install_version(self, key, index, opts, signer="", expected=None, review=None):
@@ -2191,7 +2195,7 @@ class App:
         refusal of another kind)."""
         why = str(error)
         extensions = [i for i in entry.ids.values() if i != entry.bundle_id]
-        if job.enterprise is not None or not opts.main_profile or not extensions or \
+        if job.certificate is not None or not opts.main_profile or not extensions or \
                 not why.startswith("install failed:") or \
                 not any(w in why.lower() for w in SIGNING_WORDS):
             return None
@@ -2229,7 +2233,7 @@ class App:
         install.fits(ipa, facts, bool(job.other and job.other.tv))
         previous = (entry.bundle_id, dict(entry.ids)) if entry.bundle_id else None
         moved = None
-        if previous and entry.team != job.team.id and (entry.team or job.enterprise is not None):
+        if previous and entry.team != job.team.id and (entry.team or job.certificate is not None):
             # Signed by another team (an Apple ID's, or a certificate's): iOS refuses an app under the same
             # identifier with another application-identifier, so it is installed anew beside that copy.
             moved, previous = entry.bundle_id, None
@@ -2237,10 +2241,10 @@ class App:
         if opts.keep_signature:
             self.step("Checking the app")
             prepared = install.as_signed(ipa, job.udid)
-        elif job.enterprise is not None:
-            if opts.increased_memory and job.enterprise.entitlements.get(install.INCREASED_MEMORY) is not True:
+        elif job.certificate is not None:
+            if opts.increased_memory and job.certificate.entitlements.get(install.INCREASED_MEMORY) is not True:
                 raise TaskError("This profile does not allow Increased Memory Limit.")
-            prepared = enterprise.prepare_and_sign(job.enterprise, ipa, opts, previous, self.step, self.progress)
+            prepared = certificates.prepare_and_sign(job.certificate, ipa, opts, previous, self.step, self.progress)
         else:
             ctx = install.Context(job.apple[0], job.apple[1], job.team, job.udid, job.device_name,
                                   job.device_ids(self.i["device_apps"]), self.asker(), previous,
@@ -2260,7 +2264,7 @@ class App:
         if opts.rename:
             entry.name = opts.rename
         entry.team, entry.expires, entry.custom_icon, entry.options = job.team.id, prepared.expires, opts.icon, opts
-        entry.signed_by_id = job.enterprise is None
+        entry.signed_by_id = job.certificate is None and not opts.keep_signature
         return Ready(entry, prepared, opts, new, moved)
 
     def held(self, ready):
@@ -2432,7 +2436,7 @@ class App:
             # first install still says it, in the toast at the top either way. An app installed as
             # it came signed needs no trusting either.
             trust = " First trust your Apple ID in Settings › General › VPN & Device Management." \
-                if first and not job.enterprise and not opts.keep_signature else ""
+                if first and not job.certificate and not opts.keep_signature else ""
             old = " Delete its old copy." if moved else ""
             if old or memory:
                 self.hold_done()
@@ -2488,12 +2492,10 @@ class App:
         # pill still refreshes it (refresh). In the order Apps shows them
         # (owner, 2026-12-26): LiveContainer first, then by name; the
         # records themselves keep their order.
-        entries = [e for e in install.installed() if e.signed_by_id and not e.options.keep_signature]
-        entries.sort(key=lambda e: (not any((i or "").rsplit(".", 1)[-1].lower() == "livecontainer"
-                                            for i in (e.bundle_id, e.original_id)),
-                                    e.name.casefold()))
+        entries = [e for e in install.installed() if install.shelf(e) == "apple"]
+        entries.sort(key=install.sort_key)
         if not entries:
-            return "No apps to refresh."
+            return texts.say("No apps to refresh.")
         return self.refresh(entries)
 
     def refresh_mark(self, entries, state):
@@ -2522,21 +2524,25 @@ class App:
             if left > 0:
                 time.sleep(left)
 
-    def refresh_check(self, entries, certs=None, mark=False):
-        """A refresh answers to the signer that signed the app alone
-        (ucoooa, 2026-12-26), by the record's mark (no mark: a
-        certificate's): a certificate app's certificate deleted or
-        expired, an Apple ID app signed out or under another account,
-        is said at once, never another signer in its place. The other
-        devices' refresh (devices.refresh) checks the same way."""
-        certs = enterprise.load_all() if certs is None else certs
+    def refresh_check(self, entries, certs=None):
+        """Why each app cannot be refreshed by the signer that signed it
+        alone (ucoooa, 2026-12-26), by its shelf (install.shelf): a
+        certificate app's certificate deleted or expired, an Apple ID
+        app signed out or under another account. {bundle_id: why} for
+        those that cannot; the others are not in it, and one that cannot
+        never stops the rest (ucoooa, 2026-12-27). The other devices'
+        refresh (devices.refresh) and an update or signing again
+        (jobs) check the same way."""
+        certs = certificates.load_all() if certs is None else certs
         with self.lock:
             team = self.i["setup"]["team"]
+        bad = {}
         for e in entries:
-            if e.options.keep_signature:
+            shelf = install.shelf(e)
+            if shelf == "signed":
                 continue
             why = ""
-            if not e.signed_by_id:
+            if shelf == "certificate":
                 cert = next((c for c in certs if c.serial == e.cert_serial), None)
                 if cert is None:
                     why = "Certificate deleted."
@@ -2549,21 +2555,24 @@ class App:
             elif e.team and team and e.team != team:
                 why = "Apple ID changed."
             if why:
-                if mark:
-                    self.refresh_mark([e], "failed")
-                raise TaskError(why)
+                bad[e.bundle_id] = why
+        return bad
 
     def refresh(self, entries):
         """Each app with what signed it (signer_of): the Apple ID's apps by
-        refresh_apple, the certificates' by refresh_enterprise; a signer that
-        cannot be reached leaves its apps as they are and the others go on.
-        One line for all, in the page's language (S31): a Shortcut shows it,
-        nothing before it (Summary)."""
-        report, certs, groups = Report(), enterprise.load_all(), {}
+        refresh_apple, the certificates' by refresh_certificate; a signer that
+        cannot be reached, or no longer answers for an app, leaves that app
+        as it is and the others go on. One line for all, in the page's
+        language (S31): a Shortcut shows it, nothing before it (Summary)."""
+        report, certs, groups = Report(), certificates.load_all(), {}
         self.refresh_mark(entries, "waiting")
-        self.refresh_check(entries, certs, mark=True)
+        bad = self.refresh_check(entries, certs)
         for e in entries:
-            groups.setdefault(self.signer_of(e, certs), []).append(e)
+            if e.bundle_id in bad:
+                report.failed.append((e.name, bad[e.bundle_id]))
+                self.refresh_mark([e], "failed")
+            else:
+                groups.setdefault(self.signer_of(e), []).append(e)
         for signer, group in groups.items():
             if report.cancelled:
                 report.left(group, CANCELLED)
@@ -2575,8 +2584,8 @@ class App:
             try:
                 job = self.job(signer)
                 report.jobs.append(job)
-                if job.enterprise is not None:
-                    self.refresh_enterprise(job, group, report)
+                if job.certificate is not None:
+                    self.refresh_certificate(job, group, report)
                 else:
                     self.refresh_apple(job, group, report)
             except Cancelled:
@@ -2596,8 +2605,11 @@ class App:
                 report.notes.append(self.finish(job))
             except Cancelled:
                 report.cancelled = True
-        log("refresh: %s" % report.line("en"))
+        log("refresh: %s" % report.line())
         if report.failed:
+            # One app alone: its own words, as the pill's tap has always said.
+            if len(entries) == 1 and len(report.failed) == 1:
+                raise TaskError(report.failed[0][1])
             raise Summary(report.short_line(len(entries)))
         return report.short_line(len(entries))
 
@@ -2665,17 +2677,17 @@ class App:
         else:
             self.resign_all(job, [(e, plan[1]) for e, plan in slow] + more, report)
 
-    def refresh_enterprise(self, job, entries, report):
-        """With an enterprise certificate there is no profile to renew: apps
+    def refresh_certificate(self, job, entries, report):
+        """With an added certificate there is no profile to renew: apps
         signed with another certificate (an Apple ID's, when no one is
         signed in now) are signed again with it; the others last as long as
         its profile. One deleted on the device is forgotten, not installed
         again."""
         others = []
         for e in entries:
-            if e.cert_serial == job.enterprise.serial:
+            if e.cert_serial == job.certificate.serial:
                 # Its profile was renewed since: signed again with the new one.
-                if 0 < e.expires < job.enterprise.until(e.bundle_id, e.ids.values()) - 3600:
+                if 0 < e.expires < job.certificate.until(e.bundle_id, e.ids.values()) - 3600:
                     others.append((e, install.PROFILE_RENEWED))
                 else:
                     self.refresh_mark([e], "busy")
@@ -2864,7 +2876,7 @@ class App:
             origin = self.origin(e)
             found = []
             for a in self.i["catalog"]:
-                if (a["key"] != e.store_key) if e.store_key else (a["bundle_id"] != e.original_id):
+                if a["key"] != e.store_key:
                     continue
                 for v in a["versions"]:
                     if v["version"] == e.version and v["url"]:
@@ -2878,8 +2890,8 @@ class App:
         return same["url"] if same else e.origin
 
     def offer(self, e):
-        """The catalog's offer for an installed app: the same app from the same
-        source and channel (older records: the same download address)."""
+        """The catalog's offer for an installed app: the same app from the
+        same source and channel, by its store key alone."""
         with self.lock:
             origin = self.origin(e)
             if self.indexed is not self.i["catalog"]:
@@ -2888,19 +2900,12 @@ class App:
                 from . import modules
                 matches = [modules.on_offer().get(e.store_key)]
             else:
-                matches = [self.by_key.get(e.store_key)] if e.store_key else self.by_id.get(e.original_id, ())
+                matches = [self.by_key.get(e.store_key)] if e.store_key else []
             for a in matches:
-                if not a:
+                if not a or a["key"] != e.store_key:
                     continue
-                if e.store_key:
-                    if a["key"] != e.store_key:
-                        continue
-                    at = next((n for n, v in enumerate(a["versions"])
-                               if v["source_url"] == origin and v["channel"] == e.channel), None)
-                else:
-                    if a["bundle_id"] != e.original_id:
-                        continue
-                    at = next((n for n, v in enumerate(a["versions"]) if v["url"] == e.source_url), None)
+                at = next((n for n, v in enumerate(a["versions"])
+                           if v["source_url"] == origin and v["channel"] == e.channel), None)
                 if at is not None:
                     return a["key"], at, dict(a["versions"][at])
         return None
@@ -3017,7 +3022,7 @@ class App:
         return updated + lc
 
     def set_app_options(self, bundle_id, icon):
-        """My Apps › an app › Change icon, kept in its options (every
+        """Apps › an app › Change icon, kept in its options (every
         later signing applies it). Whether BariStore
         still has its IPA to sign it again now; nothing is downloaded for
         this."""
@@ -3269,7 +3274,15 @@ class App:
         """LiveContainer stores the certificate (JIT-less mode) from its
         livecontainer://certificate URL, the way SideStore hands it over."""
         lc = next((e for e in install.installed() if install.takes_certificate(e.kind)), None)
-        cert = self.signing_cert(lc.cert_serial if lc else "")
+        if lc is not None and install.shelf(lc) == "certificate":
+            # The certificate that signed it alone (ucoooa, 2026-12-27):
+            # another in its place would be stored and never work.
+            ent = certificates.load(lc.cert_serial)
+            if ent is None:
+                raise TaskError("Certificate deleted.")
+            cert = portal_mod.DevCert(ent.cert_der, ent.key, ent.serial, "")
+        else:
+            cert = self.signing_cert()
         self.step("Opening LiveContainer")
         if not self.give_certificate(cert):
             raise TaskError("LiveContainer did not open. Is it installed and trusted (Settings › General › VPN & Device "
@@ -3280,7 +3293,7 @@ class App:
 
     def check_self_update(self):
         """The newer build the branch BariStore updates from holds, if any:
-        My Apps › Updates shows BariStore then, with that version and the
+        Apps › Updates shows BariStore then, with that version and the
         one it has (E21)."""
         from . import update
         newer = update.newer_available()
@@ -3288,7 +3301,7 @@ class App:
             self.i["self_update"] = newer
 
     def load_app_ids(self):
-        """The team's App IDs for My Apps: each one's app, expiry, and how
+        """The team's App IDs for Apps: each one's app, expiry, and how
         many a free team has left."""
         apple = self.apple()
         team = self.team_checked(apple)
@@ -3341,10 +3354,10 @@ class App:
         return "Certificate revoked."
 
     def signing_cert(self, serial=""):
-        """The certificate BariStore signs with: the enterprise certificate
+        """The certificate BariStore signs with: the added certificate
         with this serial, else the Apple ID's (made when there is none), else
-        the first enterprise certificate when no one is signed in."""
-        certs = enterprise.load_all()
+        the first added certificate when no one is signed in."""
+        certs = certificates.load_all()
         ent = next((c for c in certs if c.serial == serial), None) or \
             (certs[0] if certs and not self.signed_in() else None)
         if ent is not None:
@@ -3420,21 +3433,6 @@ class App:
         bundle_id = e.bundle_id
         chosen = script or state.settings()["jit_scripts"].get(bundle_id)
         s = self.jit_device()
-        if not e.jit_read and not chosen and os.path.isfile(e.ipa_path):
-            # Signed by 1.3.2 or older: its code is read once now.
-            self.step("Reading %s" % e.name)
-            try:
-                found = sorted(bundle.jit_requests(e.ipa_path))
-            except bundle.BundleError as err:
-                log("jit: %s's code not read: %s" % (e.name, err))
-            else:
-                log("jit: %s asks for JIT as %s" % (e.name, " and ".join(found) or "no script"))
-                saved = install.installed()
-                for x in saved:
-                    if x.bundle_id == bundle_id:
-                        x.jit_requests, x.jit_read = found, True
-                install.save_installed(saved)
-                e.jit_requests = found
         script = jit.choose(e.name, bundle_id, e.jit_requests, self.facts, chosen, e.jit_read)
         return self._start_jit(s, bundle_id, e.name, script)
 
@@ -3573,7 +3571,15 @@ class App:
         s = self.device()
         try:
             self.step("Deleting")
-            services.uninstall(s, bundle_id)
+            try:
+                services.uninstall(s, bundle_id)
+            except Exception as e:
+                # Already deleted on the Home Screen: the record goes too
+                # (ucoooa, 2026-12-27), not a failure to tap again.
+                if not any(w in str(e).lower() for w in
+                           ("not installed", "no such", "does not exist", "not found", "unknown application")):
+                    raise
+                log("delete: %s is already gone from the device: its record is forgotten" % bundle_id)
         finally:
             self._close_session(s)
         entries = install.installed()
@@ -3735,8 +3741,8 @@ class App:
 
     # --- Setting ------------------------------------------------------------------------------------
 
-    def use_enterprise(self, p12_base64, password, profile_base64):
-        """Setup's "Use an enterprise certificate" and Setting › Signing ›
+    def add_certificate(self, p12_base64, password, profile_base64):
+        """Setup's "Use a certificate" and Setting › Signing ›
         Add a certificate: a .p12 and its profile, checked and kept beside
         the Apple ID and the other certificates."""
         with self.lock:
@@ -3744,46 +3750,46 @@ class App:
         if not udid:
             raise TaskError("Pair this device first.")
         try:
-            enterprise.save(base64.b64decode(p12_base64, validate=True), password,
+            certificates.save(base64.b64decode(p12_base64, validate=True), password,
                                   base64.b64decode(profile_base64, validate=True), udid)
         except ValueError:
             raise TaskError("The files were not received whole.")
-        except enterprise.EnterpriseError as e:
+        except certificates.CertificateError as e:
             raise TaskError(str(e))
         with self.lock:
-            self.i["setup"]["enterprise"] = [e.json() for e in enterprise.load_all()]
+            self.i["setup"]["certificates"] = [e.json() for e in certificates.load_all()]
         return "Certificate added."
 
     def certificate_file(self, kind, data_base64):
         """A file picked for a certificate, checked as it is picked (E10)."""
         try:
-            enterprise.checked_file(kind, base64.b64decode(data_base64, validate=True))
+            certificates.checked_file(kind, base64.b64decode(data_base64, validate=True))
         except ValueError:
             raise TaskError("The file was not received whole.")
-        except enterprise.EnterpriseError as e:
+        except certificates.CertificateError as e:
             raise TaskError(str(e))
 
     def certificate_archive(self, data_base64):
         """Add a certificate from a .zip: its one .p12 and one profile, handed
         back to fill the page's two rows; the password is still typed there."""
         try:
-            p12_name, p12_data, profile_name, profile = enterprise.unpack_archive(
+            p12_name, p12_data, profile_name, profile = certificates.unpack_archive(
                 base64.b64decode(data_base64, validate=True))
         except ValueError:
             raise TaskError("The file was not received whole.")
-        except enterprise.EnterpriseError as e:
+        except certificates.CertificateError as e:
             raise TaskError(str(e))
         return {"p12": base64.b64encode(p12_data).decode(), "p12_name": p12_name,
                 "profile": base64.b64encode(profile).decode(), "profile_name": profile_name}
 
-    def stop_enterprise(self, serial):
+    def remove_certificate(self, serial):
         """Forgets one certificate; the apps it signed stay until its profile
         expires (or are signed again by the Apple ID at a refresh)."""
         if serial:
             self.hide_names()
-            enterprise.forget(serial)
+            certificates.forget(serial)
         with self.lock:
-            self.i["setup"]["enterprise"] = [e.json() for e in enterprise.load_all()]
+            self.i["setup"]["certificates"] = [e.json() for e in certificates.load_all()]
 
     def hide_names(self):
         from . import doctor
@@ -3913,7 +3919,7 @@ SIGNING_WORDS = ("verif", "entitlement", "identifier", "profile", "signature", "
 
 
 def label_app_ids(ids, apps, entries, team=""):
-    """What My Apps says about each App ID. An app installed under a typed
+    """What Apps says about each App ID. An app installed under a typed
     identifier is named as the App ID, "used by" the app; its
     extensions' App IDs, made under that App ID, are named as the app,
     "created under" the App ID. A free App ID under another says which."""

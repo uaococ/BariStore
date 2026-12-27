@@ -2,7 +2,7 @@
 
 BariStore does on one iPhone or iPad what sideloading tools do from a computer: it pairs with the device, signs
 apps with your Apple ID (or a certificate) and installs them. This is the uaococ/BariStore fork, based on
-BariStore 1.6.7: Simplified Chinese only, black and white, three tabs (Source, Apps, Setting), no
+BariStore 1.7.1 (this fork adds its own build number): Simplified Chinese only, black and white, three tabs (Source, Apps, Setting), no
 preloaded source, and no official workflows running for it. It runs in
 [a-Shell](https://apps.apple.com/app/id1473805438)'s own Python 3.13. Pairing in detail:
 [pairing.md](pairing.md); the Shortcuts: [shortcut.md](shortcut.md).
@@ -256,7 +256,7 @@ work is done.
 - **A certificate instead** (Setting › Certificates, or a link): a .p12 and its
   .mobileprovision, an enterprise one or another.
   BariStore checks they belong together, are not expired and cover this device, then signs every app with that
-  profile and its entitlements, asking Apple nothing (`enterprise.py`). Each profile signs every app under
+  profile and its entitlements, asking Apple nothing (`certificates.py`). Each profile signs every app under
   its own identifier with the profile's application-identifier, as Feather and zsign do. Apps last as long
   as the profile; Refresh all only signs again apps that an Apple ID's certificate signed before: they are
   installed anew beside their old copy, which you delete.
@@ -321,8 +321,8 @@ A free Apple ID's profiles last 7 days. **Refresh all** (at the Apple ID group i
 
 - **Sources** are AltStore-format JSON files, beta tracks included. No source is preloaded
   (ucoooa, 2026-12-26): a fresh install has none and the user adds their own; a list the user
-  already has is never added to or taken from. There is no hourly-generated BariStore source. A source's news and featured-apps list are ignored: Source is one
-  list, every app in the sources' own order. Icons are made small (Pillow) and kept; screenshots are not shown (ucoooa, 2026-12-26).
+  already has is never added to or taken from. There is no hourly-generated BariStore source. A source's news, featured-apps list and screenshots are ignored: Source is one
+  list, every app in the sources' own order. Icons are made small (Pillow) and kept.
 - **Setting › Sources:** add one (it is read first: one that does not answer or is no AltSource is not added),
   import up to 500 at once (pasted, or a TXT or JSON file; each read first), export them as a list, drag them into
   your order, and swipe one to turn it off (kept, not read, its apps hidden) or remove it. When a-Shell cannot reach the internet at all, Sources and Source say so
@@ -427,7 +427,7 @@ closes the new one.
 ## Where things are kept
 
 Everything stays in a-Shell's Documents folder, in `~/Documents/.baristore`, which the Files app does not show: the
-pairing record, the Apple session, the signing key and certificate (or the enterprise certificate and profile,
+pairing record, the Apple session, the signing key and certificate (or the added certificate and profile,
 in `enterprise/`), the list of installed apps and their App IDs,
 the sources, the settings, the kept IPAs, the picture cache, LiveContainer's apps as last read (`lc-apps.json`,
 their icons in `lc-icons/`), your imported JIT scripts (`jit-scripts/`), the log, and BariStore itself (`app/`). The command

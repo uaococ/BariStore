@@ -45,18 +45,18 @@ function openLink(l) {
     return;
   }
   if (l.choices) { chooseApp(l); return; }
-  if (l.kind === "app") { done(); linkTo("featured", [appPage(l.key, l.version, l.offer)]); return; }
+  if (l.kind === "app") { done(); linkTo("source", [appPage(l.key, l.version, l.offer)]); return; }
   if (l.kind === "ipa") { done(); ipaFromLink(l.url); return; }
   if (l.kind === "certificate") {
     done();
-    linkTo("options", [{ kind: "enterprises" }, { kind: "enterprise", p12: l.p12, p12Name: l.p12_name, profile: l.profile,
+    linkTo("setting", [{ kind: "certificates" }, { kind: "certificate_add", p12: l.p12, p12Name: l.p12_name, profile: l.profile,
       profileName: l.profile_name, team: l.team }]);
     return;
   }
   if (l.have) {
     done();
-    if (l.kind === "sourceapp") linkTo("featured", [appPage(l.key, l.version, l.offer)]);
-    else linkTo("options", [{ kind: "sources" }, { kind: "source", url: l.have }]);
+    if (l.kind === "sourceapp") linkTo("source", [appPage(l.key, l.version, l.offer)]);
+    else linkTo("setting", [{ kind: "sources" }, { kind: "source", url: l.have }]);
     return;
   }
   // A source not in the list: read already, asked for by its own name (E9); with its app's name (E13), or which of
@@ -67,8 +67,8 @@ function openLink(l) {
     if (!r.ok) { toast(r.message, true); return; }
     await loadCatalog();
     toast(t("{0} added.", r.message));
-    if (l.kind === "sourceapp" && r.key) linkTo("featured", [appPage(r.key, r.version, r.offer)]);
-    else linkTo("options", [{ kind: "sources" }, { kind: "source", url: r.url }]);
+    if (l.kind === "sourceapp" && r.key) linkTo("source", [appPage(r.key, r.version, r.offer)]);
+    else linkTo("setting", [{ kind: "sources" }, { kind: "source", url: r.url }]);
   };
   if (l.names) {
     ask({ link: l.id, title: t("Add {0}?", l.name), message: t("It has more than one app with this identifier. Which one should open?"),
@@ -85,7 +85,7 @@ function openLink(l) {
 function chooseApp(l) {
   const done = () => linkDone(l.id);
   ask({ link: l.id, title: t("Which app?"), message: t("More than one app has this identifier."), cancel: done,
-    picks: l.choices.map((c) => () => { done(); linkTo("featured", [appPage(c.key, c.version, c.offer)]); }),
+    picks: l.choices.map((c) => () => { done(); linkTo("source", [appPage(c.key, c.version, c.offer)]); }),
     html: () => `<div class="signers">${l.choices.map((c, i) => `<button class="signer" onclick="picked(${i})">${iconHtml(appOf(c.key) || { name: c.app })}
       <div class="grow"><div class="b ell" dir="auto">${esc(c.app)}</div><div class="muted small ell" dir="auto">${esc(c.source)}</div></div></button>`).join("")}</div>` });
 }

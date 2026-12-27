@@ -26,7 +26,8 @@ async function login() {
   if (!email || !password) { toast("Enter your Apple ID email and password.", true); return; }
   signingIn = true;
   letFocusGo();
-  try { await actShown("login", { email, password }); } finally { signingIn = false; }
+  render();
+  try { await actShown("login", { email, password }); } finally { signingIn = false; render(); }
 }
 /** The Anisette server row, the one way it is shown (ucoooa, 2026-12-26): the
  *  chosen server's own address, or Automatic when none is chosen. */
@@ -62,7 +63,7 @@ VIEWS.account = () => {
         onkeydown="if(event.key==='Enter')login()"></div>
     <div class="foot" style="padding-left:16px;padding-right:16px">${t("Your password stays on this device and is never saved.")}</div>
     <div class="card ics" style="margin-top:20px">${anisetteRow()}</div>
-    <div class="btns"><button class="btn" onclick="login()">${t("Sign in")}</button></div>`);
+    <div class="btns"><button class="btn" ${signingIn ? "disabled" : ""} onclick="login()">${t(signingIn ? "Signing in…" : "Sign in")}</button></div>`);
 };
 
 // ---------------------------------------------------------------- the anisette server (Setting)
@@ -145,10 +146,10 @@ function removeAnisette(url) {
   actShown("anisette_remove", { url });
 }
 
-// ---------------------------------------------------------------- an enterprise certificate (Setting)
+// ---------------------------------------------------------------- an added certificate (Setting)
 /** Its .p12 (and password) and its .mobileprovision. Nothing goes to Apple. */
-OPEN.enterprise = (p) => Object.assign(p, { archiveName: "", p12: "", p12Name: "", profile: "", profileName: "", pass: "", ...p });
-VIEWS.enterprise = (p) => {
+OPEN.certificate_add = (p) => Object.assign(p, { archiveName: "", p12: "", p12Name: "", profile: "", profileName: "", pass: "", ...p });
+VIEWS.certificate_add = (p) => {
   const file = (key, label, accept, icon) => `<button class="li tap" onclick="pickCertificateFile('${key}', '${accept}')">
       ${icon}<div class="grow"><div>${label}</div><div class="muted small ell">${esc(p[key + "Name"] || t("Not chosen"))}</div></div>
       ${p[key] || p[key + "Name"] && key === "archive" ? ic("check", "check") : `<span class="get">${t("Choose")}</span>`}</button>`;
@@ -166,7 +167,7 @@ function pickCertificateFile(key, accept) {
       : await act("certificate_file", { kind: key, data });
     if (!r.ok) { toast(r.message, true); return; }
     const q = cur();
-    if (q.kind !== "enterprise") return;
+    if (q.kind !== "certificate_add") return;
     if (key === "archive") {
       q.archiveName = name;
       q.p12 = r.p12; q.p12Name = r.p12_name;
@@ -181,7 +182,7 @@ function pickCertificateFile(key, accept) {
 async function useEnterprise() {
   const p = cur();
   if (!p.p12 || !p.profile) { toast("Choose the .p12 and the profile.", true); return; }
-  const r = await act("enterprise", { p12: p.p12, password: p.pass || "", profile: p.profile });
+  const r = await act("certificate_add", { p12: p.p12, password: p.pass || "", profile: p.profile });
   if (!r.ok) { toast(r.message, true); return; }
   goBack();
   toast(r.message);

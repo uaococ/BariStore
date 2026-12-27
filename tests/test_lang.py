@@ -60,7 +60,7 @@ class Catalogs(unittest.TestCase):
         # Owner, 2026-12-23: no language row, the page always speaks zh;
         # 2026-12-24: the other catalogs are gone, zh alone stays.
         self.assertNotIn("const LANGUAGES", page())
-        self.assertIn('return "zh";', page())
+        self.assertIn("lang/zh.json", page())
         self.assertEqual(set(self.catalogs), {"zh"})
 
     def test_every_text_of_the_page(self):
@@ -72,7 +72,7 @@ class Catalogs(unittest.TestCase):
                 self.assertNotIn(k, keys, "a count goes through plural(): %s" % k)
 
     def test_app_id_notes(self):
-        """The tags My Apps and the Reuse list put by App IDs (app.label_app_ids), through tr()."""
+        """The tags Apps and the Reuse list put by App IDs (app.label_app_ids), through tr()."""
         with open(os.path.join(ROOT, "baristore", "app.py"), encoding="utf-8") as f:
             src = f.read()
         body = src[src.index("def label_app_ids"):src.index("def save_team")]
@@ -218,7 +218,7 @@ class Catalogs(unittest.TestCase):
                     and s not in known and not any(p.match(s) for p in shaped)]
 
         found, left = 0, []
-        for name in ("app", "store", "update", "links", "enterprise", "devices"):
+        for name in ("app", "store", "update", "links", "certificates", "devices"):
             with open(os.path.join(ROOT, "baristore", name + ".py"), encoding="utf-8") as f:
                 tree = ast.parse(f.read())
             texts = []
@@ -251,7 +251,6 @@ class Answers(unittest.TestCase):
         with patch.object(app.install, "installed", return_value=[]):
             report = app.Report()
             report.ok = ["a", "b"]
-            self.assertEqual(texts.language(), "zh")
             self.assertEqual(report.line(), "已刷新 2 个 App。")
 
     def test_in_the_page_language(self):
@@ -264,8 +263,6 @@ class Answers(unittest.TestCase):
                                                        "Updating UTM", "Something else")],
                          ["LiveContainer installed", "Pairing file sent", "BariStore updated", "UTM updated", "Something else"])
         self.assertEqual(app.ended("LiveContainer to LiveContainer", False), "Couldn't send LiveContainer to LiveContainer")
-        self.assertEqual(texts.sentences(failing, "Not on Wi-Fi. Join Wi-Fi and try again.", code="en"),
-                         "Couldn't refresh the apps. Not on Wi-Fi. Join Wi-Fi and try again.")
         self.assertEqual(texts.sentences(failing, "Not on Wi-Fi. Join Wi-Fi and try again."),
                          "无法刷新 App。未连接 Wi-Fi。请连接 Wi-Fi 后重试。")
         # Several keys in one text: the longest run of sentences that is a key, else the sentence alone.
@@ -280,7 +277,6 @@ class Answers(unittest.TestCase):
         self.assertEqual(texts.tr("Valid for 6 days."), "有效期 6 天。")
         self.assertEqual(texts.tr("JIT enabled for Dolphin"), "已为 Dolphin 启用 JIT")
         self.assertEqual(texts.sentences("Couldn't pair", "Cancelled."), "无法配对。已取消。")
-        self.assertEqual(texts.language(), "zh")
 
     def test_every_answer(self):
         with open(os.path.join(ROOT, "baristore", "main.py"), encoding="utf-8") as f:

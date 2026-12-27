@@ -75,9 +75,11 @@ class Options:
     exactly as typed, the Apple ID with the team appended. An older record's
     keep_id is read and ignored; entitlements: what a module asks of the main
     app's profile (True: it must grant it, False: it is left out);
-    file_access: show the app's folder in the system Files app
-    (UIFileSharingEnabled and LSSupportsOpeningDocumentsInPlace on the main
-    app, written as chosen either way: off removes what the IPA brought);
+    file_access: show the app's folder in the system Files app. True writes
+    UIFileSharingEnabled and LSSupportsOpeningDocumentsInPlace on the main
+    app and removes UISupportsDocumentBrowser; False removes all three, so
+    the folder does not show (ucoooa, 2026-12-26); None (a record from
+    before the switch) leaves the IPA's own keys as they are;
     keep_signature: a module's app installed as it is signed, by whom it is,
     with nothing of BariStore's in it; effects: 1.6's modules (modules.settle)."""
 
@@ -112,9 +114,7 @@ class Options:
     def of(cls, d):
         d = d if isinstance(d, dict) else {}
         text = lambda k: d.get(k) if isinstance(d.get(k), str) else ""
-        # A record from before the two switches were split: Remove extensions
-        # took the watch app with it, so it still does until saved anew.
-        watch = d.get("remove_watch") is True if "remove_watch" in d else d.get("remove_extensions") is True
+        watch = state.remove_watch_of(d)
         return cls(d.get("remove_extensions") is True, d.get("increased_memory") is True, text("icon"), text("copy"),
                    d.get("main_profile") is True, text("rename"), d.get("effects"), text("custom_bundle_id"),
                    d.get("entitlements"), d.get("keep_signature") is True, watch, d.get("file_access") if isinstance(d.get("file_access"), bool) else None)
@@ -171,13 +171,43 @@ class Installed:
         return Installed(**d)
 
     def shown_icon(self):
-        """The icon My Apps shows: the one the app on the device has."""
+        """The icon Apps shows: the one the app on the device has."""
         return icons.custom_icon_url(self.custom_icon) if self.custom_icon else self.icon_url
 
     def signing_options(self):
         """The options the app is signed with again (an update, a full
         refresh): its own, and Increased Memory Limit kept once it has it."""
         return self.options.but(increased_memory=self.options.increased_memory or self.increased_memory)
+
+
+def shelf(entry):
+    """Which shelf an installed app is on, the one judgment of it
+    (ucoooa, 2026-12-27): "signed" for one installed as it came signed
+    (keep_signature, whatever its mark says), else "apple" by the record's
+    signed_by_id mark, else "certificate" (no mark: a certificate's)."""
+    if entry.options.keep_signature:
+        return "signed"
+    return "apple" if entry.signed_by_id else "certificate"
+
+
+def signer(entry):
+    """What signs an installed app again, by shelf alone: "none" as it came
+    signed, "apple" the Apple ID, else its own certificate's serial."""
+    return {"signed": "none", "apple": "apple"}.get(shelf(entry), entry.cert_serial)
+
+
+def is_livecontainer(entry):
+    """LiveContainer by the last segment of its Bundle ID or original
+    identifier being "livecontainer" (ucoooa, 2026-12-24), or by kind."""
+    return entry.kind in (LIVECONTAINER, LIVECONTAINER_SIDESTORE) or any(
+        (i or "").rsplit(".", 1)[-1].lower() == "livecontainer"
+        for i in (entry.bundle_id, entry.original_id))
+
+
+def sort_key(entry):
+    """Apps in the order they are shown and refreshed (ucoooa, 2026-12-26):
+    LiveContainer first in the Apple ID shelf, the rest by name alone."""
+    return (shelf(entry) != "apple" or not is_livecontainer(entry), entry.name.casefold())
 
 
 def _identifier_shape(typed):
@@ -231,10 +261,6 @@ def has_sidestore_framework(ipa):
                for p in ipa.files)
 
 
-def guess_kind(e):
-    """The kind of an entry recorded before kinds were."""
-    return kind_for(e.original_id, "SideStore" in e.name or "SideStore" in e.source_url)
-
 
 def takes_certificate(kind):
     """Whether apps of `kind` keep a certificate of their own for JIT-less
@@ -258,17 +284,6 @@ def installed():
             e = Installed(**json.loads(json.dumps(d)))      # its own copy: the file's value is kept (state.read_json)
             if not e.bundle_id:
                 continue                                    # no record of an app (M11: another build's file)
-            if e.ipa_path and not os.path.isfile(e.ipa_path):
-                # An update of a-Shell or a restore can give its folder another path.
-                here = os.path.join(state.path("ipas"), os.path.basename(e.ipa_path))
-                e.ipa_path = here if os.path.isfile(here) else e.ipa_path
-            if not e.kind:
-                e.kind = guess_kind(e)
-            # BariStore's source offers what came from its picks and from a retired default (1.4.3): their updates
-            # come from there, its stable releases as a source's ("stable" was the picks').
-            if e.origin and (store.is_own(e.origin) or store.address(e.origin) in map(store.address, store.RETIRED)):
-                e.origin = store.OWN
-                e.channel = "" if e.channel == "stable" else e.channel
             out.append(e)
     return out
 
@@ -500,7 +515,7 @@ def chain_for(leaf_info):
 def read_ipa(ipa_path, opts, team, status, progress):
     """The IPA read and changed as the options say (extensions removed, a
     LiveContainer copy, the user's icon): it and its main app. Shared with
-    the enterprise certificate's signing."""
+    the added certificate's signing."""
     started = time.monotonic()
     status("Reading the app")
     shown = [-1]

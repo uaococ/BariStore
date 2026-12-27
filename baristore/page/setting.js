@@ -1,9 +1,9 @@
 "use strict";
-// ---------------------------------------------------------------- options
-function confirmEnterpriseStop(serial) {
+// ---------------------------------------------------------------- setting
+function confirmCertificateRemove(serial) {
   ask({ title: "Remove the certificate?", message: "BariStore forgets it. Apps it signed stay until its profile expires.",
     ok: "Remove", danger: true, run: async () => {
-      const r = await actShown("enterprise_stop", { serial });
+      const r = await actShown("certificate_remove", { serial });
       if (r.ok) toast(t("Certificate removed."));
     } });
 }
@@ -17,7 +17,7 @@ function accountCard() {
   const avatar = st.signed_in && initials ? `<span class="avatar">${esc(initials)}</span>` : `<span class="avatar" style="background:var(--track);color:var(--muted)">${ic("person")}</span>`;
   // The account holder's name large, the email under it (owner, 1.4.0-alpha.2); the email and the team without a name.
   const [name, sub] = !st.signed_in ? [t("Apple ID"), t("Not signed in.")] : st.name ? [st.name, st.email] : [st.email, st.team_name || st.team || "Apple ID"];
-  // As far under the title as My Apps' Updates (owner, 1.4.0-alpha.3: Setting's card sat closer).
+  // As far under the title as Apps' Updates (owner, 1.4.0-alpha.3: Setting's card sat closer).
   return `<div class="card" style="margin-top:6px"><button class="acct" onclick="push({kind:'account'})">${avatar}<div class="grow"><div class="b ell" style="font-size:19px" dir="auto">${esc(name)}</div>
     <div class="muted small ell" dir="auto">${esc(sub)}</div></div>${chev()}</button></div>`;
 }
@@ -45,7 +45,9 @@ async function updateSelf() {
   render();
   const r = await act("update");
   if (!r.ok) {
-    selfCheck = { state: "error", kind: "update", message: r.message };
+    // Busy with another task is not a failed update (ucoooa, 2026-12-27).
+    selfCheck = /busy/i.test(r.message || "") ? null
+      : { state: "error", kind: "update", message: r.message };
     toast(r.message, true);
     render();
   }
@@ -78,12 +80,12 @@ function selfUpdateRow() {
       <span class="val selfval goodval">${t("Up to date")}</span></button>`;
   return `<button class="li tap" onclick="checkSelf()">${icon}${title}</button>`;
 }
-VIEWS.home_options = () => {
+VIEWS.home_setting = () => {
   const st = S.setup, set = S.settings;
   return `<div class="large"><h1>Setting</h1></div>${accountCard()}
     <div class="card ics" style="margin-top:14px">
       ${navRow("push({kind:'sources'})", sq("layers"), t("Sources"), C.sources.filter((s) => !s.off).length)}
-      ${navRow("push({kind:'enterprises'})", sq("cert"), t("Certificates"), st.enterprise.length || "")}
+      ${navRow("push({kind:'certificates'})", sq("cert"), t("Certificates"), st.certificates.length || "")}
       ${navRow("push({kind:'pairing'})", sq("link"), t("Pairing and loopback"), (st.paired || st.classic_paired) ? esc(st.device_name || t("Paired")) : t("Not paired"))}
       ${navRow("push({kind:'install'})", sq("sliders"), t("Install options"))}
       ${navRow("push({kind:'modules'})", sq("puzzle"), t("Modules"), activeModules().length || "")}
@@ -100,17 +102,17 @@ VIEWS.home_options = () => {
 /** Setting › Certificates (owner, 2026-12-25): the + at the top right adds one (Source's own +);
  *  each certificate is one large card of its six facts, swiped whole to remove it. No list page,
  *  no detail page, no extension-profile or remove buttons. */
-VIEWS.enterprises = () => {
+VIEWS.certificates = () => {
   const line = (k, v) => `<div class="li"><span class="grow t">${k}</span><span class="val ell" dir="auto">${esc(v)}</span></div>`;
   const copyLine = (k, v, shown = v) => `<button class="li tap copyline" data-v="${esc(v)}" onclick="copyValue(this.dataset.v)"><span class="t copyk">${k}</span>
       <span class="val" dir="auto">${esc(shown)}</span></button>`;
   const middle = (v) => v.length <= 24 ? v : v.slice(0, 12) + "…" + v.slice(-11);
-  const cards = S.setup.enterprise.map((c) => `<div class="card"><div class="swipe${openSwipe === c.serial ? " open" : ""}" data-url="${esc(c.serial)}" style="--aw:88px">
-    <div class="rowacts"><button class="del" tabindex="-1" aria-label="${t("Remove")}" data-serial="${esc(c.serial)}" onclick="confirmEnterpriseStop(this.dataset.serial)"><span>${t("Remove")}</span></button></div>
+  const cards = S.setup.certificates.map((c) => `<div class="card"><div class="swipe${openSwipe === c.serial ? " open" : ""}" data-url="${esc(c.serial)}" style="--aw:88px">
+    <div class="rowacts"><button class="del" tabindex="-1" aria-label="${t("Remove")}" data-serial="${esc(c.serial)}" onclick="confirmCertificateRemove(this.dataset.serial)"><span>${t("Remove")}</span></button></div>
     <div class="slide">${copyLine(t("Serial"), c.serial, middle(c.serial))}${copyLine(t("Bundle ID"), c.app_id)}${copyLine(t("Team ID"), c.team)}
       ${copyLine(t("Team"), c.team_name)}${copyLine(t("Type"), c.type || "")}
       ${line(t("Until"), dateText(c.expires, true))}</div></div></div>`).join("");
-  const plus = `<button class="circ addplus" onclick="push({kind:'enterprise'})" aria-label="${t("Add a certificate")}">${ic("plus")}</button>`;
+  const plus = `<button class="circ addplus" onclick="push({kind:'certificate_add'})" aria-label="${t("Add a certificate")}">${ic("plus")}</button>`;
   return pageHtml(t("Certificates"), `${cards}
     ${foot(t("Sign apps with a certificate you have, beside or instead of an Apple ID. Install asks which signs."))}`, plus);
 };

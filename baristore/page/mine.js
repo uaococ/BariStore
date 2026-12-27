@@ -31,19 +31,30 @@ function pillState(i) {
   if (task.action === "update_app" && task.app === i.bundle_id) return { task, state: "busy" };
   return null;
 }
+const pillAsked = new Set();
+async function pillAct(id, action, extra) {
+  if (pillAsked.has(id)) return;
+  pillAsked.add(id); render();
+  const r = await act(action, { bundle_id: id, ...extra });
+  pillAsked.delete(id);
+  if (!r.ok) toast(r.message, true);
+  render();
+}
 function mineRow(i) {
   const left = appLeft(i);
   const update = (S.updates || []).find((u) => u.bundle_id === i.bundle_id);
   const busy = pillState(i);
   const updating = busy?.task.action === "update_app";
-  const pill = busy?.state === "busy"
+  const pill = pillAsked.has(i.bundle_id) && !busy
+    ? `<button class="get ${update ? "upd" : `days ${left ? left.cls : ""}`} busy" disabled><span class="capspin"></span><span>${t(update ? "Updating…" : "Refreshing…")}</span></button>`
+    : busy?.state === "busy"
     ? `<button class="get ${updating ? "upd" : `days ${left ? left.cls : ""}`} busy" aria-label="${t(updating ? "Updating apps" : "Refreshing…")}" disabled>
         <span class="fillbar" style="width:${taskPct(busy.task)}%"></span><span class="capspin"></span></button>`
     : busy?.state === "waiting"
     ? `<button class="get days waiting ${left ? left.cls : ""}" aria-label="${t("Refreshing…")}" disabled>${left ? esc(left.pill) : t("Refresh")}</button>`
     : update
     ? `<button class="get upd" data-id="${esc(i.bundle_id)}" data-offer="${esc(update.offer)}" data-name="${esc(i.name)}"
-        aria-label="${t("Update")}" onclick="event.stopPropagation();haptic();actShown('update_app',{bundle_id:this.dataset.id,name:this.dataset.name,offer:this.dataset.offer})">${t("Update")}</button>`
+        aria-label="${t("Update")}" onclick="event.stopPropagation();pillAct(this.dataset.id,'update_app',{name:this.dataset.name,offer:this.dataset.offer})">${t("Update")}</button>`
     : i.options.keep_signature
     ? (left ? `<span class="get days ${left.cls}">${esc(left.pill)}</span>` : "")
     : `<button class="get days ${left ? left.cls : ""}" data-id="${esc(i.bundle_id)}" data-name="${esc(i.name)}"
@@ -51,7 +62,7 @@ function mineRow(i) {
   return `<button class="rowopen">${iconHtml(i)}<div class="grow approw"><div class="ell b" dir="auto">${esc(i.name)}</div>
     <div class="ell small verline${update ? " updline" : " muted"}">${update ? t("New version found: {0}", ver(update.to)) : ver(i.version)}</div></div></button>${pill}`;
 }
-function refreshApp(id, name) { haptic(); act("refresh", { bundle_id: id, name }).then((r) => { if (!r.ok) toast(r.message, true); }); }
+function refreshApp(id, name) { pillAct(id, "refresh", { name }); }
 /** Refresh all says so at once (ucoooa, 2026-12-26): the words change and the button stops taking taps
  *  in the tap itself, before BariStore's task state comes back; from then the task carries it (the
  *  shelf below), and its end, or the ask refused, brings "Refresh all" back. `act` answers when the
@@ -72,7 +83,7 @@ VIEWS.home_apps = (p) => {
   const byName = (a, b) => a.name.localeCompare(b.name);
   const list = (S.installed || []).slice().sort(byName);
   // Two shelves (owner, 2026-12-24): the Apple ID's apps above, a
-  // certificate's below (the record's signer: an enterprise serial,
+  // certificate's below (the record's signer: an certificate serial,
   // else the Apple ID, as the detail pill tells them apart), each by name
   // alone (ucoooa, 2026-12-26); an empty shelf is not
   // shown. Refresh all sits at the Apple ID shelf's right and refreshes
@@ -113,7 +124,7 @@ VIEWS.home_apps = (p) => {
 let pull = null, checkingUpdates = false;
 const PULL_AT = 64;
 function pullLayer() {
-  return (tab === "apps" || tab === "featured" || tab === "options") && stack().length === 1 && cur().kind === "home" && !overlayParts() && !exitOpen && !closed
+  return (tab === "apps" || tab === "source" || tab === "setting") && stack().length === 1 && cur().kind === "home" && !overlayParts() && !exitOpen && !closed
     ? topLayer() : null;
 }
 function pullShow(layer, dy, spinning) {
@@ -160,7 +171,7 @@ function pullEnd() {
   if (g.dy < PULL_AT) { pullShow(g.layer, 0); return; }
   checkingUpdates = true;
   pullShow(g.layer, PULL_AT, true);
-  (g.tab === "featured" ? refreshSources() : g.tab === "options" ? checkSelf() : checkUpdates()).finally(() => {
+  (g.tab === "source" ? refreshSources() : g.tab === "setting" ? checkSelf() : checkUpdates()).finally(() => {
     checkingUpdates = false;
     if (g.layer.isConnected) pullShow(g.layer, 0);
   });
@@ -239,7 +250,7 @@ function addLcLink(label = "", url = "", error = "") {
       <input class="field" id="lcname" inputmode="email" maxlength="80" placeholder="${t("Name (optional)")}" aria-label="${t("Name (optional)")}" value="${esc(label)}">`,
     ok: "Add", check: () => {
       label = $("#lcname").value.trim(); url = $("#lcurl").value.trim();
-      if (!url) $("#lcurl").focus();
+      if (!url) { toast("Enter the LiveContainer link.", true); $("#lcurl").focus(); }
       return !!url;
     },
     run: async () => {
@@ -369,7 +380,7 @@ function menuHtml(m) {
   const room = innerHeight - 24;
   let top = r.top + r.height + 8;
   if (top + height > room) top = Math.max(16, r.top - height - 8);
-  const left = Math.min(Math.max(12, document.documentElement.dir === "rtl" ? r.left + r.width - 250 : r.left + 8), innerWidth - 262);
+  const left = Math.min(Math.max(12, r.left + 8), innerWidth - 262);
   return `<div class="lift li" inert style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;display:flex">${mineRow(i)}</div>
     <div class="menu" style="left:${left}px;top:${top}px">${items.map((x) => x === "gap" ? '<div class="gap"></div>'
       : `<button class="${x[0] === "delete" ? "bad" : ""}" onclick="menuDo('${x[0]}')">${esc(x[1])}${ic(x[2])}</button>`).join("")}</div>`;

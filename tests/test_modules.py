@@ -482,7 +482,7 @@ class Modules(unittest.TestCase):
                                  for i in range(60)])
         row = b.model()["items"][0]
         self.assertEqual([a["bundle_id"] for a in row["offers"]], [a["bundleID"] for a in apps])
-        self.assertEqual(len(row["offers"][0]["screenshots"]), 8)
+        self.assertNotIn("screenshots", row["offers"][0])
         self.assertEqual(row["manifest"]["featured"][5], dict(bundleID=apps[5]["bundleID"], ipa=apps[5]["ipa"]))
         self.assertEqual(len(row["controls"]), 61)      # news is dropped in this fork
         with self.assertRaisesRegex(ValueError, "too big"):

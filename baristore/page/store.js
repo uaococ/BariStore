@@ -1,5 +1,5 @@
 "use strict";
-// ---------------------------------------------------------------- featured
+// ---------------------------------------------------------------- source
 const appOf = (key) => catalogApps().find((a) => a.key === key);
 function matches(a, q) {
   q = (q || "").trim().toLowerCase();
@@ -63,7 +63,7 @@ function searchedHome(q) {
   morph($("#homeresults"), homeResults(p));
   if (show) revealSection($("#homeresults .chiprow"));
 }
-VIEWS.home_featured = (p) => {
+VIEWS.home_source = (p) => {
   const apps = catalogApps();
   const head = `<div class="large"><h1>${t("Source")}</h1>
     <button class="circ addplus" onclick="addIpaMenu(this)" aria-label="${t("Add IPA")}">${ic("plus")}</button></div>
@@ -186,9 +186,9 @@ function installOptionsHtml(app, p) {
         noExt ? t("This app has no extensions") : t("Extensions share the main profile to save App IDs"),
         o.main_profile && !o.remove_extensions, o.remove_extensions || noExt || !S.setup.signed_in || info?.state !== "ok", sq("idc"))}
       ${toggleRow("opt:increased_memory",t("Increased Memory Limit"),t("More memory for emulators and LiveContainer."),
-        o.increased_memory, !S.setup.signed_in && !S.setup.enterprise.some(c=>c.memory && c.expires*1000>Date.now()) && !o.increased_memory, sq("cpu"))}
+        o.increased_memory, !S.setup.signed_in && !S.setup.certificates.some(c=>c.memory && c.expires*1000>Date.now()) && !o.increased_memory, sq("cpu"))}
       ${ours("rename", navRow("renameApp()", sq("idc"), t("Rename App"), esc(o.rename || app.name)))}
-      ${!S.setup.signed_in && !S.setup.enterprise.length ? "" :
+      ${!S.setup.signed_in && !S.setup.certificates.length ? "" :
         `<button class="li tap" onclick="changeBundleId()">${sq("idc")}<div class="grow"><div>${t("Change Bundle ID")}</div>
           <div class="muted small ell">${ver(o.custom_bundle_id || app.bundle_id)}</div></div>${chev()}</button>`}
       ${ours("icon", `<div class="li">${iconHtml(shown, "i30")}<div class="grow"><div>${t("App icon")}</div>
@@ -296,14 +296,14 @@ function tooOld(minOs) {
 function installTask(app) {
   const task = S?.task;
   if (!task || task.done || !IN_PLACE.has(task.action) || task.action.startsWith("refresh")) return null;
-  const mine = !task.app || task.app === app.key || task.app === app.bundle_id || task.app === app.name;
+  const mine = task.app === app.key || task.app === app.bundle_id || task.app === app.name;
   return mine ? task : null;
 }
 function cancelInstall() {
   ask({ title: t("Cancel the installation?"), ok: t("Cancel"), danger: true, run: () => cancelTask() });
 }
 function installButtons(app, lc) {
-  const certs = S.setup.enterprise, lcLink = hasLiveContainer(app), targets = moduleTargets(app);
+  const certs = S.setup.certificates, lcLink = hasLiveContainer(app), targets = moduleTargets(app);
   const task = installTask(app);
   const kinds = [];
   if (forTv(app, cur())) kinds.push(["tv", t("Install on Apple TV"), "installOnTv()"]);
@@ -317,7 +317,10 @@ function installButtons(app, lc) {
   else if (lcLink && !forTv(app, cur())) kinds.push(["lc", "LiveContainer", lc]);
   const active = !task ? "" : task.action.startsWith("lc_") ? (targets.length || appDevices(app).length ? "other" : "lc")
     : task.signer === "apple" ? "apple" : task.signer ? "cert" : kinds[0][0];
+  const asked = !task && cur().installAsked && (alertBox || Date.now() - cur().installAskedAt < 3000) ? cur().installAsked : null;
   return kinds.map(([kind, label, onclick]) => {
+    if (asked && kind === asked)
+      return `<button class="btn instbtn busy" disabled><span class="busyline"><span class="capspin"></span><span>${t("Installing…")}</span></span></button>`;
     if (task && kind === active) {
       const pct = taskPct(task);
       return `<button class="btn instbtn busy" aria-label="${t("Cancel")}" onclick="cancelInstall()">
@@ -326,7 +329,7 @@ function installButtons(app, lc) {
         <span class="busystep ell">${esc(shortStep(task))}</span></button>`;
     }
     const inner = kind === "other" ? moduleInstallInner(targets, lcLink) : `<span>${label}</span>`;
-    return `<button class="btn instbtn" onclick="${onclick}"${task ? " disabled" : ""}>${inner}</button>`;
+    return `<button class="btn instbtn" onclick="${onclick}"${task || asked ? " disabled" : ""}>${inner}</button>`;
   }).join("");
 }
 /** The installed copy a store app's page speaks for: the one with an update waiting,
@@ -360,9 +363,10 @@ function appBar(app, name) {
 /** Install the way the button said: a certificate (asked which, only with several), the Apple ID. */
 function installAs(kind) {
   const p = cur(), app = p.kind === "app" ? appOf(p.key) : p.ipa;
-  const go = (signer) => p.kind === "app" ? install(signer) : installLocal(signer);
+  const go = (signer) => { p.installAsked = kind || "cert"; p.installAskedAt = Date.now(); render();
+    if (p.kind === "app") install(signer); else installLocal(signer); };
   if (kind !== "cert") return go(kind);
-  const certs = S.setup.enterprise;
+  const certs = S.setup.certificates;
   if (certs.length < 2) return go(certs[0]?.serial || "");
   ask({ title: t("Certificates"), picks: certs.map((c) => () => go(c.serial)), html: () => signerRows(app) });
 }
@@ -413,13 +417,14 @@ function install(signer) {
   reviewInstall(a, o, signer, async () => {
     haptic();
     const r = await act("install", { key: a.key, version, offer, name: a.name, signer, ...o });
+    delete p.installAsked; render();
     if (!r.ok) toast(r.message, true);
   });
 }
 /** The certificates to choose from, only when there are several: team, Team ID and expiry, apps. */
 function signerRows(app) {
   const fact = (text, low) => `<span${low ? ' class="low"' : ""}>${esc(text)}</span>`;
-  const certs = S.setup.enterprise.map((c, n) => {
+  const certs = S.setup.certificates.map((c, n) => {
     const apps = (S.installed || []).filter((i) => i.signer === c.serial).length;
     return `<button class="signer" onclick="picked(${n})">${sq("cert")}<div class="grow">
       <div class="b ell" dir="auto">${esc(c.team_name)}</div><div class="muted small ell" dir="auto">${esc(c.team)} · ${esc(t("until {0}", dateText(c.expires, true)))}</div>
@@ -465,7 +470,7 @@ async function fetchIpa(url) {
   poll();
 }
 function ipaFromLink(url) {
-  linkTo("featured", [{ kind: "addipa", url }]);
+  linkTo("source", [{ kind: "addipa", url }]);
   fetchIpa(url);
 }
 let addedShown = 0;
@@ -550,6 +555,7 @@ function installLocal(signer) {
     haptic();
     taskIpa = { name: ipa.name, icon_url: ipa.icon_url, action: "install_local" };
     const r = await act("install_local", { path: ipa.path, name: ipa.name, url: ipa.url || "", signer, ...o });
+    delete p.installAsked; render();
     if (!r.ok) toast(r.message, true);
   });
 }

@@ -122,7 +122,7 @@ class Store(unittest.TestCase):
         self.assertTrue(not apps[0]["versions"][0]["warning"] and apps[0]["versions"][1]["warning"])
         self.assertEqual(apps[1]["versions"][0]["channel"], "")
 
-    def test_screenshots_in_every_format(self):
+    def test_screenshots_are_ignored(self):
         doc = {"apps": [
             {"name": "A", "bundleIdentifier": "a", "downloadURL": "https://x/a.ipa",
              "screenshots": ["https://s/1.png", {"imageURL": "https://s/2.png", "width": 1, "height": 2}]},
@@ -131,9 +131,7 @@ class Store(unittest.TestCase):
             {"name": "C", "bundleIdentifier": "c", "downloadURL": "https://x/c.ipa", "category": "Games",
              "screenshotURLs": ["https://s/old.png", "file:///etc/passwd"]}]}
         _, apps = store.parse_source(doc, SRC)
-        self.assertEqual(apps[0]["screenshots"], ["https://s/1.png", "https://s/2.png"])
-        self.assertEqual(apps[1]["screenshots"], ["https://s/phone.png", "https://s/pad.png"])
-        self.assertEqual(apps[2]["screenshots"], ["https://s/old.png"])
+        self.assertTrue(all("screenshots" not in a for a in apps))
         self.assertNotIn("category", apps[2])
 
     def test_reads_the_zip_directory(self):
@@ -290,8 +288,10 @@ class Store(unittest.TestCase):
                    install.Installed(bundle_id="com.x.T", store_key="com.x", origin="https://s", channel="stable")]
         install.save_installed(entries)
         try:
+            # No origin migration (ucoooa, 2026-12-27): records read as written.
             self.assertEqual([(e.origin, e.channel) for e in install.installed()],
-                             [(store.OWN, ""), (store.OWN, "nightly"), (store.OWN, ""), ("https://s", "stable")])
+                             [(entries[0].origin, "stable"), (entries[1].origin, "nightly"),
+                              (entries[2].origin, ""), ("https://s", "stable")])
         finally:
             os.remove(install.registry_path())
 
@@ -516,11 +516,11 @@ class Sources(unittest.TestCase):
         self.assertEqual([a["bundle_id"] for a in catalog], ["com.z.app", "com.a.app", "com.m.app"])
         self.assertEqual([v["source"] for v in catalog[0]["versions"]], ["a", "b"])
 
-    def test_featured_is_one_list_and_main_profile_always_shows(self):
+    def test_source_is_one_list_and_main_profile_always_shows(self):
         page = os.path.join(os.path.dirname(__file__), "..", "baristore", "page", "store.js")
         with open(page, encoding="utf-8") as f:
             src = f.read()
-        home = src[src.index("VIEWS.home_featured"):src.index("/** Search's status filter")]
+        home = src[src.index("VIEWS.home_source"):src.index("/** Search's status filter")]
         self.assertIn("batched(list, p, (a) => lockup(a))", src)   # homeResults, filtered in place
         self.assertIn("searchbox pill", home)
         self.assertNotIn("isInstalled", home)          # installed apps stay in the list, checked
@@ -546,7 +546,7 @@ class Sources(unittest.TestCase):
             self.assertIn(".dhead .vmeta { font-size: 13px;", f.read())
         with open(os.path.join(page, "core.js"), encoding="utf-8") as f:
             self.assertIn("const certName", f.read())   # no "iPhone Distribution: " shown
-        with open(os.path.join(page, "options.js"), encoding="utf-8") as f:
+        with open(os.path.join(page, "setting.js"), encoding="utf-8") as f:
             options = f.read()
         # Bundle ID, Team ID, Team, Type (owner, 2026-12-23), no copy icon on any of them.
         self.assertIn('copyLine(t("Bundle ID"), c.app_id)}${copyLine(t("Team ID"), c.team)}', options)
@@ -644,16 +644,12 @@ class Install(unittest.TestCase):
         install.save_installed([])
 
     def test_kinds_of_old_entries(self):
+        # No kind on the record is no kind (ucoooa, 2026-12-27: old-record guessing is gone);
+        # LiveContainer is known by its identifier alone.
         e = install.Installed(bundle_id="com.kdt.livecontainer.T", original_id="com.kdt.livecontainer",
-                              name="LiveContainer", source_url="https://github.com/LiveContainer/LiveContainer/"
-                                                               "releases/download/nightly/LiveContainer.ipa")
-        self.assertEqual(install.guess_kind(e), install.LIVECONTAINER)
-        e.source_url = e.source_url.replace("LiveContainer.ipa", "LiveContainer+SideStore.ipa")
-        self.assertEqual(install.guess_kind(e), install.LIVECONTAINER_SIDESTORE)
-        e.original_id = "dev.whetstone.jitprobe"
-        self.assertEqual(install.guess_kind(e), "")
-        e.original_id = "com.rileytestut.AltStore.Beta"
-        self.assertEqual(install.guess_kind(e), "")
+                              name="LiveContainer")
+        self.assertEqual(e.kind, "")
+        self.assertTrue(install.is_livecontainer(e))
         self.assertTrue(not install.reads_pairing_file(install.LIVECONTAINER)
                         and install.reads_pairing_file(install.LIVECONTAINER_SIDESTORE))
 
@@ -878,7 +874,7 @@ class MainProfile(unittest.TestCase):
     def test_asked_when_ios_refuses_it(self):
         main = "com.a." + self.TEAM
         entry = install.Installed(name="A", bundle_id=main, ids={self.MAIN: main, self.WIDGET: main + ".widget"})
-        job = type("Job", (), {"enterprise": None, "cellular": False, "shared": [install.Shared(self.cert, [], [])]})()
+        job = type("Job", (), {"certificate": None, "cellular": False, "shared": [install.Shared(self.cert, [], [])]})()
         asked = []
 
         def store(answer):
@@ -960,7 +956,7 @@ class PairingStates(unittest.TestCase):
 
     def test_capsule_words_and_width(self):
         page = os.path.join(os.path.dirname(__file__), "..", "baristore", "page")
-        with open(os.path.join(page, "options.js"), encoding="utf-8") as f:
+        with open(os.path.join(page, "setting.js"), encoding="utf-8") as f:
             options = f.read()
         # Every capsule three words (ucoooa, 2026-12-25).
         for word in ('t("Checking")', 't("Paired")', 't("Not verified")',
@@ -1046,8 +1042,8 @@ class PairingStates(unittest.TestCase):
         # tap-row value rule, and a long value wraps, not ellipsises.
         self.assertIn(".li.tap.copyline > .val { flex: 1;", css)
         self.assertIn("text-align: end; overflow-wrap: anywhere;", css)
-        cert = options[options.index("VIEWS.enterprises"):options.index("async function copyValue")]
-        self.assertEqual(cert.count("copyLine(t("), 4)
+        cert = options[options.index("VIEWS.certificates"):options.index("async function copyValue")]
+        self.assertEqual(cert.count("copyLine(t("), 5)
         self.assertIn('line(t("Until")', cert)
         self.assertNotIn('class="val ell" dir="auto">${esc(v)}</span></button>', cert)
 
@@ -1570,7 +1566,7 @@ class Refreshes(unittest.TestCase):
         self.job.shared[0] = install.Shared(cert, [], ["a.TEAM", "b.TEAM", "c.TEAM"])
         a.job = lambda signer="": self.job
         a.finish = lambda job: ""
-        a.signer_of = lambda e, certs: "apple"
+        a.signer_of = lambda e: "apple"
         a.i["setup"].update(signed_in=True, team="TEAM")
         install.save_installed([install.Installed(bundle_id=i, original_id=i[:1], name=i[:1].upper(), version="1",
                                                   signed_by_id=True, team="TEAM",
@@ -1614,20 +1610,16 @@ class Refreshes(unittest.TestCase):
         a = self.app
         cert_app = install.Installed(bundle_id="x", name="X", cert_serial="E1", signed_by_id=False)
         id_app = install.Installed(bundle_id="y", name="Y", signed_by_id=True, team="TEAM")
-        with self.assertRaisesRegex(app_mod.TaskError, "Certificate deleted"):
-            a.refresh_check([cert_app], certs=[])
+        self.assertEqual(a.refresh_check([cert_app], certs=[]), {"x": "Certificate deleted."})
         ent = type("Ent", (), {"serial": "E1", "until": lambda self, main, ids: 1,
                                 "info": type("I", (), {"not_after": 1})()})()
-        with self.assertRaisesRegex(app_mod.TaskError, "Certificate expired"):
-            a.refresh_check([cert_app], certs=[ent])
+        self.assertEqual(a.refresh_check([cert_app], certs=[ent]), {"x": "Certificate expired."})
         ent.until = lambda main, ids: int(time.time()) + 86400
-        a.refresh_check([cert_app, id_app], certs=[ent])      # both stand: no refusal
+        self.assertEqual(a.refresh_check([cert_app, id_app], certs=[ent]), {})   # both stand
         a.i["setup"].update(signed_in=False)
-        with self.assertRaisesRegex(app_mod.TaskError, "Not signed in to Apple ID"):
-            a.refresh_check([id_app], certs=[ent])
+        self.assertEqual(a.refresh_check([id_app], certs=[ent]), {"y": "Not signed in to Apple ID."})
         a.i["setup"].update(signed_in=True, team="OTHER")
-        with self.assertRaisesRegex(app_mod.TaskError, "Apple ID changed"):
-            a.refresh_check([id_app], certs=[ent])
+        self.assertEqual(a.refresh_check([id_app], certs=[ent]), {"y": "Apple ID changed."})
 
     def test_free_profile_full_said_short(self):
         """iOS refusing a fourth free-profile app: said short, any other
@@ -1678,12 +1670,9 @@ class Refreshes(unittest.TestCase):
             self.app.refresh_sources()
 
     def test_one_line(self):
-        from baristore import main, texts
-        saved = texts.language
-        texts.language = lambda: "en"
-        self.addCleanup(setattr, texts, "language", saved)
+        from baristore import main
         self.app.resign = self.resigned("C")
-        report = "2 refreshed, 1 failed."
+        report = "已刷新 2 个，1 个失败。"
         with self.assertRaises(app_mod.Summary) as e:
             self.app.refresh_all()
         self.assertEqual(str(e.exception), report)
@@ -1694,53 +1683,42 @@ class Refreshes(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertFalse(main.ended(task, "Couldn't refresh the apps"))
         self.assertEqual(out.getvalue(), report + "\n", "a Shortcut gets the line alone")
-        # In the page's language, each part on its own: a reason in brackets too (S31).
-        texts.language = lambda: "zh"
-        self.assertTrue(self.run_task(lambda a: a.refresh_all())["error"].startswith("已刷新 2 个，1 个失败。"))
-        texts.language = lambda: "en"
         self.app.resign = self.resigned()
         task = self.run_task(lambda a: a.refresh_all())
-        self.assertEqual((task["error"], task["step"]), ("", "3 apps refreshed."))
+        self.assertEqual((task["error"], task["step"]), ("", "已刷新 3 个 App。"))
         install.save_installed([])
-        self.assertEqual(self.run_task(lambda a: a.refresh_all())["step"], "No apps to refresh.")
+        self.assertEqual(self.run_task(lambda a: a.refresh_all())["step"], "没有需要刷新的 App。")
 
     def test_missing_local_ipa_explains_why_it_was_needed(self):
-        from unittest.mock import patch
-        from baristore import texts
-        with patch.object(texts, "language", return_value="en"), self.assertRaises(app_mod.Summary) as error:
+        with self.assertRaises(app_mod.Summary) as error:
             self.app.refresh_all()
         line = str(error.exception)
-        self.assertEqual(line, "1 refreshed, 2 failed.")
+        self.assertEqual(line, "已刷新 1 个，2 个失败。")
 
     def test_certificate_apps_apart(self):
         """Refresh all is the Apple ID's apps alone (owner, 2026-12-24): a
         certificate's are not refreshed, waited on or counted."""
-        from baristore import texts
-        saved = texts.language
-        texts.language = lambda: "en"
-        self.addCleanup(setattr, texts, "language", saved)
+        from baristore import main
         ends = [0]
         ent = type("Ent", (), {"serial": "E1", "until": lambda self, main, ids: ends[0]})()
         entries = install.installed()
         entries[1].cert_serial = entries[2].cert_serial = "E1"
         entries[1].signed_by_id = entries[2].signed_by_id = False
         install.save_installed(entries)
-        self.app.signer_of = lambda e, certs: "E1" if e.cert_serial == "E1" else "apple"
-        saved_load = app_mod.enterprise.load_all
-        self.addCleanup(setattr, app_mod.enterprise, "load_all", saved_load)
-        app_mod.enterprise.load_all = lambda: [ent]
-        jobs = {"E1": app_mod.Job(None, (None, None), None, "udid", "iPhone", enterprise=ent)}
+        self.app.signer_of = lambda e: "E1" if e.cert_serial == "E1" else "apple"
+        saved_load = app_mod.certificates.load_all
+        self.addCleanup(setattr, app_mod.certificates, "load_all", saved_load)
+        app_mod.certificates.load_all = lambda: [ent]
+        jobs = {"E1": app_mod.Job(None, (None, None), None, "udid", "iPhone", certificate=ent)}
         self.app.job = lambda signer="": jobs.get(signer, self.job)
         task = self.run_task(lambda a: a.refresh_all())
-        self.assertEqual(task["step"], "Refreshed.")
+        self.assertEqual(task["step"], "已刷新。")
         self.assertEqual(set(task.get("apps") or {}), {"a.TEAM"}, "no certificate pill is touched")
-        texts.language = lambda: "zh"
-        self.assertEqual(self.run_task(lambda a: a.refresh_all())["step"], "已刷新。")
         # Its profile renewed for longer (the certificate added again): still
         # not Refresh all's business; its own pill (refresh) signs it again.
-        texts.language, ends[0], signed = lambda: "en", int(time.time()) + 90 * self.DAY, []
+        ends[0], signed = int(time.time()) + 90 * self.DAY, []
         self.app.resign = lambda job, e: signed.append(e.bundle_id)
-        self.assertEqual(self.run_task(lambda a: a.refresh_all())["step"], "Refreshed.")
+        self.assertEqual(self.run_task(lambda a: a.refresh_all())["step"], "已刷新。")
         self.assertEqual(signed, [])
         # One deleted on the device is forgotten, not installed again; another signer's record is not touched by it.
         signed.clear()
@@ -1748,18 +1726,14 @@ class Refreshes(unittest.TestCase):
         self.addCleanup(setattr, app_mod.services, "installed_apps", saved_apps)
         app_mod.services.installed_apps = lambda session: [{"CFBundleIdentifier": "c.TEAM"}]
         jobs["E1"].versions, report = None, app_mod.Report()
-        self.app.refresh_enterprise(jobs["E1"], [e for e in install.installed() if e.cert_serial == "E1"], report)
+        self.app.refresh_certificate(jobs["E1"], [e for e in install.installed() if e.cert_serial == "E1"], report)
         self.assertEqual((signed, report.gone), (["c.TEAM"], ["B"]))
         self.assertEqual([e.bundle_id for e in install.installed()], ["a.TEAM", "c.TEAM"])
-        self.assertEqual(texts.clauses("已刷新 1 个 App。", "有效期 1 天。", "zh"), "已刷新 1 个 App，有效期 1 天。")
-        self.assertEqual(texts.clauses("1 app refreshed.", "Valid for 1 day.", "en"),
-                         "1 app refreshed, valid for 1 day.")
+        from baristore import texts
+        self.assertEqual(texts.clauses("已刷新 1 个 App。", "有效期 1 天。"), "已刷新 1 个 App，有效期 1 天。")
 
     def test_cancel_between_apps(self):
-        from baristore import texts
-        saved = texts.language
-        texts.language = lambda: "en"
-        self.addCleanup(setattr, texts, "language", saved)
+        from baristore import main
         asked = []
 
         def resign(job, e):
@@ -1769,7 +1743,7 @@ class Refreshes(unittest.TestCase):
             self.app.step("Signing %s" % e.name)
         self.app.resign = resign
         task = self.run_task(lambda a: a.refresh_all())
-        self.assertEqual(task["error"], "1 refreshed, 2 failed.")
+        self.assertEqual(task["error"], "已刷新 1 个，2 个失败。")
         self.assertEqual(asked, [None])
         # iOS installing what it was sent: Cancel waits for its end.
         self.app.uncancellable = True
@@ -2035,7 +2009,7 @@ class MobileData(NetCase):
         self.assertTrue(trust["toast"], "the trust note is a toast too (owner, 2026-12-23)")
         with open(os.path.join(os.path.dirname(__file__), "..", "baristore", "app.py"), encoding="utf-8") as f:
             src = f.read()
-        self.assertIn("if first and not job.enterprise and not opts.keep_signature else", src)  # a certificate (or its own signature) says no trust note
+        self.assertIn("if first and not job.certificate and not opts.keep_signature else", src)  # a certificate (or its own signature) says no trust note
         self.assertIn("if old or memory:\n                self.hold_done()", src)
         a.dismiss_task()
         nxt = self.run_task(lambda app: app.offer_next(
@@ -2617,9 +2591,9 @@ class SelfUpdate(unittest.TestCase):
         # pill is the fill and the spinner only, no percent text. The fill
         # still follows taskPct (the test above); only the number is gone.
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "baristore", "page", "options.js"), encoding="utf-8") as f:
+        with open(os.path.join(root, "baristore", "page", "setting.js"), encoding="utf-8") as f:
             options = f.read()
-        row = options[options.index("function selfUpdateRow"):options.index("VIEWS.home_options")]
+        row = options[options.index("function selfUpdateRow"):options.index("VIEWS.home_setting")]
         self.assertIn('<span class="get upd busy"><span class="fillbar" style="width:${pct || 0}%"></span>'
                       '<span class="capspin"></span></span>', row)
         self.assertNotIn("${pct}%", row)
@@ -2698,17 +2672,17 @@ class PageScripts(unittest.TestCase):
         # Anisette row is drawn the one way, its chosen server's address.
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
         page = {}
-        for name in ("account.js", "nav.js", "options.js"):
+        for name in ("account.js", "nav.js", "setting.js"):
             with open(os.path.join(root, name), encoding="utf-8") as f:
                 page[name] = f.read()
         self.assertNotIn("VIEWS.signin", page["account.js"])
         self.assertNotIn("signin", page["nav.js"])
         self.assertIn("VIEWS.account", page["account.js"])
-        self.assertNotIn("VIEWS.account", page["options.js"])
+        self.assertNotIn("VIEWS.account", page["setting.js"])
         self.assertIn("function anisetteRow()", page["account.js"])
         self.assertNotIn('t("Manual")', page["account.js"].split("VIEWS.anisette")[0])
-        self.assertIn("Pair remotely on this device", page["options.js"])
-        self.assertNotIn("Pair on this device", page["options.js"])
+        self.assertIn("Pair remotely on this device", page["setting.js"])
+        self.assertNotIn("Pair on this device", page["setting.js"])
 
     def test_signin_fields_one_keyboard_and_empty_words(self):
         # One keyboard for both sign-in fields (ucoooa, 2026-12-26): both
@@ -2931,7 +2905,7 @@ class PageScripts(unittest.TestCase):
                     self.assertNotIn(declared_name, seen,
                                      "%s declared in %s.js and %s.js" % (declared_name, seen.get(declared_name), name))
                     seen[declared_name] = name
-        self.assertIn("LANG_CODE", seen)    # a list's second name, once missed
+        self.assertIn("LANG_LOADED", seen)    # a list's second name, once missed
 
     def test_black_and_white_batch(self):
         # 1.6.4-20261224.10: self-update badge on Setting, no fill on the
@@ -2944,12 +2918,12 @@ class PageScripts(unittest.TestCase):
                 with open(os.path.join(root, "page", name)) as f:
                     page[name] = f.read()
         self.assertNotIn("COLOURS", "".join(page.values()))
-        self.assertIn('b.dataset.t === "options" && S.self_update', page["nav.js"])
+        self.assertIn('b.dataset.t === "setting" && S.self_update', page["nav.js"])
         self.assertNotIn("self_update ? 1", page["mine.js"])
         # The check row itself has no fill; the self-update progress
         # in the same file legitimately uses one.
-        self.assertIn('class="fillbar"', page["options.js"])
-        self.assertNotIn('selfval"><span class="fillbar"', page["options.js"])
+        self.assertIn('class="fillbar"', page["setting.js"])
+        self.assertNotIn('selfval"><span class="fillbar"', page["setting.js"])
         self.assertNotIn('sq("plus")', page["sources.js"])
         self.assertIn("s.icon", page["sources.js"])
         with open(os.path.join(root, "store.py")) as f:
@@ -2964,7 +2938,7 @@ class PageScripts(unittest.TestCase):
         # no longer exists, is gone whole.
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "baristore", "page")
-        with open(os.path.join(root, "options.js")) as f:
+        with open(os.path.join(root, "setting.js")) as f:
             options = f.read()
         with open(os.path.join(root, "account.js")) as f:
             setup = f.read()
@@ -2999,7 +2973,7 @@ class PageScripts(unittest.TestCase):
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
         with open(os.path.join(root, "core.js")) as f:
             core = f.read()
-        for name in ("LANG", "LANG_CODE", "LANG_PATTERNS"):
+        for name in ("LANG", "LANG_LOADED", "LANG_PATTERNS"):
             self.assertRegex(core, r"(?m)^let [^\n]*\b%s\b" % name,
                              "%s is assigned and read but never declared" % name)
 
@@ -3015,10 +2989,10 @@ class PageScripts(unittest.TestCase):
             with open(os.path.join(root, name), encoding="utf-8") as f:
                 page[name] = f.read()
         self.assertIn("M19.4 15a1.65", page["core.js"])                 # a gear, not a sun
-        self.assertIn('<div class="foot verfoot">BariStore ${ver(S.version)}</div>', page["options.js"])
+        self.assertIn('<div class="foot verfoot">BariStore ${ver(S.version)}</div>', page["setting.js"])
         self.assertIn(".foot.verfoot { text-align: center;", page["base.css"])
-        self.assertIn('t("Check for updates")', page["options.js"])
-        self.assertNotIn('t("Update BariStore")', page["options.js"])
+        self.assertIn('t("Check for updates")', page["setting.js"])
+        self.assertNotIn('t("Update BariStore")', page["setting.js"])
         self.assertIn('"update"]', page["dialogs.js"])                  # IN_PLACE: no capsule
         self.assertIn('task.action === "update"', page["dialogs.js"])   # its end in the row
         self.assertIn(".refreshall { flex: none; background: none; border: none; padding: 6px 0 6px 12px; color: var(--muted);",
@@ -3046,16 +3020,16 @@ class PageScripts(unittest.TestCase):
         for name in os.listdir(root):
             with open(os.path.join(root, name), encoding="utf-8") as f:
                 page[name] = f.read()
-        self.assertIn('t("Up to date")', page["options.js"])
-        self.assertIn('toast(t("Already up to date"))', page["options.js"])  # no version in the toast
-        self.assertIn('t("New version found: {0}", ver(S.self_update))', page["options.js"])  # .33 wording
-        self.assertNotIn("Reset BariStore", page["options.js"])
-        self.assertNotIn("Quit BariStore", page["options.js"])
-        self.assertNotIn("confirmReset", page["options.js"])
+        self.assertIn('t("Up to date")', page["setting.js"])
+        self.assertIn('toast(t("Already up to date"))', page["setting.js"])  # no version in the toast
+        self.assertIn('t("New version found: {0}", ver(S.self_update))', page["setting.js"])  # .33 wording
+        self.assertNotIn("Reset BariStore", page["setting.js"])
+        self.assertNotIn("Quit BariStore", page["setting.js"])
+        self.assertNotIn("confirmReset", page["setting.js"])
         self.assertIn('const sq = (name) => `<span class="sq sq-${name}">${ic(name)}</span>`;', page["core.js"])  # .10: grey, black icon, no colour
         self.assertIn("background: var(--soft); color: var(--acc);", page["screens.css"])
         self.assertIn("font-size: 14px;", page["screens.css"].split(".toast {")[1].split("}")[0])
-        self.assertIn(".toast .ok { width: 20px; height: 20px;", page["screens.css"])
+        self.assertIn(".toast.bad { color: var(--bad); }", page["screens.css"])
         app_py = open(os.path.join(os.path.dirname(root), "app.py"), encoding="utf-8").read()
         self.assertIn("def reconcile_device_apps(self):", app_py)
         self.assertIn("self.reconcile_device_apps()", app_py)
@@ -3094,7 +3068,7 @@ class PageScripts(unittest.TestCase):
         # (owner, 2026-12-24: at 4 px the titles and Refresh all sat on
         # the screen's edge; 32 lines them up with the rows, as .lab is).
         self.assertIn("margin: 16px 32px 8px; font-size: 15px; font-weight: 700; line-height: 20px; }", page["base.css"])
-        self.assertIn("e.cert_serial not in serials", app_py)
+        self.assertIn("install.shelf(e) == \"certificate\"", app_py)
         # AltStore's refreshing pill: saturated fill in the days' colour,
         # white iOS activity wheel (owner, 2026-12-24).
         # .7: the fill's leading edge a straight vertical cut, no arc; the
@@ -3117,7 +3091,7 @@ class PageScripts(unittest.TestCase):
                       page["base.css"])
         self.assertIn("font-weight: 600; font-size: 13.5px; display: inline-flex;",
                       page["base.css"])
-        self.assertIn("width: 108px; border-radius: 999px; padding: 3px 6px;",
+        self.assertIn("width: 56px; border-radius: 999px; padding: 3px 6px;",
                       page["base.css"])
         self.assertIn(".chiprow button { flex: none; padding: 5px 12px;",
                       page["screens.css"])
@@ -3136,7 +3110,7 @@ class PageScripts(unittest.TestCase):
         # store, and below iOS 27 the blocked page holds the whole store.
         self.assertNotIn("needsSetup", page["nav.js"])
         self.assertIn("blockedHtml", page["account.js"])
-        self.assertNotIn("switchin", page["account.js"])
+        self.assertNotIn("switchAccount", page["account.js"])
         self.assertNotIn("donemark", page["screens.css"])
         self.assertNotIn("homebox", page["screens.css"])
         # The wheel pinned to the pill's centre (owner, 2026-12-24).
@@ -3157,13 +3131,13 @@ class PageScripts(unittest.TestCase):
         self.assertIn('class="get ${updating ? "upd" : `days ${left ? left.cls : ""}`} busy"', page["mine.js"])
         # .5: the check row's right-hand words small on one line, the title
         # unmoved (the fill absolute, not a flex item shoving it).
-        self.assertIn('class="val selfval updval"', page["options.js"])
-        self.assertIn('t("Checking…")', page["options.js"])
+        self.assertIn('class="val selfval selfupdline"', page["setting.js"])
+        self.assertIn('t("Checking…")', page["setting.js"])
         self.assertIn(".li .val.selfval { font-size: 13px; white-space: nowrap;", page["base.css"])
         self.assertIn(".selfupdline { display: flex;", page["base.css"])  # .10: no fill, words on the right
         # No green tick on a success toast, the red cross stays (owner);
         # a toast is plain text, bdi markup never shows raw.
-        self.assertIn('bad ? `<span class="ok bad">${ic("x")}</span>` : ""', page["core.js"])
+        self.assertIn('el.className = bad ? "toast bad" : "toast";', page["core.js"])
         self.assertIn(r"<\/?bdi", page["core.js"])
         # .7: no sentence-ending punctuation in any toast (owner), stripped
         # centrally so backend messages are covered too.

@@ -47,7 +47,6 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .center { text-align: center; }
 .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
 /* Names and texts the sources write take their own direction (dir="auto"), aligned as the page around them. */
-[dir="rtl"] [dir="auto"] { text-align: right; }
 /* ---------------------------------------------------------------- pages, each a layer (nav.js) */
 /* The store (#app) over the exit screen (#exit), and that over what a quit leaves (#closing). Each page is a layer
    that scrolls in its own box; what moves is a layer, by its transform. */
@@ -103,7 +102,6 @@ body.sliding .pg, body.sliding #views { pointer-events: none; }
 #exit > .half.stay { right: 0; background: var(--good); border-radius: 72px 0 0 72px; transform-origin: 100% 50%;
   padding-left: 6px; padding-right: env(safe-area-inset-right); width: calc(72px + env(safe-area-inset-right)); }
 #exit > .half.press { opacity: .8; }
-[dir="rtl"] #exit > * { direction: rtl; }
 #exit > .exitbox { padding-left: 84px; padding-right: 84px; }
 .exitbox { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   padding: calc(20px + env(safe-area-inset-top)) 32px calc(20px + env(safe-area-inset-bottom)); text-align: center; }
@@ -161,9 +159,7 @@ h1.ptitle { margin-inline: 20px; padding: 2px 0 6px; }
 .empty { text-align: center; padding: 26px 16px; color: var(--muted); }
 .notice { margin: 12px 16px 0; padding: 11px 14px; border-radius: 16px; background: var(--card); font-size: 14px;
   box-shadow: inset 3px 0 0 var(--warn); }
-[dir="rtl"] .notice { box-shadow: inset -3px 0 0 var(--warn); }
 .notice.bad { box-shadow: inset 3px 0 0 var(--bad); }
-[dir="rtl"] .notice.bad { box-shadow: inset -3px 0 0 var(--bad); }
 
 /* ---------------------------------------------------------------- lists */
 .card { background: var(--card); border-radius: 20px; margin: 0 16px; overflow: hidden; }
@@ -187,7 +183,6 @@ h1.ptitle { margin-inline: 20px; padding: 2px 0 6px; }
 .swipe + .swipe::before { content: ""; position: absolute; z-index: 2; top: 0; inset-inline-start: var(--sep, 16px); inset-inline-end: 20px; height: calc(2px / 3); background: var(--line); opacity: .5; }
 .swipe > .slide { position: relative; z-index: 1; height: 100%; background: var(--card); touch-action: pan-y; transition: translate .3s var(--ease), background-color .2s; }
 .swipe.open > .slide { translate: calc(-1 * var(--aw)) 0; }
-[dir=rtl] .swipe.open > .slide { translate: var(--aw) 0; }
 .rowacts { position: absolute; inset: -1px 0; display: flex; justify-content: flex-end; visibility: hidden;
   transition: visibility 0s .3s; }
 .swipe.open .rowacts, .swipe.drag .rowacts { visibility: visible; transition: none; }
@@ -204,7 +199,6 @@ h1.ptitle { margin-inline: 20px; padding: 2px 0 6px; }
 /* A source's handle: dragged, the row lifts and follows the finger, the others make room (Sources). */
 .grip { flex: none; display: grid; place-items: center; width: 34px; height: 44px; margin: -10px 0 -10px -8px; color: var(--muted);
   touch-action: none; cursor: grab; }
-[dir=rtl] .grip { margin: -10px -8px -10px 0; }
 .grip svg.i { width: 20px; height: 20px; }
 .sorting > .swipe { transition: translate .2s var(--ease); }
 .sorting > .swipe.lifted { z-index: 5; transition: none; box-shadow: 0 0 0 .5px var(--line); }
@@ -214,6 +208,7 @@ h1.ptitle { margin-inline: 20px; padding: 2px 0 6px; }
 .addsrc { display: flex; align-items: center; padding-inline-end: 12px; }
 .addsrc .field { flex: 1; min-width: 0; }
 .get.loading { position: relative; color: transparent; }
+.get.loading::after { background: var(--acc); }
 .li .t { font-size: 16px; }
 .li .val { color: var(--muted); font-size: 14.5px; text-align: end; max-width: 55%; }
 /* A row's words go to a second line before they are cut, and its value leaves the label its room. */
@@ -224,7 +219,6 @@ h1.ptitle { margin-inline: 20px; padding: 2px 0 6px; }
 .li.danger .t, .li.danger { color: var(--bad); }
 .li.act .t { color: var(--acc); }
 .chev { width: 24px; height: 24px; margin-inline: -4px; color: var(--chev); stroke-width: 1.95; }
-[dir="rtl"] .chev, [dir="rtl"] .back svg.i { transform: scaleX(-1); }
 /* Every row icon bare as Ouro (owner, 2026-12-24): a black line icon with
    no grey square behind it, on every page. */
 .sq { width: 30px; height: 30px; display: grid; place-items: center; flex: none; color: var(--text); }
@@ -307,7 +301,6 @@ img.sq { border-radius: 8px; object-fit: cover; }
 .card .field { border-radius: 0; background: none; padding: 14px 16px; }
 .card .field:focus { box-shadow: none; }
 .card .field + .field { background-image: linear-gradient(90deg, transparent 16px, color-mix(in srgb, var(--line) 50%, transparent) 16px, color-mix(in srgb, var(--line) 50%, transparent) calc(100% - 20px), transparent calc(100% - 20px)); background-size: 100% calc(2px / 3); background-repeat: no-repeat; }
-[dir="rtl"] .card .field + .field { background-image: linear-gradient(270deg, transparent 16px, color-mix(in srgb, var(--line) 50%, transparent) 16px, color-mix(in srgb, var(--line) 50%, transparent) calc(100% - 20px), transparent calc(100% - 20px)); }
 textarea.field { resize: vertical; min-height: 140px; line-height: 1.4; }
 .searchbox { display: flex; align-items: center; gap: 8px; height: 40px; margin: 4px 16px 6px; padding: 0 10px; border-radius: 12px;
   background: var(--chip); color: var(--muted); }
@@ -329,11 +322,9 @@ select.pick { appearance: none; -webkit-appearance: none; font-size: 13.5px; col
   transition: transform .45s var(--bounce), width .25s var(--spring); }
 .switch input:checked + span { background: var(--good); }
 .switch input:checked + span::after { transform: translateX(20px); }
-[dir="rtl"] .switch input:checked + span::after { transform: translateX(-20px); }
 .switch input:disabled + span { opacity: .45; }
 .switch.press input:not(:disabled) + span::after { width: 35px; }
 .switch.press input:checked:not(:disabled) + span::after { transform: translateX(12px); }
-[dir="rtl"] .switch.press input:checked:not(:disabled) + span::after { transform: translateX(-12px); }
 .seg { display: flex; padding: 2px; border-radius: 10px; background: var(--chip); margin: 0 16px; }
 .seg button { flex: 1; min-width: 0; padding: 7px 6px; border-radius: 8px; font-size: 14px; font-weight: 600; text-align: center;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color .2s, box-shadow .2s; }
@@ -379,8 +370,8 @@ img.fade.ok { opacity: 1; }
 .loading::after, .spin { content: ""; position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px;
   color: var(--acc); }
 /* Not while a page slides: each turning ring is drawn again at every frame of it, and an app's page, with its icon and
-   five screenshots still loading, had the slide at 20 frames in 0.5 s (WebKit; 26-28 without, owner after alpha.2:
-   Featured to an app and back was not smooth). They come back as it ends. */
+   pictures still loading, had the slide at 20 frames in 0.5 s (WebKit; 26-28 without, owner after alpha.2:
+   Source to an app and back was not smooth). They come back as it ends. */
 body.sliding .loading::after { display: none; }
 .icon.loading { color: transparent; }
 .icon.loading::after { color: #fff; }
@@ -388,14 +379,14 @@ body.sliding .loading::after { display: none; }
 .li.reading .spin { position: relative; left: auto; top: auto; margin: 0 6px; flex: none; }
 .li.reading { min-height: 44px; }
 .get.danger { color: var(--bad); }
-/* My Apps' pill: the days an app has left on a tint of its time's colour (a tap refreshes it;
+/* Apps' pill: the days an app has left on a tint of its time's colour (a tap refreshes it;
    owner chose the pale green, 2026-12-23); an update waiting is on the page background instead, its words green (owner, 2026-12-24). */
 .get.days.good { background: var(--bg); color: var(--text); }
 .get.days.warn { background: var(--warn-bg); color: var(--warn); }
 .get.days.bad { background: var(--bad-bg); color: var(--bad); }
 .get.upd { background: var(--good-bg); color: var(--good); }
 .get.days, .get.upd { font-weight: 600; }
-/* My Apps' shelves (owner, 2026-12-24): a small title over each card, Refresh all plain grey
+/* Apps' shelves (owner, 2026-12-24): a small title over each card, Refresh all plain grey
    words at the Apple ID shelf's right, close over its card. The head is inset to the card's
    content (the card's 16 px and a row's own 16 px, as .lab is), so the title lines up with the
    rows' icons and Refresh all's right edge with the rows' right side. */
@@ -411,6 +402,5 @@ body.sliding .loading::after { display: none; }
 /* A task's ring, turning or filling around its app's icon. */
 .ring { position: relative; flex: none; display: grid; place-items: center; }
 .ring > svg { position: absolute; inset: 0; transform: rotate(-90deg); }
-[dir="rtl"] .ring > svg { transform: rotate(-90deg) scaleY(-1); }
 .ring .trk { stroke: var(--track); fill: none; }
 .ring .vl { fill: none; stroke-linecap: round; }

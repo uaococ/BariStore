@@ -89,10 +89,10 @@ class Icons(unittest.TestCase):
         result, small = icons.shrink(crush(half), icons.ICON)
         self.assertEqual((result, Image.open(io.BytesIO(small)).width), ("smaller", 4))
 
-    def test_screenshot_becomes_a_small_jpeg(self):
-        result, small = icons.shrink(png(Image.new("RGB", (1290, 2796), (240, 240, 245))), 640)
-        self.assertEqual((result, icons.kind(small)), ("smaller", "image/jpeg"))
-        self.assertEqual(Image.open(io.BytesIO(small)).size, (295, 640))
+    def test_a_big_icon_becomes_a_small_png(self):
+        result, small = icons.shrink(png(Image.new("RGB", (1024, 1024), (240, 240, 245))), icons.BIG)
+        self.assertEqual((result, icons.kind(small)), ("smaller", "image/png"))
+        self.assertEqual(Image.open(io.BytesIO(small)).size, (icons.BIG, icons.BIG))
 
     def test_custom_icons(self):
         name = icons.save_custom_icon(png(Image.new("RGB", (512, 512), (1, 2, 3))))

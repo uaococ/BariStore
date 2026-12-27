@@ -128,7 +128,7 @@ class WithoutPillow(unittest.TestCase):
     def test_pictures(self):
         # A screenshot or an icon is kept as it is.
         shot = saved(pattern(900, 1900, "RGB"), "JPEG")
-        self.assertEqual(icons.shrink(shot, 1100), ("fits", None))
+        self.assertEqual(icons.shrink(shot, icons.BIG), ("fits", None))
         # Xcode's CgBI icon made plain (an opaque one: its colours exact).
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from test_icons import crush
@@ -151,22 +151,22 @@ class WithoutPillow(unittest.TestCase):
         self.assertEqual(icons.dimensions(progressive.getvalue()), (640, 480))
         self.assertIsNone(icons.dimensions(b"<svg></svg>"))
         url, shot = "https://example.com/shot.png", saved(pattern(1290, 2796, "RGB"))
-        path = icons._path(url, 1100)
+        path = icons._path(url, icons.BIG)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f:
             f.write(shot)
-        self.assertEqual(icons.get(None, url, 1100), shot)
-        self.assertFalse(icons.fits(shot, 1100))
+        self.assertEqual(icons.get(None, url, icons.BIG), shot)
+        self.assertFalse(icons.fits(shot, icons.BIG))
         for refused in (saved(pattern(600, 1200, "RGB"), "JPEG"), b"not a picture", b"<svg/>"):
             with self.assertRaises(ValueError):
-                icons.keep_small(url, 1100, refused)
-        small = saved(pattern(508, 1100, "RGB"), "JPEG")
-        icons.keep_small(url, 1100, small)
-        self.assertEqual(icons.get(None, url, 1100), small)
+                icons.keep_small(url, icons.BIG, refused)
+        small = saved(pattern(icons.BIG, icons.BIG, "RGB"), "JPEG")
+        icons.keep_small(url, icons.BIG, small)
+        self.assertEqual(icons.get(None, url, icons.BIG), small)
         with self.assertRaises(ValueError):
-            icons.keep_small(url, 1100, saved(pattern(400, 900, "RGB"), "JPEG"))
+            icons.keep_small(url, icons.BIG, saved(pattern(400, 900, "RGB"), "JPEG"))
         with self.assertRaises(ValueError):
-            icons.keep_small("https://example.com/never-served.png", 1100, small)
+            icons.keep_small("https://example.com/never-served.png", icons.BIG, small)
 
     def test_the_users_icon(self):
         # What the page sends: a square PNG drawn on white, 512 px.

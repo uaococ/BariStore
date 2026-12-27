@@ -355,16 +355,6 @@ class Flow(unittest.TestCase):
         self.assertEqual(out.get("error"), flow.CANCELLED)
         wait(lambda: 0 in self.responder.ttls("BariStore"), "the goodbye")
 
-    def test_adopts_the_pairing_tools_record(self):
-        old_dir = os.path.join(os.path.dirname(state.home()), "BariStore", "data")
-        os.makedirs(old_dir, exist_ok=True)
-        rec = identity.PairingRecord(identity.HostIdentity.generate(), identity.Peer(
-            "00008140-OLD", "11111111-2222-3333-4444-555555555555", "Old device", "iPhone17,1", bytes(16),
-            crypto.ed25519_public(os.urandom(32))))
-        with open(os.path.join(old_dir, "pairing.plist"), "wb") as f:
-            f.write(rec.to_xml())
-        flow.adopt_lab_pairing()
-        self.assertEqual(flow.load_record().peer.name, "Old device")
 
 
 class StoreTask(unittest.TestCase):

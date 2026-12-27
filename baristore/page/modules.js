@@ -1,7 +1,5 @@
 "use strict";
 // Only host components render module data. No module supplies markup or event handlers.
-const newsDate = (d) => { const ms = Date.parse(d); return ms ? dateText(ms / 1000, new Date(ms).getFullYear() !== new Date().getFullYear()) : ""; };
-function openOut(url) { act("open_link", { url }).then((r) => { if (!r.ok || !r.message) toast(r.message || "Safari did not open.", true); }); }
 const sameId = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
 let mods = { enabled: false, items: [], repos: [], updates: {} };
 const moduleById = id => mods.items.find(r => r.manifest.id === id);
@@ -37,10 +35,20 @@ const moduleDevices = id => (S.devices||[]).filter(d=>d.module===id);
 const ownDevices = () => moduleDevices("");
 const deviceOf = p => (S.devices||[]).find(d=>d.module===p.module && d.id===p.id);
 const moduleSections = r => Object.keys(moduleLabels()).filter(k => hasFeature(r,k) && ["sources","featured","folder","requests"].includes(k) && !(k==="requests"&&r.revoked));
+let updatingModules=false;
+async function updateAllModules(){
+  if(updatingModules)return;
+  updatingModules=true; render();
+  const r=await moduleCall("update_all");
+  updatingModules=false;
+  if(r)toast(t("Modules updated."));
+  render();
+}
 VIEWS.modules = () => pageHtml(t("Modules"), `<div class="card ics">
   ${toggleRow("mod:master", t("Enable modules"), mods.safe ? t("Safe Mode") : "", mods.enabled,false,sq("puzzle"))}
   ${navRow("addModule()",sq("plus"),t("Add module"))}
-  ${navRow("push({kind:'repositories'})",sq("layers"),t("Module repositories"))}</div>
+  ${navRow("push({kind:'repositories'})",sq("layers"),t("Module repositories"))}
+  <button class="li tap" ${updatingModules?"disabled":""} onclick="updateAllModules()">${sq("refresh")}<span class="grow t">${t(updatingModules?"Updating…":"Update all")}</span></button></div>
   ${mods.items.length ? lab(t("Installed")) + `<div class="card ics">${mods.items.map(r=>navRow(`push({kind:'module',id:'${r.manifest.id}'})`,moduleIcon(r.manifest),modTitle(r),r.enabled && mods.enabled ? ver(r.manifest.version) : t("Off"))).join("")}</div>` : ""}
   ${mods.broken?.length ? lab(t("Not usable"))+`<div class="card ics">${mods.broken.map(b=>`<div class="li">${sq("warn")}<div class="grow"><div class="ell">${esc(b.id)}</div>
     <div class="muted small">${esc(tr(b.why))}</div></div><button class="get" onclick="removeModule('${b.id}')">${t("Remove")}</button></div>`).join("")}</div>`:""}
@@ -92,7 +100,9 @@ function moduleAddress(repo) {
   let value;
   ask({title:repo?t("Add repository"):t("Add module"),ok:t("Continue"),
     html:`<input id="modurl" class="field" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://example.org/${repo?"catalog.json":"module.bsm"}">`,
-    check:()=>{value=document.getElementById("modurl").value.trim();return value.startsWith("https://");},
+    check:()=>{value=document.getElementById("modurl").value.trim();
+      if(!value.startsWith("https://"))toast("The address must start with https://",true);
+      return value.startsWith("https://");},
     run:()=>repo?moduleCall("repo",{value}):reviewModule({url:value})});
 }
 VIEWS.repositories=()=>pageHtml(t("Module repositories"),`<div class="card ics">
@@ -100,12 +110,21 @@ VIEWS.repositories=()=>pageHtml(t("Module repositories"),`<div class="card ics">
   ${mods.repos.map((u,i)=>navRow(`browseModules(${i})`,sq("layers"),esc(new URL(u).hostname))).join("")}
   ${navRow("moduleAddress(true)",sq("plus"),t("Add repository"))}</div>`);
 async function browseModules(i) {
-  const url=mods.repos[i], p={kind:"catalogue",url};
+  const p={kind:"catalogue",url:mods.repos[i]};
   push(p);
-  const r=await moduleCall("catalog",{url});
-  p.rows=r?.items||[]; render();
+  loadCatalogue(p);
 }
-VIEWS.catalogue=p=>pageHtml(p.url?t("Module repositories"):t("Community Modules"),`<div class="card ics">${p.rows?.map(catalogueRow).join("")||`<div class="empty">${p.rows?t("No modules available."):t("Checking…")}</div>`}</div>
+async function loadCatalogue(p) {
+  if(p.loading)return;
+  p.loading=true; p.error="";
+  const r=await act("modules",{op:"catalog",url:p.url},false);
+  p.loading=false;
+  if(r.ok&&Array.isArray(r.items))p.rows=r.items;
+  else { p.rows=null; p.error=r.message||"Could not load the repository."; }
+  render();
+}
+OPEN.catalogue=p=>{ if(!p.rows)loadCatalogue(p); };
+VIEWS.catalogue=p=>pageHtml(p.url?t("Module repositories"):t("Community Modules"),`<div class="card ics">${p.rows?.length?p.rows.map(catalogueRow).join(""):`<div class="empty">${p.error?esc(tr(p.error)):p.rows?t("No modules available."):t("Checking…")}</div>`}</div>
   ${p.url?`<div class="btns"><button class="btn sec" onclick="forgetRepository()">${t("Remove")}</button></div>`:""}`);
 /** A module of a repository: one that is here already opens its settings, where its update is too. */
 function catalogueRow(m,i){
@@ -127,7 +146,7 @@ function risks(r) {
   if(m.runtime?.access?.includes("ipa"))high.push(t("Can change anything inside the apps you choose."));
   if(m.devices)high.push(t("Can ask to pair with other devices on your Wi-Fi and install apps on them."));
   if(m.runtime?.access?.includes("documents"))high.push(t("Can ask to read and change the documents of its apps."));
-  if(m.appActions)regular.push(t("Can add buttons to its apps in My Apps."));
+  if(m.appActions)regular.push(t("Can add buttons to its apps in Apps."));
   for(const link of new Set((m.appActions||[]).filter(x=>x.open).map(x=>x.open)))regular.push(t("Can open its app with {0}",link));
   if(r.sandbox)high.push(t("Runs a calculation in an isolated worker."));
   const fields=new Set(r.controls.flatMap(c=>c.choices.flatMap(v=>Object.keys(v.changes))));
@@ -195,21 +214,10 @@ function moduleFeature(id,k) {
   const m=r.manifest;
   if(k==="sources")return ask({title:t("Add sources"),html:`<div class="linkurl">${m.sources.map(esc).join("<br>")}</div>`,ok:t("Add"),run:()=>actShown("sources_import",{urls:m.sources})});
   if(k==="requests")return modulePick(t("App access"),m.requests.map(kind=>({name:moduleLabels()[kind],run:()=>pickRecipient(id,kind)})));
-  push({kind:{news:"modnews",folder:"modfolder",featured:"modulesource"}[k],id});
+  push({kind:{folder:"modfolder",featured:"modulesource"}[k],id});
 }
 /** In the place of a module's page: the module is off or gone, or the modules are still on their way. */
 const noModule=()=>foot(mods.rev?t("Module disabled."):t("Loading…"));
-VIEWS.modnews=p=>{
-  const r=moduleById(p.id);
-  if(!hasFeature(r,"news"))return pageHtml(t("News"),noModule());
-  return pageHtml(r.manifest.name,`<div class="card">${batched(r.manifest.news,p,(n,i)=>`<button class="li tap" onclick="moduleStory(${i})"><div class="grow">
-    <div class="b" dir="auto">${esc(n.title)}</div>${n.date?`<div class="small muted">${esc(newsDate(n.date))}</div>`:""}</div>${chev()}</button>`)}</div>`);
-};
-function moduleStory(i){
-  const n=moduleById(cur().id).manifest.news[i];
-  const story={title:n.title,html:`<div class="mbox" style="white-space:pre-line">${esc(n.body)}</div>`};
-  if(n.url)ask({...story,ok:t("Open in Safari"),run:()=>openOut(n.url)});else inform(story);
-}
 function pickRecipient(id,kind) {
   const scope=folderApps(moduleById(id).manifest).map(a=>a.bundle_id);
   modulePick(t("Choose a recipient"),(S.installed||[]).filter(a=>a.cert_serial).map(a=>({name:a.name,note:a.bundle_id,icon:iconHtml(a),
@@ -262,7 +270,7 @@ VIEWS.moddevice=p=>{
   const d=deviceOf(p);
   if(!d)return pageHtml(t("Other devices"),foot(t("This device is no longer paired.")));
   const rows=batched(d.apps,p,(a)=>{
-    const left=timeLeft(a.expires,!a.signer && freeTeam());
+    const left=timeLeft(a.expires);
     return `<button class="li tap" data-app="${esc(a.bundle_id)}" onclick="deviceApp(this.dataset.app)">${iconHtml(a)}<div class="grow approw"><div class="ell b" dir="auto">${esc(a.name)}</div>
       <div class="ell muted small verline">${ver(a.version)}</div></div>
       ${left && !a.signed ? `<span class="get days ${left.cls}">${esc(left.pill)}</span>` : ""}${chev()}</button>`;
@@ -294,7 +302,6 @@ function forgetDevice(){
   if(d)ask({title:t("Forget this device"),message:t("Its apps stay until they expire."),ok:t("Forget"),danger:true,
     run:async()=>{if((await deviceDo("device_forget",d)).ok)goBack();}});
 }
-const moduleNews=()=>activeModules("news").map(({manifest:m})=>`<div class="card ics mgroup">${navRow(`moduleFeature('${m.id}','news')`,moduleIcon(m),esc(m.name),m.news.length)}</div>`).join("");
 const legacyOffer=(m,x,i)=>({key:"legacy:"+m.id+":"+i,module:m.id,ipa:x.ipa,name:x.name,category:x.category,versions:[]});
 /** The apps a module lists, put together once for each of its versions and each catalog (a module may list thousands). */
 const listedApps=new WeakMap();
@@ -651,7 +658,7 @@ function askWhere(app,then){
 function reviewInstall(app,o,signer,then){
   const review=signer=>reviewModules(app,o,()=>{
     const memory=o.approval?.changes.increased_memory??o.increased_memory;
-    if(memory && signer && signer!=="apple" && !S.setup.enterprise.find(c=>c.serial===signer)?.memory)
+    if(memory && signer && signer!=="apple" && !S.setup.certificates.find(c=>c.serial===signer)?.memory)
       return inform({title:t("Increased Memory Limit"),message:t("This profile does not allow Increased Memory Limit.")});
     then(signer);
   });
@@ -688,7 +695,7 @@ function installOnDevice(d){
     ...(p.ipa?{path:p.ipa.path,url:p.ipa.url||""}:{key:app.key,version:p.v,offer:p.offer}),...o}));
   if(asSigned(o.processors))return go("");
   // Signed here, as an install on this device is: the way is asked only where there are two.
-  const certs=S.setup.enterprise, ways=[];
+  const certs=S.setup.certificates, ways=[];
   if(certs.length)ways.push({name:t("Install with certificate"),icon:sq("cert"),run:()=>certs.length<2?go(certs[0].serial)
     :ask({title:t("Certificates"),picks:certs.map(c=>()=>go(c.serial)),html:()=>signerRows(app)})});
   if(S.setup.signed_in)ways.push({name:t("Install with Apple ID"),icon:sq("idc"),run:()=>go("apple")});

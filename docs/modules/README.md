@@ -9,11 +9,11 @@ A `.bsm` file can add one feature or combine several. You can build a translatio
 | Goal | Start here |
 | --- | --- |
 | My own store | [List apps](reference.md#list-apps-in-the-catalog) and [require sign-in for downloads](reference.md#offer-a-private-download). Listings stay public. |
-| A container or debugger companion | [Add Install to or Install with](reference.md#add-a-destination) and [group apps in My Apps](examples/collection.json). Your app receives the IPA link and handles the next step. |
+| A container or debugger companion | [Add Install to or Install with](reference.md#add-a-destination) and [group apps in Apps](examples/collection.json). Your app receives the IPA link and handles the next step. |
 | Pairing or certificate setup | [Ask BariStore for a transfer](reference.md#exchange-data-with-a-cooperating-app). No signing option is required. |
 | Options for specific apps | [Match the original ID](reference.md#configure-installation) or use `ownAppsOnly` for your own offers. |
 | Changes inside an app | [Add files, Info.plist keys or libraries](runtime.md#what-an-installation-can-request), or [process the IPA with your own program](runtime.md#change-an-ipa) and show its progress. |
-| Apps with their own signature | [Install them as they are signed](runtime.md#install-an-app-as-it-is-signed) and list them in My Apps. |
+| Apps with their own signature | [Install them as they are signed](runtime.md#install-an-app-as-it-is-signed) and list them in Apps. |
 | Apps on an Apple TV, iPhone or iPad | [Pair other devices on the same Wi-Fi](runtime.md#work-with-other-devices), install there and refresh. |
 | Custom logic and settings | [Run WebAssembly](runtime.md) on a command or during installation. |
 | Buttons on your apps | [Open the app by its link, or run your code for it](runtime.md#add-buttons-to-your-apps), its documents included. |

@@ -22,7 +22,7 @@ import re
 import threading
 import time
 
-from . import install, state
+from . import certificates, install, state
 from .apple import gsa, portal as portal_mod
 from .device import rppairing, services, session
 from .log import line as log
@@ -125,7 +125,7 @@ def permit(app, mid):
 
 
 def listed(rev):
-    """What the page shows: each module's devices with their apps, a row of My Apps each. Read again only when one
+    """What the page shows: each module's devices with their apps, a row of Apps each. Read again only when one
     changed, or a module (`rev`): the page asks at every poll."""
     with _lock:
         if _kept[0] == (state.path("modules"), rev):
@@ -140,7 +140,8 @@ def _listed():
     for d in of_module(OWN) + [d for r in modules.listed() for d in of_module(r["manifest"]["id"])]:
         out.append({"id": d.id, "on": allowed(d.module), "module": d.module, "name": d.name, "kind": d.kind, "apps": [
             {"bundle_id": e.bundle_id, "name": e.name, "version": e.version, "icon_url": e.shown_icon(),
-             "expires": e.expires, "signed": e.options.keep_signature, "signer": e.cert_serial,
+             "expires": e.expires, "signed": e.options.keep_signature,
+             "signer": e.cert_serial if install.shelf(e) == "certificate" else "",
              "original_id": modules.app_id(e), "store_key": e.store_key, "modules": e.modules} for e in d.apps()]})
     return out
 
@@ -390,42 +391,68 @@ def refresh(app, d, only=""):
             d.save_apps(entries)
         entries = [e for e in entries if only in ("", e.bundle_id)]
         # The signer that signed each app alone, as on this device
-        # (app.refresh_check): a certificate app whose certificate is
-        # deleted or expired, an Apple ID app signed out or under
-        # another account, is said at once and never re-signed by
-        # another signer. A certificate app that passes needs no
-        # refresh; an Apple ID app is refreshed below.
-        app.refresh_check(entries)
-        report.kept += [e.bundle_id for e in entries if not e.signed_by_id and not e.options.keep_signature]
-        mine = [e for e in entries if e.signed_by_id and not e.options.keep_signature]
-        if not mine:
-            return report.line()
-        job = app.job("apple", d, s)
-        jobs.append(job)
-        app.ensure_shared(job)
-        fetched = install.fetch_profiles(app.portal(job), job.team.id, mine, job.shared[0], app.step)
-        again = []
-        for e, r in zip(mine, install.install_profiles(lambda: job.session, fetched, app.step, job.team.id)):
-            if r[0] == "ok":
-                e.expires, e.cert_serial = r[1], r[2]
-                d.save_apps([e if x.bundle_id == e.bundle_id else x for x in d.apps()])
-                report.done(e)
+        # (app.refresh_check): one that cannot be refreshed by it is
+        # said and left, the others go on (ucoooa, 2026-12-27). A
+        # certificate app needs none while its profile stands; its
+        # profile renewed since, it is signed again with the new one,
+        # as on this device (refresh_certificate).
+        bad = app.refresh_check(entries)
+        for e in entries:
+            if e.bundle_id in bad:
+                report.failed.append((e.name, bad[e.bundle_id]))
+        entries = [e for e in entries if e.bundle_id not in bad]
+        certs = {c.serial: c for c in certificates.load_all()}
+        renewed = []
+        for e in entries:
+            if install.shelf(e) != "certificate":
+                continue
+            cert = certs.get(e.cert_serial)
+            if cert is not None and 0 < e.expires < cert.until(e.bundle_id, e.ids.values()) - 3600:
+                renewed.append(e)
             else:
-                again.append((e, r[2]))
-        for n, (e, why) in enumerate(again):
+                report.kept.append(e.bundle_id)
+        for e in renewed:
             try:
                 if not os.path.isfile(e.ipa_path):
                     raise DeviceError("The IPA this app was installed from is gone. Add it again with Add IPA.")
+                job = app.job(e.cert_serial, d, s)
+                jobs.append(job)
                 put(app, job, d, e, e.signing_options(), False)
-                report.done(e, why)
+                report.done(e, install.PROFILE_RENEWED)
             except Cancelled:
-                report.left([x for x, _ in again[n:]], "Cancelled.")
+                report.left(renewed[renewed.index(e):], "Cancelled.")
                 break
-            except (gsa.SessionEnded, portal_mod.SessionEnded):
-                raise
             except Exception as err:
                 log("devices: refresh: %s: %s" % (type(err).__name__, err))
                 report.failed.append((e.name, said(err)))
+        mine = [e for e in entries if install.shelf(e) == "apple"]
+        if mine and not report.cancelled:
+            job = app.job("apple", d, s)
+            jobs.append(job)
+            app.ensure_shared(job)
+            fetched = install.fetch_profiles(app.portal(job), job.team.id, mine, job.shared[0], app.step)
+            again = []
+            for e, r in zip(mine, install.install_profiles(lambda: job.session, fetched, app.step, job.team.id)):
+                if r[0] == "ok":
+                    e.expires, e.cert_serial = r[1], r[2]
+                    d.save_apps([e if x.bundle_id == e.bundle_id else x for x in d.apps()])
+                    report.done(e)
+                else:
+                    again.append((e, r[2]))
+            for n, (e, why) in enumerate(again):
+                try:
+                    if not os.path.isfile(e.ipa_path):
+                        raise DeviceError("The IPA this app was installed from is gone. Add it again with Add IPA.")
+                    put(app, job, d, e, e.signing_options(), False)
+                    report.done(e, why)
+                except Cancelled:
+                    report.left([x for x, _ in again[n:]], "Cancelled.")
+                    break
+                except (gsa.SessionEnded, portal_mod.SessionEnded):
+                    raise
+                except Exception as err:
+                    log("devices: refresh: %s: %s" % (type(err).__name__, err))
+                    report.failed.append((e.name, said(err)))
     finally:
         (jobs[0].session if jobs else s).close()
     if report.failed:
