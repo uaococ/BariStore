@@ -332,7 +332,7 @@ class Web(unittest.TestCase):
         def unreachable():
             raise session.NoRoute(session.NO_VPN)
         self.app.lc_sources = lambda bundle_id: unreachable()
-        self.app.open_livecontainer = opened.append
+        self.app.open_livecontainer = lambda e, url: opened.append(url)
         install.save_installed([install.Installed(bundle_id="com.kdt.livecontainer.TEAM1", team="TEAM1",
                                                   kind=install.LIVECONTAINER, lc_scheme=True)])
         self.addCleanup(lambda: install.save_installed([]))
@@ -354,11 +354,26 @@ class Web(unittest.TestCase):
         install.save_installed(copies)
         self.addCleanup(lambda: install.save_installed([]))
         opened, idents = [], {"TEAM1": "a1", "TEAM2": "a2"}
-        saved = self.app.open_app, self.app.signing_cert, self.app.account_of
+        saved = self.app.open_app, self.app.signing_cert, self.app.account_of, self.app.device
         self.addCleanup(lambda: (setattr(self.app, "open_app", saved[0]),
                                  setattr(self.app, "signing_cert", saved[1]),
-                                 setattr(self.app, "account_of", saved[2])))
-        self.app.open_app = lambda url: opened.append(url) or True
+                                 setattr(self.app, "account_of", saved[2]),
+                                 setattr(self.app, "device", saved[3])))
+        # The page-hidden signal is lost (ucoooa, 2026-12-28): open_app
+        # would judge failure, but the copy proved on the device with its
+        # scheme declared, so the sending is trusted.
+        self.app.open_app = lambda url: False
+        self.app.device = lambda: object()
+        from baristore import ashell
+        from baristore.device import services
+        saved_send, saved_apps = ashell.send_url, services.installed_apps
+        self.addCleanup(lambda: (setattr(ashell, "send_url", saved_send),
+                                 setattr(services, "installed_apps", saved_apps)))
+        ashell.send_url = lambda url: opened.append(url) or True
+        services.installed_apps = lambda s, *more: [
+            {"CFBundleIdentifier": "com.kdt.livecontainer." + team,
+             "CFBundleURLTypes": [{"CFBundleURLSchemes": ["livecontainer", "livecontainer-" + team.lower()]}]}
+            for team in ("TEAM1", "TEAM2")]
         self.app.account_of = lambda e: idents[e.team]
         self.app.signing_cert = lambda ident="": portal_mod.DevCert(
             b"der-" + ident.encode(), object(), "SER-" + ident, "")
@@ -378,6 +393,26 @@ class Web(unittest.TestCase):
             self.app.lc_certificate("com.kdt.livecontainer.TEAM1")
         self.assertIn("Reinstall or update", str(caught.exception))
         self.assertEqual(len(opened), 1)
+        # Not on the device, or there without the scheme: plain error,
+        # nothing sent.
+        install.save_installed(copies)
+        services.installed_apps = lambda s, *more: []
+        with self.assertRaises(app_mod.TaskError):
+            self.app.lc_certificate("com.kdt.livecontainer.TEAM2")
+        services.installed_apps = lambda s, *more: [
+            {"CFBundleIdentifier": "com.kdt.livecontainer.TEAM2",
+             "CFBundleURLTypes": [{"CFBundleURLSchemes": ["livecontainer"]}]}]
+        with self.assertRaises(app_mod.TaskError):
+            self.app.lc_certificate("com.kdt.livecontainer.TEAM2")
+        self.assertEqual(len(opened), 1)
+        # Device unreachable: the old judgement, not blind trust.
+        def unreachable():
+            raise RuntimeError("no route")
+        self.app.device = unreachable
+        with self.assertRaises(app_mod.TaskError):
+            self.app.lc_certificate("com.kdt.livecontainer.TEAM2")
+        self.app.open_app = lambda url: opened.append(url) or True
+        self.assertEqual(self.app.lc_certificate("com.kdt.livecontainer.TEAM2"), "Sent.")
 
     def test_check_wakes_a_wait(self):
         # The task square's Check wakes the wait the task is in.

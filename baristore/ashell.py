@@ -107,12 +107,21 @@ def show_browser():
     return _run(["internalbrowser"]) == 0
 
 
+def send_url(url):
+    """Hands `url` to iOS (a-Shell's `openurl`); whether a-Shell took it.
+    Whether the app it names opened is not said: a caller that has proved
+    the app is there with this scheme (app.open_livecontainer) trusts the
+    sending, as the page-hidden signal can be lost on the switch and a
+    success was reported as a failure (ucoooa, 2026-12-28)."""
+    return _run(["openurl", url]) is not None
+
+
 def open_url(url, hidden_at=lambda: 0.0):
     """Hands `url` to iOS; whether the app it names opened: within four
     seconds the page went hidden (`hidden_at()`: when it last did, wall
     time), or a-Shell was stopped meanwhile (a gap in time)."""
     sent = time.time()
-    if _run(["openurl", url]) is None:
+    if not send_url(url):
         return False
     last = time.monotonic()
     for _ in range(16):

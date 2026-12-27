@@ -3276,25 +3276,51 @@ class App:
     def give_certificate(self, cert, e):
         """LiveContainer's certificate import with the certificate copy `e`
         was signed with (a .p12 with a new password), opened by `e`'s own
-        scheme so this copy alone stores it; whether it was opened. Only
+        scheme so this copy alone stores it. Only
         `e`'s record remembers that it has it."""
         password = install.p12_password()
         data = p12.pkcs12(cert.der, cert.key, password, "BariStore")
         url = install.livecontainer_certificate_url(data, password, self.lc_open_scheme(e))
-        if not self.open_app(url):
-            return False
+        self.open_livecontainer(e, url)
         entries = install.installed()
         for x in entries:
             if x.bundle_id == e.bundle_id:
                 x.lc_cert = cert.serial
         install.save_installed(entries)
         log("livecontainer: given certificate …%s" % cert.serial[-6:])
-        return True
 
-    def open_livecontainer(self, url):
-        if not self.open_app(url):
+    def open_livecontainer(self, e, url):
+        """Opens copy `e` by its own scheme. The device is asked first
+        whether this copy is there declaring the scheme; proved, the
+        sending is trusted and the page-hidden signal is not waited on --
+        it can be lost on the switch, and a certificate that had in fact
+        been stored was reported as not sent (ucoooa, 2026-12-28). The
+        device saying the copy or the scheme is not there is the plain
+        error; the device not being reachable at all falls back to the
+        old judgement (open_app), never to trusting blindly."""
+        scheme = url.split(":", 1)[0].lower()
+        try:
+            s = self.device()
+            try:
+                there = next((a for a in services.installed_apps(s, "CFBundleURLTypes")
+                              if a.get("CFBundleIdentifier") == e.bundle_id), None)
+            finally:
+                self._close_session(s)
+        except Exception as err:
+            log("livecontainer: cannot ask the device (%s); opening %s by the old judgement" % (err, scheme))
+            if not self.open_app(url):
+                raise TaskError("LiveContainer did not open. Is it installed and trusted (Settings › General › VPN & Device "
+                                "Management)?")
+            return
+        declared = [x for t in (there or {}).get("CFBundleURLTypes") or [] if isinstance(t, dict)
+                    for x in t.get("CFBundleURLSchemes") or [] if isinstance(x, str)]
+        if there is None or scheme not in [x.lower() for x in declared]:
             raise TaskError("LiveContainer did not open. Is it installed and trusted (Settings › General › VPN & Device "
                             "Management)?")
+        if not ashell.send_url(url):
+            raise TaskError("LiveContainer did not open. Is it installed and trusted (Settings › General › VPN & Device "
+                            "Management)?")
+        log("open: %s opened (proved on the device)" % url.split("?")[0])
 
     def lc_install(self, key, index, expected=None, review=None, lc=""):
         """Install to LiveContainer, for an app from a source. An app from one
@@ -3331,11 +3357,11 @@ class App:
         self.selected(key, index, expected)
         if listed is not None and not any(u.rstrip("/") == source["url"].rstrip("/") for u in listed):
             self.step("Opening LiveContainer")
-            self.open_livecontainer("%s://source?url=%s" % (scheme, urllib.parse.quote(source["url"], safe="")))
+            self.open_livecontainer(e, "%s://source?url=%s" % (scheme, urllib.parse.quote(source["url"], safe="")))
             return "LiveContainer has %s in its Sources now and shows its apps: tap %s there to install it." % (
                 source["name"], app["name"])
         self.step("Opening LiveContainer")
-        self.open_livecontainer("%s://install?url=%s" % (scheme, urllib.parse.quote(v["url"], safe="")))
+        self.open_livecontainer(e, "%s://install?url=%s" % (scheme, urllib.parse.quote(v["url"], safe="")))
         return "Installing in LiveContainer."
 
     def lc_sources(self, bundle_id):
@@ -3380,7 +3406,7 @@ class App:
         share = web.Share(path)
         try:
             self.step("Opening LiveContainer")
-            self.open_livecontainer("%s://install?url=%s" % (self.lc_open_scheme(e), urllib.parse.quote(share.url(), safe="")))
+            self.open_livecontainer(e, "%s://install?url=%s" % (self.lc_open_scheme(e), urllib.parse.quote(share.url(), safe="")))
             self.step("Waiting for LiveContainer to ask for %s" % info.name)
             last_sent, last_at = 0, time.monotonic()
             while not share.done():
@@ -3494,9 +3520,7 @@ class App:
         else:
             cert = self.signing_cert(ident=self.account_of(lc))
         self.step("Opening LiveContainer")
-        if not self.give_certificate(cert, lc):
-            raise TaskError("LiveContainer did not open. Is it installed and trusted (Settings › General › VPN & Device "
-                            "Management)?")
+        self.give_certificate(cert, lc)
         return "Sent."
 
     # --- Apple ID: App IDs, certificates ---------------------------------------------------------

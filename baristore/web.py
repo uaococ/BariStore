@@ -899,16 +899,21 @@ def action(app, r, web):
                 lcapps.remove_bookmark(_s(r, "id"))
                 return ok()
             if name == "lc_link_open":
-                url = lcapps.bookmark_url(_s(r, "id"))
-            else:
-                # Open in the copy whose page this is, by its own scheme.
-                entry = app.lc_entry(_s(r, "lc_id"))
-                url = ("%s://livecontainer-launch?bundle-name=%s" % (app.lc_open_scheme(entry),
-                       urllib.parse.quote(_s(r, "folder"), safe="")))
-            if app.open_app(url):
-                return ok("opened")
-            return {"ok": False, "message": "LiveContainer did not open. Is it installed and trusted (Settings › General › "
-                                            "VPN & Device Management)?"}
+                # A saved link names no copy: the old judgement stands.
+                if app.open_app(lcapps.bookmark_url(_s(r, "id"))):
+                    return ok("opened")
+                return {"ok": False, "message": "LiveContainer did not open. Is it installed and trusted (Settings › General › "
+                                                "VPN & Device Management)?"}
+            # Open in the copy whose page this is, by its own scheme, proved
+            # on the device first (app.open_livecontainer).
+            entry = app.lc_entry(_s(r, "lc_id"))
+            url = ("%s://livecontainer-launch?bundle-name=%s" % (app.lc_open_scheme(entry),
+                   urllib.parse.quote(_s(r, "folder"), safe="")))
+            try:
+                app.open_livecontainer(entry, url)
+            except TaskError as e:
+                return {"ok": False, "message": str(e)}
+            return ok("opened")
         if name == "script_add":
             from .device import jsjit
             try:
