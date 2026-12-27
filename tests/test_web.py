@@ -1146,6 +1146,15 @@ class Web(unittest.TestCase):
         self.assertIn('diag("ask-raf"', page["dialogs.js"])
         self.assertIn('diag("menu-do"', page["mine.js"])
         self.assertIn('diag("entry"', page["setting.js"])
+        # 1.7.1.10: the device log showed the sheet drawn at y=12, the
+        # top, page locked behind it. The sheet is fixed to the bottom
+        # itself; the wrap's flex alignment no longer places it.
+        with open(os.path.join(root, "screens.css"), encoding="utf-8") as f:
+            css = f.read()
+        self.assertIn(".alert.sheet { position: fixed;", css)
+        self.assertIn("bottom: calc(12px + env(safe-area-inset-bottom))", css)
+        self.assertNotIn(".ov.sheetwrap { align-items: flex-end;", css)
+        self.assertIn("wrapRect", page["dialogs.js"])
 
     def test_listener_made_again(self):
         # As when iOS took a suspended a-Shell's sockets: the old listener is gone, a new one answers.

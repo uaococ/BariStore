@@ -197,7 +197,12 @@ function overlaySnapshot() {
       rect: r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : null,
       opacity: cs?.opacity ?? "", display: cs?.display ?? "", visibility: cs?.visibility ?? "",
       transform: (cs?.transform || "").slice(0, 60), anim: cs?.animationName ?? "",
-      wrapPadB: wrap?.paddingBottom ?? "", appInert: !!document.getElementById("app")?.inert,
+      wrapPadB: wrap?.paddingBottom ?? "",
+      wrapRect: el ? (() => { const w = el.getBoundingClientRect();
+        return [Math.round(w.x), Math.round(w.y), Math.round(w.width), Math.round(w.height)]; })() : null,
+      wrapAlign: wrap?.alignItems ?? "", wrapDisplay: wrap?.display ?? "",
+      sheetPos: cs?.position ?? "", sheetBottom: cs?.bottom ?? "", sheetZ: cs?.zIndex ?? "",
+      appInert: !!document.getElementById("app")?.inert,
       locked: document.body.classList.contains("locked"),
       focus: (document.activeElement?.tagName || "") + "." + (document.activeElement?.className || ""),
       w: innerWidth, h: innerHeight, vvH: vv ? Math.round(vv.height) : -1,
@@ -558,7 +563,7 @@ function drawOverlay() {
     try { (safe || el).focus({ preventScroll: true }); } catch (e) {}
   }
   if (fresh && p.key.startsWith("q")) setTimeout(() => $("#answer")?.focus(), 60);
-  if (fresh && p.cls === "ov") el.addEventListener("click", (e) => { if (e.target === el && alertBox && !alertBox.only && p.key.startsWith("a:")) cancelAlert(); });
+  if (fresh && p.cls.startsWith("ov")) el.addEventListener("click", (e) => { if (e.target === el && alertBox && !alertBox.only && p.key.startsWith("a:")) cancelAlert(); });
   if (fresh && p.cls === "ctx") el.addEventListener("click", (e) => { if (e.target === el) closeMenu(); });
   if (fresh && p.cls === "dropwrap") el.addEventListener("click", (e) => { if (e.target === el) closeDropMenu(); });
 }
