@@ -388,8 +388,10 @@ function menuHtml(m) {
       : `<button class="${x[0] === "delete" ? "bad" : ""}" onclick="menuDo('${x[0]}')">${esc(x[1])}${ic(x[2])}</button>`).join("")}</div>`;
 }
 function menuDo(what) {
+  diag("menu-do", { what });
   const i = installedOf(menu?.id);
   closeMenu();
+  diag("menu-closed", { what, found: !!i, ...overlaySnapshot() });
   if (!i) return;
   const id = i.bundle_id, name = i.name;
   if (what === "jit") actShown("jit", { bundle_id: id, name });
@@ -436,6 +438,7 @@ function changeApp(id, change, what) {
 }
 function changeIcon(id) { pickIcon((r) => changeApp(id, { icon: r.icon }, "the new icon")); }
 function deleteApp(id, name) {
+  diag("delete-app-enter", overlaySnapshot());
   ask({ title: t("Delete {0}?", name), message: "It is removed from this device with its data.", ok: "Delete", danger: true,
     run: () => actShown("delete", { bundle_id: id, name }, true, 20000, t("Deleting")) });
 }

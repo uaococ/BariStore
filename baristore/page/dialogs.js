@@ -182,9 +182,46 @@ function clearAsked(label) { if (askedTask === label) { askedTask = ""; renderOv
 /** An alert: `title`, `message` (BariStore's words, translated), `ok` and what it runs; `danger` for one that
  *  deletes or forgets; `html` for a body of the page's own, `check` to read it first (false: the alert stays);
  *  `other`: a second way on ({label, run}). */
+/** What the overlay looks like right now, for the log (core.js, diag): the
+ *  sheet's place and size, whether it can be seen, and what locks the page
+ *  under it. WKWebView-only behaviour (inert, focus, an animation clock
+ *  that does not run, safe-area padding) shows here and nowhere else. */
+function overlaySnapshot() {
+  try {
+    const box = document.getElementById("ovl"), el = box?.firstElementChild;
+    const alert = box?.querySelector(".alert"), r = alert?.getBoundingClientRect();
+    const cs = alert ? getComputedStyle(alert) : null, wrap = el ? getComputedStyle(el) : null;
+    const vv = window.visualViewport;
+    return { kids: box ? box.childElementCount : -1, elCls: el?.className || "", elKey: (el?.dataset.key || "").split(":")[0],
+      elInert: !!el?.inert, alert: !!alert, alertCls: alert?.className || "",
+      rect: r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : null,
+      opacity: cs?.opacity ?? "", display: cs?.display ?? "", visibility: cs?.visibility ?? "",
+      transform: (cs?.transform || "").slice(0, 60), anim: cs?.animationName ?? "",
+      wrapPadB: wrap?.paddingBottom ?? "", appInert: !!document.getElementById("app")?.inert,
+      locked: document.body.classList.contains("locked"),
+      focus: (document.activeElement?.tagName || "") + "." + (document.activeElement?.className || ""),
+      w: innerWidth, h: innerHeight, vvH: vv ? Math.round(vv.height) : -1,
+      vvTop: vv ? Math.round(vv.offsetTop) : -1, hidden: document.hidden,
+      task: S?.task ? S.task.action + "/" + (S.task.show || "") + (S.task.done ? "/done" : "") : "",
+      question: !!S?.question, alertBox: !!alertBox, menu: !!menu };
+  } catch (e) { return { snapError: String(e?.message || e).slice(0, 120) }; }
+}
+let diagAsk = 0, diagDraws = 0;
 function ask(a) {
+  const id = a.danger ? ++diagAsk : 0;
+  if (id) { diagDraws = 0; diag("ask-enter", { id, sheet: sheetAlert(a), okLen: String(a.ok || "").length,
+    titleLen: String(a.title || "").length, hasHtml: !!a.html, picks: !!a.picks, other: !!a.other }); }
   alertBox = a;
   renderOverlay();
+  if (id) {
+    diag("ask-after", { id, ...overlaySnapshot() });
+    // Paint and time, told apart: no raf line is an animation/paint clock
+    // that never ran; no timer line is a frozen script; both with an
+    // off-screen or invisible rect is a sheet drawn where it cannot be seen.
+    requestAnimationFrame(() => diag("ask-raf", { id, ...overlaySnapshot() }));
+    setTimeout(() => diag("ask-350ms", { id, ...overlaySnapshot() }), 350);
+    setTimeout(() => diag("ask-1500ms", { id, ...overlaySnapshot() }), 1500);
+  }
   // The popup is there or the page is given back (ucoooa, 2026-12-27:
   // tapping Delete froze with no popup at all): never a locked page
   // behind a question that was not drawn.
@@ -202,6 +239,7 @@ function ask(a) {
 /** An alert with one button (it only tells). */
 function inform(a) { alertBox = { ok: "OK", ...a, only: true }; renderOverlay(); }
 function closeAlert() {
+  if (alertBox?.danger) diag("alert-close", overlaySnapshot());
   alertBox = null;
   renderOverlay();
   // Wait for the closing button's action before opening any queued link.
@@ -215,6 +253,7 @@ function cancelAlert() {
 }
 function confirmed(other) {
   const a = alertBox;
+  if (a?.danger) diag("alert-confirmed", { other: !!other, check: !!a.check });
   if (!a || !other && a.check && !a.check()) return;
   closeAlert();
   try { (other ? a.other.run : a.run)?.(); }
@@ -461,6 +500,8 @@ function renderOverlay() {
   try { drawOverlay(); }
   catch (e) {
     console.warn(e);
+    diag("overlay-throw", { msg: String(e?.message || e).slice(0, 160),
+      stack: String(e?.stack || "").split("\n").slice(0, 3).join(" | ").slice(0, 240) });
     document.body.classList.remove("locked");
     document.getElementById("app").inert = false;
     $("#ovl").innerHTML = "";
@@ -469,6 +510,9 @@ function renderOverlay() {
 function drawOverlay() {
   // The exit screen is over all of it (a task's square too: it says the task would be cancelled).
   const box = $("#ovl"), p = exitOpen || closed ? null : overlayParts();
+  const tracing = alertBox?.danger && diagDraws < 6;
+  if (tracing) { diagDraws++; diag("draw-enter", { n: diagDraws, pKey: (p?.key || "").split(":")[0], pCls: p?.cls || "",
+    exitOpen: !!exitOpen, closed: !!closed, ...overlaySnapshot() }); }
   followToast(p);
   let el = box.firstElementChild;
   const capsule = p?.cls === "capwrap";
@@ -490,12 +534,14 @@ function drawOverlay() {
   if (el && (el.classList.contains("out") || el.dataset.key !== p.key)) { el.remove(); el = null; }
   // Never drawn again under typing hands (a poll while the code is typed).
   const typing = el && el.contains(document.activeElement) && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
-  if (typing) return;
+  if (typing) { if (tracing) diag("draw-typing-return", overlaySnapshot()); return; }
   const fresh = !el;
   if (fresh) { el = document.createElement("div"); el.dataset.key = p.key; box.appendChild(el); }
   el.className = p.cls;
   el.inert = false;      // a reused element was made inert as it went out; shown again, it answers
+  if (tracing) diag("draw-before-morph", { fresh, same: drawn.get(el) === p.html, htmlLen: p.html.length });
   if (drawn.get(el) !== p.html) morph(el, p.html);
+  if (tracing) diag("draw-after-morph", overlaySnapshot());
   if (!el.firstElementChild) {
     // Nothing drawn: never a mask over a locked page.
     el.remove();

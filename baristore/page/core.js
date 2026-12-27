@@ -29,6 +29,27 @@ document.addEventListener("pointercancel", () => letGo(true), { passive: true })
 function haptic() { try { $("#haptic").click(); } catch (e) {} }
 
 const T = location.pathname.replace(/\/$/, "");
+/** Diagnosis for the delete freeze (1.7.1.9, ucoooa, 2026-12-27): every
+ *  step of a danger confirmation is sent to BariStore's log as it happens
+ *  (`diag:` lines in `baristore log`), fire and forget -- never waited for,
+ *  never able to throw into the tap. The last line before a freeze names
+ *  the step it froze in; the snapshots after ask() say whether the sheet
+ *  was drawn, where, and whether it could be seen. No names or text of
+ *  the user's go in a line, only step codes, shapes and sizes. */
+let diagSeq = 0;
+function diag(step, detail) {
+  try {
+    const body = JSON.stringify({ seq: ++diagSeq, at: Math.round(performance.now()), step, detail: detail || {} });
+    if (!(navigator.sendBeacon && navigator.sendBeacon(T + "/api/diag", new Blob([body], { type: "application/json" }))))
+      fetch(T + "/api/diag", { method: "POST", headers: { "Content-Type": "application/json" },
+        body, keepalive: true, cache: "no-store" }).catch(() => {});
+  } catch (e) {}
+}
+addEventListener("error", (e) => diag("window-error", { msg: String(e.message || "").slice(0, 160),
+  src: String(e.filename || "").split("/").pop(), line: e.lineno || 0 }));
+addEventListener("unhandledrejection", (e) => diag("unhandled-rejection",
+  { msg: String(e.reason?.message || e.reason || "").slice(0, 160) }));
+diag("page-core", { w: innerWidth, h: innerHeight, dpr: devicePixelRatio });
 let S = null, C = { apps: [], sources: [], refreshing: false };
 /** The app BariStore runs in, as the device names it (Files, Settings, Shortcuts): a-Shell or a-Shell mini. */
 let APP = "a-Shell";
@@ -67,16 +88,21 @@ async function timed(url, init, ms) {
 async function api(path, ms = 5000) { const r = await timed(T + path, {}, ms); return r.json(); }
 /** One of BariStore's actions; the state asked again after it, unless `after` is false (what changes no state). `ms`:
  *  how long its answer is waited for. */
+const DIAG_ACTIONS = new Set(["delete", "clear_ipas", "clear_cache", "clear_offline",
+  "certificate_remove", "source_remove", "script_remove", "remove_pairing"]);
 async function act(action, extra = {}, after = true, ms = 120000) {
   if (!(ms > 0)) ms = 120000;
+  if (DIAG_ACTIONS.has(action)) diag("act-start", { action });
   try {
     // Some answers wait for the device or Apple (connection check, App IDs).
     const r = await timed(T + "/api/action", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, ...extra }) }, ms);
     const j = await r.json();
+    if (DIAG_ACTIONS.has(action)) diag("act-answer", { action, ok: !!j.ok });
     if (after) await poll();
     return j;
   } catch (e) {
+    if (DIAG_ACTIONS.has(action)) diag("act-error", { action, msg: String(e?.message || e).slice(0, 120) });
     if (after) poll();
     return { ok: false, message: notAnswering() };
   }

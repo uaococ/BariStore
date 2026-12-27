@@ -1116,6 +1116,37 @@ class Web(unittest.TestCase):
         web.Share.port = self.port          # the store's own server again
         self.assertEqual(main.free_port(port), port)
 
+    def test_page_diagnosis_lines_reach_the_log(self):
+        # 1.7.1.9 (ucoooa, 2026-12-27): Delete still froze with no
+        # popup after every guessed fix. The page now sends each step
+        # of a danger confirmation to the log as it happens, so one
+        # reproduction on the device names the exact step.
+        from baristore import log as log_mod
+        r, _ = self.request("POST", "/%s/api/diag" % KEY,
+                            json.dumps({"seq": 7, "step": "ask-after",
+                                        "detail": {"alert": False, "rect": None}}).encode(),
+                            headers={"Content-Type": "application/json"})
+        self.assertEqual(r.status, 204)
+        self.assertTrue(any('diag: #7 ask-after {"alert":false' in line
+                            for line in log_mod.recent()))
+        # A step that is not a step code is not logged as one.
+        r, _ = self.request("POST", "/%s/api/diag" % KEY,
+                            json.dumps({"seq": 8, "step": "x y\nz", "detail": {}}).encode(),
+                            headers={"Content-Type": "application/json"})
+        self.assertEqual(r.status, 204)
+        self.assertFalse(any("#8" in line for line in log_mod.recent()))
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "baristore", "page")
+        page = {}
+        for name in ("core.js", "dialogs.js", "mine.js", "setting.js"):
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                page[name] = f.read()
+        self.assertIn('"/api/diag"', page["core.js"])
+        self.assertIn('diag("ask-enter"', page["dialogs.js"])
+        self.assertIn('diag("ask-raf"', page["dialogs.js"])
+        self.assertIn('diag("menu-do"', page["mine.js"])
+        self.assertIn('diag("entry"', page["setting.js"])
+
     def test_listener_made_again(self):
         # As when iOS took a suspended a-Shell's sockets: the old listener is gone, a new one answers.
         self.web.server.shutdown()

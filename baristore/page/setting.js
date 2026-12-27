@@ -1,6 +1,7 @@
 "use strict";
 // ---------------------------------------------------------------- setting
 function confirmCertificateRemove(serial) {
+  diag("entry", { fn: "confirmCertificateRemove" });
   ask({ title: "Remove the certificate?", message: "BariStore forgets it. Apps it signed stay until its profile expires.",
     ok: "Remove", danger: true, run: async () => {
       const r = await actShown("certificate_remove", { serial });
@@ -425,14 +426,17 @@ OPEN.storage = () => loadCacheSize();
 function clearFiles(action) { actShown(action, {}, true, 20000, t("Clearing")); }
 /** Clear cache keeps the IPAs installed apps are signed from; Clear stored IPAs deletes only those. */
 function confirmClearCache() {
+  diag("entry", { fn: "confirmClearCache" });
   ask({ title: t("Clear the cache?"), message: t("Deletes pictures, the copy of the catalog and downloads no installed app needs. Installed apps and their stored IPAs stay."),
     ok: t("Clear cache"), run: () => clearFiles("clear_cache") });
 }
 function confirmClearIpas() {
+  diag("entry", { fn: "confirmClearIpas" });
   ask({ title: t("Clear stored IPAs?"), message: t("Deletes the IPA BariStore keeps for each installed app. The apps stay, but without their IPA: Increased Memory Limit or a new icon waits for the next update, a new certificate downloads the app again, and an IPA you added must be added again."),
     ok: t("Clear stored IPAs"), danger: true, run: () => clearFiles("clear_ipas") });
 }
 function clearOffline() {
+  diag("entry", { fn: "clearOffline" });
   ask({ title: t("Clear offline sources?"), message: t("Source addresses stay. Apps reload online."),
     ok: t("Clear"), danger: true, run: () => clearFiles("clear_offline") });
 }

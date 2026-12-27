@@ -232,6 +232,27 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError):
                 return self._send(400)
             return self._send(204)
+        if route == "/api/diag":
+            # The page's diagnosis lines (core.js, diag; 1.7.1.9: the
+            # delete freeze): one step of a tap, as it happened, into
+            # the log. Only the step code and its small detail are
+            # kept, cut short; nothing of the user's is in either.
+            body = self._body(1 << 13)
+            if body is None:
+                return
+            try:
+                r = json.loads(body or b"null")
+            except ValueError:
+                r = None
+            if isinstance(r, dict):
+                step = str(r.get("step") or "")
+                if not re.fullmatch(r"[a-z0-9-]{1,40}", step):
+                    step = ""
+                detail = json.dumps(r.get("detail") or {}, ensure_ascii=False,
+                                    separators=(",", ":"))[:700]
+                if step:
+                    log("diag: #%s %s %s" % (r.get("seq") or 0, step, detail))
+            return self._send(204)
         if route == "/api/hidden":
             # The page went hidden (a beacon): another app came in front (ashell.open_url);
             # "left": it was left, for a-Shell's terminal or a reload (Web.watch).
