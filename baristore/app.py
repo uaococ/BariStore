@@ -537,11 +537,21 @@ class App:
         return ours[0] if ours and used not in ours else used
 
     def use_account(self, ident):
-        """Setting › Apple ID: which one signs what is installed next."""
+        """Setting › Apple ID: which one is shown and worked with."""
         if ident not in [k.id for k in accounts.listed()]:
             raise TaskError("Not signed in.")
         state.save_settings({"account": ident})
         self.work_as(ident)
+
+    def install_as(self, signer, account):
+        """An install signed with the Apple ID picked for it (ucoooa,
+        2026-12-27: chosen at install time, not the one in use). It works
+        for this task alone; the one in use is restored as the task ends."""
+        if signer != "apple" or not account:
+            return
+        if account not in [k.id for k in accounts.listed()]:
+            raise TaskError("Not signed in.")
+        self.work_as(account)
 
     def _fresh_inner(self):
         i = {"setup": {"vpn": None, "paired": False, "devmode": None, "signed_in": False, "email": "", "name": "",
@@ -623,7 +633,8 @@ class App:
                     "updates": updates,
                     "accounts": [{"id": k.id, "email": k.account.email, "name": k.account.name(), "team": k.team[0],
                                   "team_name": k.team[1] if len(k.team) > 1 else "", "used": k.id == used,
-                                  "apps": counts.get(k.team[0], 0)} for k in known], "device_apps": i["device_apps"], "app_ids": i["app_ids"],
+                                  "apps": counts.get(k.team[0], 0), "app_ids": accounts.app_ids(k.id)}
+                                 for k in known], "device_apps": i["device_apps"], "app_ids": i["app_ids"],
                     "lc_links": lcapps.bookmarks(),
                     "lc_apps": lcapps.with_updates(i["lc_apps"], i["catalog"]), "scripts": jsjit.listed(),
                     "self": dict(i["self"]),
@@ -2220,8 +2231,9 @@ class App:
             if job.certificate is None and not job.other:
                 self.cert_kept = (job.team.id, job.shared[0].cert)
 
-    def install_version(self, key, index, opts, signer="", expected=None, review=None):
+    def install_version(self, key, index, opts, signer="", expected=None, review=None, account=""):
         from . import modules
+        self.install_as(signer, account)
         entry, v = self.selected(key, index, expected)
         if v.get("platform") == "tv":
             raise TaskError(install.FOR_TV)
@@ -2321,11 +2333,12 @@ class App:
                                "info": {"extensions": info.extensions, "removable": info.removable}}
         return "%s %s" % (info.name, info.version)
 
-    def install_local(self, path, opts, signer="", url="", review=None):
+    def install_local(self, path, opts, signer="", url="", review=None, account=""):
         """Installs an IPA the user picked (sent by the page into ipas/), or
         downloaded from `url` (kept: a refresh after its file was cleared
         downloads it again)."""
         from . import icons
+        self.install_as(signer, account)
         self._received(path)
         from . import modules
         info = bundle.peek(path)
@@ -3545,10 +3558,13 @@ class App:
             log("apps: the device's apps are unknown (%s)" % e)
         finally:
             self._close_session(s)
+        left = max(portal_mod.FREE_APP_IDS - len(ids), 0)
+        # Kept in this account's folder, over the last answer: its card and
+        # the install-time choice show it without asking Apple again.
+        accounts.keep_app_ids(state.account, left, portal_mod.FREE_APP_IDS, team.free)
         with self.lock:
             self.i["app_ids"] = {"list": label_app_ids(ids, apps, install.installed(), team.id),
-                                 "left": max(portal_mod.FREE_APP_IDS - len(ids), 0), "max": portal_mod.FREE_APP_IDS,
-                                 "free": team.free}
+                                 "left": left, "max": portal_mod.FREE_APP_IDS, "free": team.free}
 
     def certificates(self):
         """The Apple ID's development certificates, as Apple lists them now;

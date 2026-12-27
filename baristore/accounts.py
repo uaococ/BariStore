@@ -1,12 +1,14 @@
-"""The Apple IDs BariStore signs with. One is in use: it signs what is installed next and is the one Setting
-shows first. The others stay for the apps they signed, each renewed with its own (App.account_of), as another
-team's signature would make another app of it.
+"""The Apple IDs BariStore signs with. An install picks which one signs it; each app is renewed with
+the one that signed it (App.account_of), as another team's signature would make another app of it.
 
-What an Apple ID keeps (its session, team, signing key, certificate list and anisette identities) is under
-accounts/<id>/ for every one of them (ucoooa, 2026-12-27: the old root files are not read; sign in again).
-`state.mine` names a file of the one at work (`state.account`); settings' "account" is the one in use. A task
-may work with another for an app; that is only in memory, so however it ends the one in use is as it was."""
+What an Apple ID keeps (its session, team, signing key, certificate list, anisette identities and how
+many App IDs it had left when Apple was last asked) is under accounts/<id>/ for every one of them
+(ucoooa, 2026-12-27: the old root files are not read; sign in again).
+`state.mine` names a file of the one at work (`state.account`); settings' "account" is the one shown.
+A task may work with another for an app or an install; that is only in memory, so however it ends the
+one shown is as it was."""
 
+import json
 import os
 import re
 
@@ -54,6 +56,27 @@ def new(from_):
                 with open(os.path.join(folder, name), "rb") as f:
                     state.write_private(state.mine(name, ident), f)
     return ident
+
+
+def app_ids(ident):
+    """How many App IDs `ident` had left when Apple was last asked for them
+    ({"left", "max", "free"}), kept in its own folder; None until then."""
+    try:
+        kept = json.loads(state.read_text(state.mine("app-ids.json", ident)) or "{}")
+    except ValueError:
+        return None
+    if not isinstance(kept, dict) or not isinstance(kept.get("left"), int) or not isinstance(kept.get("max"), int):
+        return None
+    return {"left": kept["left"], "max": kept["max"], "free": kept.get("free") is True}
+
+
+def keep_app_ids(ident, left, most, free):
+    """Apple's latest answer for `ident`, over the one kept before."""
+    try:
+        state.write_private(state.mine("app-ids.json", ident),
+                            json.dumps({"left": left, "max": most, "free": bool(free)}))
+    except OSError:
+        pass
 
 
 def forget(ident):

@@ -376,11 +376,13 @@ function installHead(app, p, { title, sub, version, lc, meta, badge = "" }) {
 function appBar(app, name) {
   return navBar(appBarMid(app, name));
 }
-/** Install the way the button said: a certificate (asked which, only with several), the Apple ID. */
+/** Install the way the button said: a certificate (asked which, only with several), an
+ *  Apple ID (asked which, only with several signed in; ucoooa, 2026-12-27). */
 function installAs(kind) {
   const p = cur(), app = p.kind === "app" ? appOf(p.key) : p.ipa;
-  const go = (signer) => { p.installAsked = kind || "cert"; p.installAskedAt = Date.now(); render();
-    if (p.kind === "app") install(signer); else installLocal(signer); };
+  const go = (signer, account = "") => { p.installAsked = kind || "cert"; p.installAskedAt = Date.now(); render();
+    if (p.kind === "app") install(signer, account); else installLocal(signer, account); };
+  if (kind === "apple") return pickAppleAccount((id) => go("apple", id));
   if (kind !== "cert") return go(kind);
   const certs = S.setup.certificates;
   if (certs.length < 2) return go(certs[0]?.serial || "");
@@ -426,13 +428,14 @@ function installOpts(app, p) {
            main_profile: !!o.main_profile && !o.remove_extensions,
            custom_bundle_id: (o.custom_bundle_id || "").trim() };
 }
-function install(signer) {
+function install(signer, account = "") {
   const p = cur(), a = appOf(p.key), o = a && installOpts(a, p);
   if (!o) return;
   const { offer, v: version } = p;
-  reviewInstall(a, o, signer, async () => {
+  reviewInstall(a, o, signer, async (signer) => {
     haptic();
-    const r = await act("install", { key: a.key, version, offer, name: a.name, signer, ...o });
+    const r = await act("install", { key: a.key, version, offer, name: a.name, signer,
+      account: signer === "apple" ? account : "", ...o });
     delete p.installAsked; render();
     if (!r.ok) toast(r.message, true);
   });
@@ -563,13 +566,14 @@ VIEWS.local = (p) => {
       meta: versionMeta(p, ipa.version, ipa.size) })
     + optionsCard(ipa, p);
 };
-function installLocal(signer) {
+function installLocal(signer, account = "") {
   const p = cur(), ipa = p.ipa, o = installOpts(ipa, p);
   if (!o) return;
-  reviewInstall(ipa, o, signer, async () => {
+  reviewInstall(ipa, o, signer, async (signer) => {
     haptic();
     taskIpa = { name: ipa.name, icon_url: ipa.icon_url, action: "install_local" };
-    const r = await act("install_local", { path: ipa.path, bundle_id: ipa.bundle_id, name: ipa.name, url: ipa.url || "", signer, ...o });
+    const r = await act("install_local", { path: ipa.path, bundle_id: ipa.bundle_id, name: ipa.name, url: ipa.url || "",
+      signer, account: signer === "apple" ? account : "", ...o });
     delete p.installAsked; render();
     if (!r.ok) toast(r.message, true);
   });

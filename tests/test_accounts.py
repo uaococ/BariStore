@@ -137,6 +137,28 @@ class Accounts(unittest.TestCase):
         s = self.app.snapshot()
         self.assertEqual((s["setup"]["signed_in"], s["accounts"]), (False, []))
 
+    def test_app_ids_left_kept_per_account_and_overwritten(self):
+        first, second = self.both()
+        self.assertEqual([k["app_ids"] for k in self.app.snapshot()["accounts"]], [None, None])
+        accounts.keep_app_ids(first, 3, 10, True)
+        accounts.keep_app_ids(second, 9, 10, True)
+        by = {k["email"]: k["app_ids"] for k in self.app.snapshot()["accounts"]}
+        self.assertEqual(by, {ONE: {"left": 3, "max": 10, "free": True},
+                              TWO: {"left": 9, "max": 10, "free": True}})
+        accounts.keep_app_ids(first, 2, 10, True)
+        self.assertEqual(accounts.app_ids(first)["left"], 2, "the latest answer overwrites")
+        self.assertTrue(os.path.isfile(state.mine("app-ids.json", first)))
+
+    def test_install_picks_its_account(self):
+        first, second = self.both()
+        self.app.install_as("apple", first)
+        self.assertEqual((state.account, accounts.chosen()), (first, second),
+                         "the picked one works for the install, the one shown stays")
+        self.app.install_as("some-serial", second)
+        self.assertEqual(state.account, first, "a certificate install picks no account")
+        with self.assertRaises(app_mod.TaskError):
+            self.app.install_as("apple", "0" * 16)
+
     def test_none_of_them_is_in_the_log(self):
         self.both()
         text = doctor.public(self.app, "%s and %s of TEAM1 and TEAM2" % (ONE, TWO))

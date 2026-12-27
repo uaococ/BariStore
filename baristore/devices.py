@@ -549,8 +549,9 @@ def asked_by(app, mid):
     return {k: told(f) for k, f in ops.items()}
 
 
-def install_file(app, d, path, opts=None, signer="", review=None, url=""):
+def install_file(app, d, path, opts=None, signer="", review=None, url="", account=""):
     from . import icons, modules
+    app.install_as(signer, account)
     info = bundle.peek(path)
     plan = modules.approved(app.modules, review, info.id)
     e = install.Installed(original_id=info.id, name=info.name, version=info.version, ipa_path=path,
@@ -558,9 +559,10 @@ def install_file(app, d, path, opts=None, signer="", review=None, url=""):
     return install_on(app, d, e, opts or install.Options(main_profile=True), signer, plan)
 
 
-def install_version(app, d, key, index, expected, opts, signer="", review=None):
+def install_version(app, d, key, index, expected, opts, signer="", review=None, account=""):
     """A store's app on `d`: what App.install_version does here."""
     from . import modules
+    app.install_as(signer, account)
     entry, v = app.selected(key, index, expected)
     origin = key if entry.get("module") else ""
     plan = modules.approved(app.modules, review, entry["bundle_id"], origin)

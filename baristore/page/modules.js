@@ -691,14 +691,15 @@ function installOnTv(){
 function installOnDevice(d){
   const p=cur(),app=pageApp(p),o=installOpts(app,p);
   if(!o)return;
-  const go=signer=>reviewInstall(app,o,signer,signer=>deviceDo("device_install",d,{name:app.name,signer,
+  const go=(signer,account="")=>reviewInstall(app,o,signer,signer=>deviceDo("device_install",d,{name:app.name,signer,
+    account:signer==="apple"?account:"",
     ...(p.ipa?{path:p.ipa.path,bundle_id:p.ipa.bundle_id,url:p.ipa.url||""}:{key:app.key,version:p.v,offer:p.offer}),...o}));
   if(asSigned(o.processors))return go("");
   // Signed here, as an install on this device is: the way is asked only where there are two.
   const certs=S.setup.certificates, ways=[];
   if(certs.length)ways.push({name:t("Install with certificate"),icon:sq("cert"),run:()=>certs.length<2?go(certs[0].serial)
     :ask({title:t("Certificates"),picks:certs.map(c=>()=>go(c.serial)),html:()=>signerRows(app)})});
-  if(S.setup.signed_in)ways.push({name:t("Install with Apple ID"),icon:sq("idc"),run:()=>go("apple")});
+  if(S.setup.signed_in)ways.push({name:t("Install with Apple ID"),icon:sq("idc"),run:()=>pickAppleAccount(id=>go("apple",id))});
   if(ways.length===1)ways[0].run();
   else if(!ways.length)go("");
   else modulePick(t("Install on {0}",d.name),ways);

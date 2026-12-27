@@ -672,17 +672,18 @@ def device_action(app, op, r, started):
         app.hide_names()
         return {"ok": True, "message": devices.forget(mid, ident)}
     opts, signer, review = _options(r), _s(r, "signer"), r if r.get("processors") else None
+    account = _s(r, "account")
     if r.get("path"):
         path, url = _s(r, "path"), _s(r, "url")
 
         def job(a, d):
             a._received(path)
-            return devices.install_file(a, d, path, opts, signer, review, url)
+            return devices.install_file(a, d, path, opts, signer, review, url, account)
     else:
         key, index, expected = _s(r, "key"), _int(r, "version"), _s(r, "offer")
 
         def job(a, d):
-            return devices.install_version(a, d, key, index, expected, opts, signer, review)
+            return devices.install_version(a, d, key, index, expected, opts, signer, review, account)
     return started("Installing %s" % name, on(job))
 
 
@@ -825,10 +826,12 @@ def action(app, r, web):
                     raise ValueError("This profile does not allow Increased Memory Limit.")
         if name == "install":
             key, index, opts, signer = _s(r, "key"), _int(r, "version"), chosen, _s(r, "signer")
-            return started("Installing %s" % _s(r, "name"), lambda a: a.install_version(key, index, opts, signer, _s(r, "offer"), **extra))
+            return started("Installing %s" % _s(r, "name"),
+                           lambda a: a.install_version(key, index, opts, signer, _s(r, "offer"), account=_s(r, "account"), **extra))
         if name == "install_local":
             path, opts, signer, url = _s(r, "path"), chosen, _s(r, "signer"), _s(r, "url")
-            return started("Installing %s" % _s(r, "name"), lambda a: a.install_local(path, opts, signer, url, **extra))
+            return started("Installing %s" % _s(r, "name"),
+                           lambda a: a.install_local(path, opts, signer, url, account=_s(r, "account"), **extra))
         if name == "ipa_fetch":
             try:
                 url = links.url(_s(r, "url"))

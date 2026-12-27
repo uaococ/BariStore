@@ -454,8 +454,9 @@ function deleteApp(id, name) {
   ask({ title: t("Delete {0}?", name), message: "It is removed from this device with its data.", ok: "Delete", danger: true,
     run: () => actShown("delete", { bundle_id: id, name }) });
 }
-/** Entering App IDs again retries a load that failed (a sign-in failure waits for Sign in again). */
-OPEN.appids = () => { if (appIdsError && !appIdsSignIn) { appIdsError = ""; loadAppIds(true); } };
+/** Entering App IDs asks Apple again every time (ucoooa, 2026-12-27): the answer
+ *  overwrites the count kept in that account's folder. A sign-in failure waits for Sign in again. */
+OPEN.appids = () => { if (!appIdsSignIn) { appIdsError = ""; loadAppIds(true); } };
 /** Apple ID › App IDs: each app's and extension's, what it is under, until when. */
 VIEWS.appids = (p) => {
   const ids = S.app_ids;
@@ -480,12 +481,14 @@ function retrySignIn() {
   const p = cur();
   if (p?.kind === "certs" && p.signin) OPEN.certs(p);
 }
-/** The App IDs (Apple ID page, install pages): asked for when shown and not known yet. */
+/** The App IDs (Apple ID page, install pages): asked for when shown and not known yet,
+ *  and asked again whenever their own page is entered (`asked`). */
 async function loadAppIds(asked) {
-  if (S.app_ids) appIdsError = "";
-  if (appIdsLoading || appIdsError || (tab !== "apps" && !["account", "appids"].includes(cur().kind) && !asked) || !S.setup.signed_in || S.app_ids) return;
+  if (appIdsLoading || !S.setup.signed_in) return;
+  if (!asked && (appIdsError || S.app_ids || (tab !== "apps" && !["account", "appids"].includes(cur().kind)))) return;
   appIdsLoading = true;
   const r = await act("app_ids");
   appIdsLoading = false;
-  if (!r.ok) { appIdsError = signInError(r) || "Could not load the App IDs."; appIdsSignIn = !!r.signin; render(); }
+  if (r.ok) appIdsError = "";
+  else { appIdsError = signInError(r) || "Could not load the App IDs."; appIdsSignIn = !!r.signin; render(); }
 }

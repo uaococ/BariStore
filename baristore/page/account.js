@@ -42,15 +42,15 @@ function confirmSignOut(id) {
     run: () => actShown("sign_out", { id }) });
 }
 function signInAgain(id) { actShown("reauthenticate", { id }); }
-/** A held account row (ucoooa, 2026-12-27): its menu above the row, Sign in again and Sign out;
- *  a plain tap still switches which account signs what is installed next. */
+/** A held account row (ucoooa, 2026-12-27): its menu dropped into the card under the row,
+ *  Sign in again and Sign out in red; a plain tap still switches which account is shown. */
 let acctHold = null, acctHoldTimer = 0;
 function openAccountMenu(row) {
   haptic();
   openDropMenu(row, row.dataset.email, [
     { name: t("Sign in again"), icon: "refresh", run: () => signInAgain(row.dataset.id) },
-    { name: t("Sign out"), icon: "x", run: () => confirmSignOut(row.dataset.id) },
-  ], true);
+    { name: t("Sign out"), icon: "x", danger: true, run: () => confirmSignOut(row.dataset.id) },
+  ]);
 }
 document.addEventListener("pointerdown", (e) => {
   const row = e.target.closest?.(".acctrow");
@@ -78,16 +78,34 @@ document.addEventListener("contextmenu", (e) => {
 });
 /** Setting › Apple ID (ucoooa, 2026-12-27: several Apple IDs, each in
  *  accounts/<id>/): one large card per account, four rows -- the account by
- *  email with its app count and a person icon in line with the rows below
- *  (a tap switches which signs what is installed next, no mark on the one
- *  in use; held, Sign in again and Sign out above the row), then its App IDs, its Apple
- *  certificates and the Anisette server; opening a row of another account
- *  switches to it first. The + at the top right is Add account, the sign-in form. Both
+ *  email, its app count at the row's right as the rows below show theirs,
+ *  and a person icon in line with them (a tap switches which is shown, no
+ *  mark on it; held, Sign in again and Sign out dropped into the card),
+ *  then its App IDs with its own count left, its Apple certificates and
+ *  the Anisette server; opening a row of another account switches to it
+ *  first. The + at the top right is Add account, the sign-in form. Both
  *  fields are type text with the email keyboard, the password masked by
  *  CSS instead of type password: the secure keyboard differs from the
  *  email one, and switching between two keyboards jumped the page and
  *  left the caret in the wrong place on the device (ucoooa, 2026-12-26). */
 function switchAccount(id) { actShown("use_account", { id }); }
+/** How many App IDs an account had left when Apple was last asked, as its card and the
+ *  install-time choice show it; nothing until then, and nothing for a paid team. */
+function appIdsLeft(a) {
+  return a.app_ids?.free ? t("{0} of {1} left", a.app_ids.left, a.app_ids.max) : "";
+}
+/** The Apple ID an install is signed with, picked then (ucoooa, 2026-12-27): with several
+ *  signed in, a list of them -- email, its apps, its App IDs left; with one, no question. */
+function pickAppleAccount(go) {
+  const known = S.accounts || [];
+  if (known.length < 2) return go(known[0]?.id || "");
+  ask({ title: t("Choose Apple ID"), picks: known.map((a) => () => go(a.id)), html: () => `<div class="signers">${known.map((a, n) => {
+    const left = appIdsLeft(a);
+    return `<button class="signer" onclick="picked(${n})">${sq("person")}<div class="grow">
+      <div class="b ell" dir="auto">${esc(a.email)}</div>
+      <div class="facts2"><span>${plural(a.apps, "app")}</span>${left ? `<span>${esc(left)}</span>` : ""}</div></div></button>`;
+  }).join("")}</div>` });
+}
 async function openAccount(id, kind) {
   const a = (S.accounts || []).find((x) => x.id === id);
   if (a && !a.used && !(await actShown("use_account", { id })).ok) return;
@@ -97,9 +115,9 @@ VIEWS.account = (p) => {
   const st = S.setup, known = S.accounts || [], busy = signingIn || (S.task?.action === "login" && !S.task.done);
   if (st.signed_in && !p.adding) {
     const card = (a) => `<div class="card ics" style="margin-top:16px">
-      <button class="li tap acctrow" data-id="${esc(a.id)}" data-email="${esc(a.email)}" onclick="switchAccount('${esc(a.id)}')">${sq("person")}<div class="grow"><div class="ell b" dir="auto">${esc(a.email)}</div><div class="muted small ell" dir="auto">${plural(a.apps, "app")}</div></div></button>
+      <button class="li tap acctrow" data-id="${esc(a.id)}" data-email="${esc(a.email)}" onclick="switchAccount('${esc(a.id)}')">${sq("person")}<span class="grow t ell b" dir="auto">${esc(a.email)}</span><span class="val">${plural(a.apps, "app")}</span></button>
       ${navRow(`openAccount('${esc(a.id)}','appids')`, sq("idc"), t("App IDs"),
-        a.used && S.app_ids?.list && S.app_ids.free ? t("{0} of {1} left", S.app_ids.left, S.app_ids.max) : "")}${navRow(`openAccount('${esc(a.id)}','certs')`, sq("cert"), t("Apple certificates"))}${anisetteRow()}</div>`;
+        appIdsLeft(a))}${navRow(`openAccount('${esc(a.id)}','certs')`, sq("cert"), t("Apple certificates"))}${anisetteRow()}</div>`;
     const plus = `<button class="circ addplus" onclick="push({kind:'account', adding:true})" aria-label="${t("Add account")}">${ic("plus")}</button>`;
     return pageHtml(t("Apple ID"), known.map(card).join(""), plus);
   }
