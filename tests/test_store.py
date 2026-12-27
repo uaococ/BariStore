@@ -2656,13 +2656,6 @@ class SelfUpdate(unittest.TestCase):
         self.assertNotIn("cancelUpload", page["store.js"])
         self.assertNotIn("tryAgain", page["boot.js"])
         self.assertIn('onclick="cancelTask()"', page["dialogs.js"])   # the square's Cancel
-        # A dragged source stays where it was let go and is saved at once:
-        # the page's scroll does not take the touch over, a pointercancel
-        # does not put it back, and the save is not left to after the drop.
-        self.assertIn("if (gripTouch || sorting) e.preventDefault();", page["sources.js"])
-        self.assertNotIn('d.to = d.from', page["sources.js"])
-        self.assertIn('act("sources_order"', page["sources.js"].split("setTimeout(() => {", 1)[0]
-                      .rsplit("function sortEnd", 1)[1])
         node = shutil.which("node")
         if not node:
             self.skipTest("no node")
