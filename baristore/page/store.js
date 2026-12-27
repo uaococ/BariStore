@@ -37,6 +37,7 @@ const moreObserver = new IntersectionObserver((entries) => {
     const p = cur();
     p.shown = (p.shown || BATCH) + BATCH;
     if (p.kind === "home" && $("#homeresults")) morph($("#homeresults"), homeResults(p));
+    else if (p.kind === "home" && $("#mineresults")) morph($("#mineresults"), mineResults(p));
     else if (p.kind === "source" && $("#srcapps")) morph($("#srcapps"), sourceRows(p));
     else render();
   }

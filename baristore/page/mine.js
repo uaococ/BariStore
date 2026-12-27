@@ -81,14 +81,29 @@ async function refreshAll(button) {
   if (!r.ok) toast(r.message, true);
   render();
 }
-VIEWS.home_apps = (p) => {
+/** Apps' search (ucoooa, 2026-12-27): Source's pill search box under the title, filtering the
+ *  installed apps as it is typed, by name or identifier; the shelves and their order stay,
+ *  a shelf with no match is not shown, and module folders and the device matches wait until
+ *  the search is cleared. Refresh all sits at the title's right (ucoooa, 2026-12-27) and
+ *  refreshes the Apple ID shelves alone, in their shown order (app.refresh_all); a
+ *  certificate app's own pill still refreshes it. */
+function mineMatches(i, q) {
+  q = (q || "").trim().toLowerCase();
+  return !q || [i.name, i.bundle_id, i.original_id].some((x) => (x || "").toLowerCase().includes(q));
+}
+function searchedMine(q) {
+  const p = cur();
+  p.q = q; p.shown = BATCH;
+  morph($("#mineresults"), mineResults(p));
+}
+function mineResults(p) {
   const list = (S.installed || []).slice().sort(byName);
+  const q = (p.q || "").trim();
+  const shown = q ? list.filter((i) => mineMatches(i, q)) : list;
   // Two shelves (owner, 2026-12-24): the Apple ID's apps above, a
   // certificate's below (the record's signer: an certificate serial,
   // else the Apple ID, as the detail pill tells them apart), each by name
-  // alone (ucoooa, 2026-12-26); an empty shelf is not
-  // shown. Refresh all sits at the Apple ID shelf's right and refreshes
-  // that shelf alone; a certificate app's own pill still refreshes it.
+  // alone (ucoooa, 2026-12-26); an empty shelf is not shown.
   // LiveContainer first in the Apple ID shelf when it is there (owner,
   // 2026-12-24), the rest by name. It is told by the last
   // segment of its Bundle ID being "livecontainer", whatever the rest
@@ -97,15 +112,14 @@ VIEWS.home_apps = (p) => {
   // in the team instead.
   const lcFirst = (i) => [i.bundle_id, i.original_id]
     .some((id) => (id || "").split(".").pop().toLowerCase() === "livecontainer");
-  const apple = list.filter((i) => !i.signer && !i.options.keep_signature)
+  const apple = shown.filter((i) => !i.signer && !i.options.keep_signature)
       .sort((a, b) => lcFirst(b) - lcFirst(a) || byName(a, b)),
-    cert = list.filter((i) => i.signer),
-    signed = list.filter((i) => !i.signer && i.options.keep_signature);
+    cert = shown.filter((i) => i.signer),
+    signed = shown.filter((i) => !i.signer && i.options.keep_signature);
   // One card per Apple ID (ucoooa, 2026-12-27): the title is "Apple ID"
   // and the account's email, the card that account's apps alone, in the
   // accounts' own order; an app whose account is signed out keeps a card
-  // of its own after them, titled "Apple ID" alone. Refresh all goes in
-  // this card order (app.refresh_all).
+  // of its own after them, titled "Apple ID" alone.
   const cards = [];
   for (const k of S.accounts || []) {
     const apps = apple.filter((i) => i.team === k.team);
@@ -117,22 +131,30 @@ VIEWS.home_apps = (p) => {
     if (!card) cards.push(card = { title: t("Apple ID"), team: i.team, apps: [] });
     card.apps.push(i);
   }
-  const other = S.other_apps || [];
+  const other = q ? [] : S.other_apps || [];
   const row = (i) => `<div class="li tap" data-id="${esc(i.bundle_id)}">${mineRow(i)}</div>`;
-  const refreshingAll = refreshAllAsked || (S.task && !S.task.done && S.task.action === "refresh_all");
-  const refresh = `<button class="refreshall" ${refreshingAll ? "disabled" : ""} onclick="refreshAll(this)">${t(refreshingAll ? "Refreshing…" : "Refresh all")}</button>`;
-  const shelf = (title, apps, extra = "") => apps.length
-    ? `<div class="sechead"><span class="ell">${title}</span>${extra}</div>
+  const shelf = (title, apps) => apps.length
+    ? `<div class="sechead"><span class="ell">${title}</span></div>
        <div class="card apps mine">${batched(apps, p, row)}</div>` : "";
-  const folders = moduleFolders();
+  const folders = q ? "" : moduleFolders();
   // No LiveContainer row of its own (owner, 2026-12-24): tapping its app
   // row in the Apple ID shelf opens its page; the long press keeps the menu.
-  return `<div class="large appshead"><h1>${t("Apps")}</h1></div>
-    ${cards.map((c, n) => shelf(c.title, c.apps, n ? "" : refresh)).join("")}
+  if (q && !shown.length)
+    return `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps match.")}</div></div>`;
+  return `${cards.map((c) => shelf(c.title, c.apps)).join("")}
     ${shelf(t("Certificate"), cert)}${shelf(t("Its own signature"), signed)}
     ${folders ? `<div class="card apps mine" style="margin-top:12px">${folders}</div>` : ""}
     ${!list.length && !folders && !other.length ? `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps installed yet")}</div></div>` : ""}
     ${other.length ? otherApps(other, p.otherOpen) : ""}`;
+}
+VIEWS.home_apps = (p) => {
+  const refreshingAll = refreshAllAsked || (S.task && !S.task.done && S.task.action === "refresh_all");
+  const refresh = (S.installed || []).some((i) => !i.signer && !i.options.keep_signature)
+    ? `<button class="refreshall" ${refreshingAll ? "disabled" : ""} onclick="refreshAll(this)">${t(refreshingAll ? "Refreshing…" : "Refresh all")}</button>` : "";
+  return `<div class="large"><h1>${t("Apps")}</h1>${refresh}</div>
+    <label class="searchbox pill">${ic("search")}<input id="mineq" type="text" inputmode="email" enterkeyhint="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+      placeholder="${t("Search apps")}" value="${esc(p.q || "")}" oninput="this.parentElement.querySelector('.clearq').hidden = !this.value; searchedMine(this.value)"><button type="button" class="clearq" aria-label="${t("Clear")}" ${p.q ? "" : "hidden"} onclick="const i=this.parentElement.querySelector('input');i.value='';i.dispatchEvent(new Event('input'));i.focus()">${ic("x")}</button></label>
+    <div id="mineresults">${mineResults(p)}</div>`;
 };
 /** A home pulled down at its top (owner, 2026-12-23): Apps checks for updates (the sources read
  *  again and BariStore's own newer build looked for, nothing refreshed; an app with a newer version

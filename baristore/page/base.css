@@ -390,15 +390,13 @@ body.sliding .loading::after { display: none; }
 .get.days.bad { background: var(--bad-bg); color: var(--bad); }
 .get.upd { background: var(--good-bg); color: var(--good); }
 .get.days, .get.upd { font-weight: 600; }
-/* Apps' shelves (owner, 2026-12-24): a small title over each card, Refresh all plain grey
-   words at the Apple ID shelf's right, close over its card. The head is inset to the card's
-   content (the card's 16 px and a row's own 16 px, as .lab is), so the title lines up with the
-   rows' icons and Refresh all's right edge with the rows' right side. */
-.large.appshead { align-items: flex-end; padding-bottom: 0; }
+/* Apps' shelves (owner, 2026-12-24): a small title over each card. The head is inset to the
+   card's content (the card's 16 px and a row's own 16 px, as .lab is), so the title lines up
+   with the rows' icons. Refresh all is plain grey words at the page title's right
+   (ucoooa, 2026-12-27). */
 .sechead { display: flex; align-items: flex-end; justify-content: space-between;
   margin: 16px 32px 8px; font-size: 15px; font-weight: 700; line-height: 20px; }
 .sechead > span { min-width: 0; }
-.sechead .refreshall { padding: 0 0 1px 12px; font-size: 14px; }
 .refreshall { flex: none; background: none; border: none; padding: 6px 0 6px 12px; color: var(--muted);
   font-size: 16px; font-weight: 600; white-space: nowrap; }
 .refreshall:disabled { color: var(--muted); opacity: .5; }

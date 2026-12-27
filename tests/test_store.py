@@ -2932,6 +2932,39 @@ class PageScripts(unittest.TestCase):
         self.assertIn('onclick="refreshAll(this)"', mine)
         self.assertIn(".refreshall:disabled { color: var(--muted); opacity: .5; }", css)
 
+    def test_apps_search_box_and_refresh_all_at_the_title(self):
+        # ucoooa, 2026-12-27: Apps gets Source's pill search box under its
+        # title, filtering the installed apps as typed, and Refresh all
+        # moves from the first Apple ID card's head to the title's right.
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
+        with open(os.path.join(root, "mine.js"), encoding="utf-8") as f:
+            mine = f.read()
+        with open(os.path.join(root, "store.js"), encoding="utf-8") as f:
+            store_js = f.read()
+        self.assertIn('<div class="large"><h1>${t("Apps")}</h1>${refresh}</div>', mine)
+        self.assertIn('<label class="searchbox pill">${ic("search")}<input id="mineq"', mine)
+        self.assertIn('placeholder="${t("Search apps")}"', mine)
+        self.assertIn('oninput="this.parentElement.querySelector(\'.clearq\').hidden = !this.value; searchedMine(this.value)"', mine)
+        self.assertIn('<div id="mineresults">${mineResults(p)}</div>', mine)
+        self.assertIn('morph($("#mineresults"), mineResults(p))', mine)
+        self.assertIn('morph($("#mineresults"), mineResults(p))', store_js)   # the next batch, while typing
+        self.assertIn('t("No apps match.")', mine)
+        self.assertNotIn("appshead", mine)
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("no node")
+        fn = mine.split("function mineMatches(i, q) {", 1)[1].split("\n}\n", 1)[0]
+        script = "function mineMatches(i, q) {" + fn + "\n}\n" + """
+const app = {name: "LiveContainer", bundle_id: "com.kdt.livecontainer.TEAM", original_id: "com.kdt.livecontainer"};
+const cases = [["", true], ["live", true], ["LIVE", true], ["container.team", true],
+               ["com.kdt.livecontainer", true], ["ruby", false], ["  live  ", true]];
+for (const [q, want] of cases) {
+  if (mineMatches(app, q) !== want) { console.error(q, want); process.exit(1); }
+}
+"""
+        out = subprocess.run([node, "-e", script], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+
     def test_every_field_one_keyboard_and_reveal_after_keyboard(self):
         # Every typed field asks for the one email keyboard (ucoooa,
         # 2026-12-26), so the keyboard never changes kind between fields:
@@ -3233,11 +3266,11 @@ class PageScripts(unittest.TestCase):
         self.assertNotIn("def _reset(self):", app_py)
         self.assertIn("def refresh_pace(self, e, least=0.9):", app_py)   # busy seen, not a flash
         self.assertIn('self.refresh_mark(group[:1], "busy")', app_py)
-        # .4: two shelves, Apple ID above Certificate, Refresh all at the
-        # Apple ID shelf's right and refreshing that shelf alone.
-        self.assertIn('cards.map((c, n) => shelf(c.title, c.apps, n ? "" : refresh))', page["mine.js"])  # one card per Apple ID
+        # .4: two shelves, Apple ID above Certificate; Refresh all at the
+        # title's right (ucoooa, 2026-12-27), refreshing that shelf alone.
+        self.assertIn('cards.map((c) => shelf(c.title, c.apps)).join("")', page["mine.js"])  # one card per Apple ID
         self.assertIn('shelf(t("Certificate"), cert)', page["mine.js"])
-        self.assertIn("list.filter((i) => !i.signer && !i.options.keep_signature)", page["mine.js"])  # its own signature has its shelf
+        self.assertIn("shown.filter((i) => !i.signer && !i.options.keep_signature)", page["mine.js"])  # its own signature has its shelf
         # .55: LiveContainer first in the Apple ID shelf when installed;
         # .56: told by the Bundle ID's last segment, case aside.
         self.assertIn('.some((id) => (id || "").split(".").pop().toLowerCase() === "livecontainer")',
@@ -3258,8 +3291,8 @@ class PageScripts(unittest.TestCase):
                       page["screens.css"])
         self.assertIn(".lock .ds { color: var(--muted); font-size: 12px; line-height: 1.3; }",
                       page["screens.css"])
-        self.assertIn("list.filter((i) => i.signer)", page["mine.js"])
-        self.assertNotIn('<h1>${t("Apps")}</h1>${refresh}', page["mine.js"])
+        self.assertIn("shown.filter((i) => i.signer)", page["mine.js"])
+        self.assertIn('<div class="large"><h1>${t("Apps")}</h1>${refresh}</div>', page["mine.js"])
         self.assertIn(".sechead { display: flex;", page["base.css"])
         # The shelf head is inset to the card's content, 32 px a side
         # (owner, 2026-12-24: at 4 px the titles and Refresh all sat on
