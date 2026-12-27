@@ -303,37 +303,16 @@ def install(session, ipa, progress, licence=None):
             clear_staging(session)
 
 
-def _replies(s, command, timeout, check):
-    """installation_proxy's replies to `command`, until Complete, under
-    one whole deadline (ucoooa, 2026-12-27): a reply every so often must
-    not stretch the wait for ever, and Cancel is heard between replies.
-    The delete that froze had neither -- each reply bought another
-    120 s, and nothing listened for Cancel."""
-    end = time.monotonic() + timeout
-    s.send(command)
-    while True:
-        if check:
-            check()
-        left = end - time.monotonic()
-        if left <= 0:
-            raise ServiceError("the device did not finish in %d s" % timeout)
-        try:
-            reply = s.recv(timeout=left)
-        except TimeoutError as e:
-            raise ServiceError("the device did not finish in %d s" % timeout) from e
-        if "Error" in reply:
-            raise ServiceError("%s failed: %s %s" % (command["Command"].lower(),
-                                                     reply.get("ErrorDescription") or "", reply["Error"]))
-        yield reply
-        if reply.get("Status") == "Complete":
-            return
-
-
-def uninstall(session, bundle_id, check=None, timeout=120):
+def uninstall(session, bundle_id):
     s = ServiceConn.open(session, INSTALL)
     try:
-        for _ in _replies(s, {"Command": "Uninstall", "ApplicationIdentifier": bundle_id}, timeout, check):
-            pass
+        s.send({"Command": "Uninstall", "ApplicationIdentifier": bundle_id})
+        while True:
+            reply = s.recv(timeout=120)
+            if "Error" in reply:
+                raise ServiceError("uninstall failed: %r" % reply["Error"])
+            if reply.get("Status") == "Complete":
+                return
     finally:
         s.close()
 
@@ -379,19 +358,23 @@ def installed_profiles(session):
     return [p for p in reply["Payload"] if isinstance(p, bytes)]
 
 
-def installed_apps(session, *more, check=None, timeout=120):
+def installed_apps(session, *more):
     """User apps: bundle id, names, version, signer, and the keys of Info.plist `more` names."""
     s = ServiceConn.open(session, INSTALL)
     try:
-        command = {"Command": "Browse", "ClientOptions": {"ApplicationType": "User", "ReturnAttributes": [
+        s.send({"Command": "Browse", "ClientOptions": {"ApplicationType": "User", "ReturnAttributes": [
             "CFBundleIdentifier", "CFBundleDisplayName", "CFBundleName", "CFBundleShortVersionString",
-            "CFBundleVersion", "SignerIdentity", "ProfileValidated", "Path", *more]}}
+            "CFBundleVersion", "SignerIdentity", "ProfileValidated", "Path", *more]}})
         apps = []
-        for reply in _replies(s, command, timeout, check):
+        while True:
+            reply = s.recv()
             listed = reply.get("CurrentList")
             if isinstance(listed, list):
                 apps += [a for a in listed if isinstance(a, dict)]
-        return apps
+            if "Error" in reply:
+                raise ServiceError("listing apps failed: %r" % reply["Error"])
+            if reply.get("Status") == "Complete":
+                return apps
     finally:
         s.close()
 

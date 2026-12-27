@@ -3317,34 +3317,44 @@ for (const [last, want] of cases) if (kept(last) !== want) process.exit(1);
                              capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
 
-    def test_delete_wait_is_bounded_and_hears_cancel(self):
-        # 1.7.1.5 (ucoooa, 2026-12-27): uninstall replies each bought
-        # another 120 s and Cancel was never heard, so a delete could
-        # freeze for ever. One whole deadline, Cancel between replies.
+    def test_delete_is_the_original_path(self):
+        # 1.7.1.6 (ucoooa, 2026-12-27): deleting worked before today's
+        # batches, so it is the original again whole -- the page asks
+        # with act, uninstall waits reply by reply for Complete, and
+        # the device's list is read on a new session after the delete's
+        # own is closed (load_device_apps), not on the same one.
         class Conn:
             def __init__(self, replies):
-                self.replies = list(replies)
+                self.replies, self.sent, self.closed = list(replies), [], False
             def send(self, value):
-                pass
+                self.sent.append(value)
             def recv(self, timeout=60):
-                time.sleep(0.01)
                 return self.replies.pop(0)
             def close(self):
-                pass
-        endless = [{"Status": "Uninstalling"}] * 50
-        with self.assertRaises(services.ServiceError):
-            list(services._replies(Conn(endless), {"Command": "Uninstall"}, 0.05, None))
-        heard = []
-        def cancel():
-            heard.append(1)
-            raise RuntimeError("cancelled")
-        with self.assertRaises(RuntimeError):
-            list(services._replies(Conn(endless), {"Command": "Uninstall"}, 60, cancel))
-        self.assertEqual(heard, [1])
-        done = list(services._replies(
-            Conn([{"Status": "Uninstalling"}, {"Status": "Complete"}]),
-            {"Command": "Uninstall"}, 60, None))
-        self.assertEqual(len(done), 2)
+                self.closed = True
+        conns = []
+        def open_conn(session, names):
+            conns.append(Conn([{"Status": "Uninstalling"}, {"Status": "Complete"}]
+                              if not conns else
+                              [{"CurrentList": [{"CFBundleIdentifier": "a.b"}]},
+                               {"Status": "Complete"}]))
+            return conns[-1]
+        real = services.ServiceConn.open
+        services.ServiceConn.open = staticmethod(open_conn)
+        try:
+            services.uninstall(object(), "a.b")
+            self.assertEqual(conns[0].sent,
+                             [{"Command": "Uninstall", "ApplicationIdentifier": "a.b"}])
+            self.assertTrue(conns[0].closed)
+            apps = services.installed_apps(object())
+            self.assertEqual([a["CFBundleIdentifier"] for a in apps], ["a.b"])
+            self.assertEqual(conns[1].sent[0]["Command"], "Browse")
+        finally:
+            services.ServiceConn.open = real
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "baristore", "page")
+        with open(os.path.join(root, "mine.js"), encoding="utf-8") as f:
+            self.assertIn('const r = await act("delete", { bundle_id: id, name })', f.read())
 
     def test_an_imported_ipa_install_names_its_app(self):
         # 1.7.1.5 (ucoooa, 2026-12-27): an imported IPA has no key, and

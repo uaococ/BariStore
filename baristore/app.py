@@ -3712,38 +3712,24 @@ class App:
         jit.keep_ticket(identity, chip, nonce, ticket)
 
     def delete_app(self, bundle_id):
-        """One session, one bounded wait, the record forgotten only once
-        the device has answered (ucoooa, 2026-12-27): the step is said
-        before the device is asked, Cancel is heard while it answers, and
-        the device's list is read on the same session -- no second
-        connection for the page to freeze behind."""
-        self.step("Deleting")
         s = self.device()
         try:
-            try:
-                services.uninstall(s, bundle_id, check=self.check_cancel)
-            except Exception as e:
-                # Already deleted on the Home Screen: the record goes too
-                # (ucoooa, 2026-12-27), not a failure to tap again.
-                if not any(w in str(e).lower() for w in
-                           ("not installed", "no such", "does not exist", "not found", "unknown application")):
-                    raise
-                log("delete: %s is already gone from the device: its record is forgotten" % bundle_id)
-            entries = install.installed()
-            e = next((x for x in entries if x.bundle_id == bundle_id), None)
-            install.save_installed([x for x in entries if x.bundle_id != bundle_id])
-            if e and e.ipa_path not in stored_ipas():
-                try:
-                    os.remove(e.ipa_path)
-                except OSError:
-                    pass
-            try:
-                self.device_apps_seen(device_list(
-                    services.installed_apps(s, check=self.check_cancel)), None)
-            except Exception:
-                pass
+            self.step("Deleting")
+            services.uninstall(s, bundle_id)
         finally:
             self._close_session(s)
+        entries = install.installed()
+        e = next((x for x in entries if x.bundle_id == bundle_id), None)
+        install.save_installed([x for x in entries if x.bundle_id != bundle_id])
+        if e and e.ipa_path not in stored_ipas():
+            try:
+                os.remove(e.ipa_path)
+            except OSError:
+                pass
+        try:
+            self.load_device_apps()
+        except Exception:
+            pass
         with self.lock:
             self.i["app_ids"] = None
         return "Deleted."
