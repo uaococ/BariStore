@@ -174,64 +174,13 @@ function startPairing() { actWithPip("pair", "pair"); }
 /** The alert open (`ask`, `inform`), the long-press menu, an IPA being added;
  *  BariStore's question and its task come first. One at a time, the most pressing. */
 let alertBox = null, menu = null, dropMenu = null, adding = null;
-/** A capsule asked for by a tap whose task BariStore has not shown yet (`actShown`'s label): the
- *  tap itself is answered, and BariStore's own capsule takes its place at the first poll. */
-let askedTask = "";
-function showAsked(label) { askedTask = label; renderOverlay(); }
-function clearAsked(label) { if (askedTask === label) { askedTask = ""; renderOverlay(); } }
 /** An alert: `title`, `message` (BariStore's words, translated), `ok` and what it runs; `danger` for one that
  *  deletes or forgets; `html` for a body of the page's own, `check` to read it first (false: the alert stays);
  *  `other`: a second way on ({label, run}). */
-/** What the overlay looks like right now, for the log (core.js, diag): the
- *  sheet's place and size, whether it can be seen, and what locks the page
- *  under it. WKWebView-only behaviour (inert, focus, an animation clock
- *  that does not run, safe-area padding) shows here and nowhere else. */
-function overlaySnapshot() {
-  try {
-    const box = document.getElementById("ovl"), el = box?.firstElementChild;
-    const alert = box?.querySelector(".alert"), r = alert?.getBoundingClientRect();
-    const cs = alert ? getComputedStyle(alert) : null, wrap = el ? getComputedStyle(el) : null;
-    const vv = window.visualViewport;
-    return { kids: box ? box.childElementCount : -1, elCls: el?.className || "", elKey: (el?.dataset.key || "").split(":")[0],
-      elInert: !!el?.inert, alert: !!alert, alertCls: alert?.className || "",
-      rect: r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : null,
-      opacity: cs?.opacity ?? "", display: cs?.display ?? "", visibility: cs?.visibility ?? "",
-      transform: (cs?.transform || "").slice(0, 60), anim: cs?.animationName ?? "",
-      wrapPadB: wrap?.paddingBottom ?? "",
-      wrapRect: el ? (() => { const w = el.getBoundingClientRect();
-        return [Math.round(w.x), Math.round(w.y), Math.round(w.width), Math.round(w.height)]; })() : null,
-      wrapAlign: wrap?.alignItems ?? "", wrapDisplay: wrap?.display ?? "",
-      sheetPos: cs?.position ?? "", sheetBottom: cs?.bottom ?? "", sheetZ: cs?.zIndex ?? "",
-      appInert: !!document.getElementById("app")?.inert,
-      locked: document.body.classList.contains("locked"),
-      focus: (document.activeElement?.tagName || "") + "." + (document.activeElement?.className || ""),
-      w: innerWidth, h: innerHeight, vvH: vv ? Math.round(vv.height) : -1,
-      vvTop: vv ? Math.round(vv.offsetTop) : -1, hidden: document.hidden,
-      task: S?.task ? S.task.action + "/" + (S.task.show || "") + (S.task.done ? "/done" : "") : "",
-      question: !!S?.question, alertBox: !!alertBox, menu: !!menu };
-  } catch (e) { return { snapError: String(e?.message || e).slice(0, 120) }; }
-}
-let diagAsk = 0, diagDraws = 0;
-function ask(a) {
-  const id = a.danger ? ++diagAsk : 0;
-  if (id) { diagDraws = 0; diag("ask-enter", { id, sheet: sheetAlert(a), okLen: String(a.ok || "").length,
-    titleLen: String(a.title || "").length, hasHtml: !!a.html, picks: !!a.picks, other: !!a.other }); }
-  alertBox = a;
-  renderOverlay();
-  if (id) {
-    diag("ask-after", { id, ...overlaySnapshot() });
-    // Paint and time, told apart: no raf line is an animation/paint clock
-    // that never ran; no timer line is a frozen script; both with an
-    // off-screen or invisible rect is a sheet drawn where it cannot be seen.
-    requestAnimationFrame(() => diag("ask-raf", { id, ...overlaySnapshot() }));
-    setTimeout(() => diag("ask-350ms", { id, ...overlaySnapshot() }), 350);
-    setTimeout(() => diag("ask-1500ms", { id, ...overlaySnapshot() }), 1500);
-  }
-}
+function ask(a) { alertBox = a; renderOverlay(); }
 /** An alert with one button (it only tells). */
 function inform(a) { alertBox = { ok: "OK", ...a, only: true }; renderOverlay(); }
 function closeAlert() {
-  if (alertBox?.danger) diag("alert-close", overlaySnapshot());
   alertBox = null;
   renderOverlay();
   // Wait for the closing button's action before opening any queued link.
@@ -245,11 +194,9 @@ function cancelAlert() {
 }
 function confirmed(other) {
   const a = alertBox;
-  if (a?.danger) diag("alert-confirmed", { other: !!other, check: !!a.check });
   if (!a || !other && a.check && !a.check()) return;
   closeAlert();
-  try { (other ? a.other.run : a.run)?.(); }
-  catch (e) { console.warn(e); toast(notAnswering(), true); }
+  (other ? a.other.run : a.run)?.();
 }
 /** An alert whose rows are its choices (`picks`: what each runs); only Cancel below them. */
 function picked(i) {
@@ -434,22 +381,15 @@ function addingCapsule(a) {
 function overlayParts() {
   const q = S?.question, task = S?.task;
   if (q) return { key: "q" + q.id, cls: "ov", html: questionHtml(q) };
-  // The user's own question first (ucoooa, 2026-12-27: tapping Delete
-  // froze with no popup at all): a confirmation the user just asked
-  // for is never kept behind a task's square or pairing screen left
-  // in the state; those show again once it is answered.
-  if (alertBox) return { key: "a:" + alertBox.title, cls: sheetAlert(alertBox) ? "ov sheetwrap" : "ov", html: alertHtml(alertBox) };
-  if (menu) return { key: "m:" + menu.id, cls: "ctx", html: menuHtml(menu) };
-  if (dropMenu) return { key: "drop", cls: "dropwrap", label: dropMenu.label, html: dropMenuHtml() };
   // How the task shows is BariStore's decision alone (`task.show`, app.py):
   // the page only draws it (ucoooa, 2026-12-27).
   if (task?.show === "pairing") return { key: "pair", cls: "ov", html: pairingHtml(task) };
   if (task?.show === "square") return { key: "tdone", cls: "ov", html: hudHtml(task) };
+  if (alertBox) return { key: "a:" + alertBox.title, cls: sheetAlert(alertBox) ? "ov sheetwrap" : "ov", html: alertHtml(alertBox) };
+  if (menu) return { key: "m:" + menu.id, cls: "ctx", html: menuHtml(menu) };
+  if (dropMenu) return { key: "drop", cls: "dropwrap", label: dropMenu.label, html: dropMenuHtml() };
   if (task?.show === "capsule")
     return { key: "cap", cls: "capwrap", html: taskCapsule(task) };
-  if (askedTask && !task)
-    return { key: "asked", cls: "capwrap", html: `<div class="taskcap" role="status"><span class="capspin"></span>
-      <span class="capmsg ell">${esc(askedTask)}</span></div>` };
   if (adding?.kind === "upload") return { key: "capadd", cls: "capwrap", html: addingCapsule(adding) };
   return null;
 }
@@ -480,31 +420,12 @@ function followToast(p) {
   // The user's own Cancel (`dismiss`) says nothing. BariStore's own update
   // ends the same way; Setting's row reads its state from BariStore.
   if (task.show === "toast") toast(task.error || task.step || task.title, !!task.error);
-  if (["clear_ipas", "clear_cache", "clear_offline"].includes(task.action)) { loadCatalog(); loadCacheSize(); }
   act("dismiss");
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) renderOverlay(); });
-/** Drawing what floats over the page never leaves the page locked behind nothing: a throw here
- *  (a shape the page did not expect) once left `inert` and the scroll lock on with no overlay
- *  shown, and every tap after it did nothing -- a frozen page. The overlay is dropped and the
- *  page given back; the next poll draws it again. */
 function renderOverlay() {
-  try { drawOverlay(); }
-  catch (e) {
-    console.warn(e);
-    diag("overlay-throw", { msg: String(e?.message || e).slice(0, 160),
-      stack: String(e?.stack || "").split("\n").slice(0, 3).join(" | ").slice(0, 240) });
-    document.body.classList.remove("locked");
-    document.getElementById("app").inert = false;
-    $("#ovl").innerHTML = "";
-  }
-}
-function drawOverlay() {
   // The exit screen is over all of it (a task's square too: it says the task would be cancelled).
   const box = $("#ovl"), p = exitOpen || closed ? null : overlayParts();
-  const tracing = alertBox?.danger && diagDraws < 6;
-  if (tracing) { diagDraws++; diag("draw-enter", { n: diagDraws, pKey: (p?.key || "").split(":")[0], pCls: p?.cls || "",
-    exitOpen: !!exitOpen, closed: !!closed, ...overlaySnapshot() }); }
   followToast(p);
   let el = box.firstElementChild;
   const capsule = p?.cls === "capwrap";
@@ -526,28 +447,18 @@ function drawOverlay() {
   if (el && (el.classList.contains("out") || el.dataset.key !== p.key)) { el.remove(); el = null; }
   // Never drawn again under typing hands (a poll while the code is typed).
   const typing = el && el.contains(document.activeElement) && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
-  if (typing) { if (tracing) diag("draw-typing-return", overlaySnapshot()); return; }
+  if (typing) return;
   const fresh = !el;
   if (fresh) { el = document.createElement("div"); el.dataset.key = p.key; box.appendChild(el); }
   el.className = p.cls;
-  el.inert = false;      // a reused element was made inert as it went out; shown again, it answers
-  if (tracing) diag("draw-before-morph", { fresh, same: drawn.get(el) === p.html, htmlLen: p.html.length });
   if (drawn.get(el) !== p.html) morph(el, p.html);
-  if (tracing) diag("draw-after-morph", overlaySnapshot());
-  if (!el.firstElementChild) {
-    // Nothing drawn: never a mask over a locked page.
-    el.remove();
-    document.body.classList.remove("locked");
-    app.inert = false;
-    return;
-  }
   if (fresh && !capsule) {
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-modal", "true");
     el.setAttribute("aria-label", p.label || el.querySelector("h3,b")?.textContent || "BariStore");
     el.tabIndex = -1;
     const safe = el.querySelector('button[onclick="cancelAlert()"]');
-    try { (safe || el).focus({ preventScroll: true }); } catch (e) {}
+    (safe || el).focus({ preventScroll: true });
   }
   if (fresh && p.key.startsWith("q")) setTimeout(() => $("#answer")?.focus(), 60);
   if (fresh && p.cls.startsWith("ov")) el.addEventListener("click", (e) => { if (e.target === el && alertBox && !alertBox.only && p.key.startsWith("a:")) cancelAlert(); });

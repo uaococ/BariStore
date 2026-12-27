@@ -82,7 +82,6 @@ async function refreshAll(button) {
   render();
 }
 VIEWS.home_apps = (p) => {
-  const byName = (a, b) => a.name.localeCompare(b.name);
   const list = (S.installed || []).slice().sort(byName);
   // Two shelves (owner, 2026-12-24): the Apple ID's apps above, a
   // certificate's below (the record's signer: an certificate serial,
@@ -220,7 +219,7 @@ OPEN.lcapps = (p) => {
   p.loading = true; p.error = "";
   act("lc_apps").then((r) => { p.loading = false; if (!r.ok) p.error = r.message || "LiveContainer could not be read."; render(); });
 };
-const lcApps = () => (S.lc_apps?.apps || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+const lcApps = () => (S.lc_apps?.apps || []).slice().sort(byName);
 /** The sources' app with this identifier, in any case. */
 const catalogApp = (id) => { const want = String(id || "").toLowerCase(); return C.apps.find((a) => String(a.bundle_id || "").toLowerCase() === want); };
 /** A LiveContainer app with its source's icon when a source has it, which is big and drawn as the page's own shape
@@ -388,10 +387,8 @@ function menuHtml(m) {
       : `<button class="${x[0] === "delete" ? "bad" : ""}" onclick="menuDo('${x[0]}')">${esc(x[1])}${ic(x[2])}</button>`).join("")}</div>`;
 }
 function menuDo(what) {
-  diag("menu-do", { what });
   const i = installedOf(menu?.id);
   closeMenu();
-  diag("menu-closed", { what, found: !!i, ...overlaySnapshot() });
   if (!i) return;
   const id = i.bundle_id, name = i.name;
   if (what === "jit") actShown("jit", { bundle_id: id, name });
@@ -438,9 +435,8 @@ function changeApp(id, change, what) {
 }
 function changeIcon(id) { pickIcon((r) => changeApp(id, { icon: r.icon }, "the new icon")); }
 function deleteApp(id, name) {
-  diag("delete-app-enter", overlaySnapshot());
   ask({ title: t("Delete {0}?", name), message: "It is removed from this device with its data.", ok: "Delete", danger: true,
-    run: () => actShown("delete", { bundle_id: id, name }, true, 20000, t("Deleting")) });
+    run: () => actShown("delete", { bundle_id: id, name }) });
 }
 /** Entering App IDs again retries a load that failed (a sign-in failure waits for Sign in again). */
 OPEN.appids = () => { if (appIdsError && !appIdsSignIn) { appIdsError = ""; loadAppIds(true); } };

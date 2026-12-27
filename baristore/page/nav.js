@@ -686,17 +686,7 @@ function drawBlocked(top) {
 }
 /** Draws the page open (the tab's top page; below iOS 27, the blocked page instead), then the tab bar and what floats over it. A tab's home
  *  comes in rising a little as it fades in (`motion` "tab"); a page slides (above). */
-/** Drawing the page never leaves it locked behind nothing (dialogs.js, renderOverlay): a throw
- *  gives the page back and the next poll draws it again, instead of a frozen page. */
 function render() {
-  try { drawPage(); }
-  catch (e) {
-    console.warn(e);
-    document.body.classList.remove("locked");
-    document.getElementById("app").inert = false;
-  }
-}
-function drawPage() {
   if (!S || !booted || closed) return;
   // Not while a page slides (a finger moving it, or its animation): an app's page asked BariStore for its App IDs and
   // the IPA's files as it opened, and each answer drew the page again in the middle of the slide (three times in the

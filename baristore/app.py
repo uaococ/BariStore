@@ -190,12 +190,10 @@ class Report:
         return "".join(p.strip() for p in parts)
 
 
-def _bounded(f, secs, why, late=None, check=None):
+def _bounded(f, secs, why, late=None):
     """f() on a thread of its own, at most `secs` seconds: after a-Shell was
     in the background, a tunnel iOS took away may never answer. `late` gets
-    what f() gave once nobody waited for it; `check` (Cancel) is heard
-    while waiting, in short slices, and a late answer is still handed
-    to `late` then."""
+    what f() gave once nobody waited for it."""
     out, lock = {}, threading.Lock()
 
     def run():
@@ -212,19 +210,7 @@ def _bounded(f, secs, why, late=None, check=None):
 
     t = threading.Thread(target=run, daemon=True)
     t.start()
-    end = time.monotonic() + secs
-    while t.is_alive():
-        left = end - time.monotonic()
-        if left <= 0:
-            break
-        t.join(min(left, 0.25))
-        if check and t.is_alive():
-            try:
-                check()
-            except BaseException:
-                with lock:
-                    out["gone"] = True
-                raise
+    t.join(secs)
     with lock:
         if t.is_alive() and "value" not in out:
             out["gone"] = True
@@ -278,9 +264,6 @@ ENDS = (
     ("Downloading the IPA", "IPA downloaded", "Couldn't download the IPA"),
     ("Running %s", "%s finished", "Couldn't run %s"),
     ("Adding %s to the Home Screen", "Profile for %s downloaded", "Couldn't add %s to the Home Screen"),
-    ("Clearing stored IPAs", "Stored IPAs cleared", "Couldn't clear the stored IPAs"),
-    ("Clearing the cache", "Cache cleared", "Couldn't clear the cache"),
-    ("Clearing offline sources", "Offline sources cleared", "Couldn't clear the offline sources"),
 )
 
 
@@ -310,7 +293,7 @@ TOAST_OK = frozenset(("install", "install_local", "update_app", "update_all", "r
                       "lc_install_local", "sources_import", "import_certificate",
                       "revoke_certificate", "place_pairing", "lc_certificate", "add_home",
                       "update", "jit", "ipa_fetch", "save_records", "modules", "pair",
-                      "login", "reauthenticate", "clear_ipas", "clear_cache", "clear_offline"))
+                      "login", "reauthenticate"))
 TOAST_FAIL = frozenset(("refresh", "refresh_all", "delete", "install", "install_local",
                         "update_app", "update_all", "update"))
 
@@ -696,36 +679,29 @@ class App:
             log("task: %s refused: another task is running" % title)
             return False
         self.tasks += 1
-        # The task exists from this moment, before its thread runs
-        # (ucoooa, 2026-12-27): the tap that asked for it is answered
-        # with its capsule at the first poll, never a plain page that
-        # looks frozen while the thread is still being scheduled, and
-        # a Cancel tapped in that moment is not cleared away by the
-        # thread starting.
-        asked = retry if isinstance(retry, dict) else {}
-        self.cancelled.clear()
-        with self.lock:
-            # "action": what the page asked for (its Picture in Picture follows pair and lc_install_local);
-            # "app": the app it is about, whose icon the page shows with the task.
-            self.task_request = dict(asked)     # what a follow-up sends again; not shown
-            self.checked.clear()
-            self.task_hold = False
-            self.i["task"] = {"title": title, "step": "", "progress": None, "pct": 4, "error": "", "done": False,
-                              "started_ms": int(time.time() * 1000), "toast": False,
-                              "retry": None, "next": None, "action": _text(asked.get("action")),
-                              "signer": _text(asked.get("signer")),
-                              "app": _text(asked.get("bundle_id")) or _text(asked.get("key"))}
 
         def run():
             owner = object()        # this task's page in the ledger
             self._session_owner.page = owner
             started = time.time()
+            self.cancelled.clear()
             remembered = time.monotonic() < self.mobile_until and self.page_task(retry) and \
                 netinfo.wifi_joined() is False and \
                 not (flow.load_classic_record() and netinfo.direct_candidates())
             try:
                 with self.lock:
+                    # "action": what the page asked for (its Picture in Picture follows pair and lc_install_local);
+                    # "app": the app it is about, whose icon the page shows with the task.
+                    asked = retry if isinstance(retry, dict) else {}
+                    self.task_request = dict(asked)     # what a follow-up sends again; not shown
                     self.on_mobile_data = True if remembered else None
+                    self.checked.clear()
+                    self.task_hold = False
+                    self.i["task"] = {"title": title, "step": "", "progress": None, "pct": 4, "error": "", "done": False,
+                                      "started_ms": int(time.time() * 1000), "toast": False,
+                                      "retry": None, "next": None, "action": _text(asked.get("action")),
+                                      "signer": _text(asked.get("signer")),
+                                      "app": _text(asked.get("bundle_id")) or _text(asked.get("key"))}
                 mark_task(title, retry)
                 log("task: start %s" % title)
                 summary = False
@@ -3736,25 +3712,14 @@ class App:
         jit.keep_ticket(identity, chip, nonce, ticket)
 
     def delete_app(self, bundle_id):
-        """One session, every wait bounded and Cancel heard in each
-        (ucoooa, 2026-12-27), the record forgotten only once the device
-        has answered. The steps are said as they come -- connecting,
-        deleting, reading the list back on the same session -- so the
-        capsule never sits on one word through three silent waits,
-        which is what read as a frozen page: connecting had no whole
-        deadline, and the uninstall and the list each waited up to
-        120 s in one read that never heard Cancel."""
-        self.step("Connecting")
-        owner = self._owner_page()
-
-        def connect():
-            self._session_owner.page = owner    # the task's ledger page, on this thread too
-            return self.device()
-
-        s = _bounded(connect, 60, session_mod.NO_ANSWER,
-                     late=self._close_session, check=self.check_cancel)
+        """One session, one bounded wait, the record forgotten only once
+        the device has answered (ucoooa, 2026-12-27): the step is said
+        before the device is asked, Cancel is heard while it answers, and
+        the device's list is read on the same session -- no second
+        connection for the page to freeze behind."""
+        self.step("Deleting")
+        s = self.device()
         try:
-            self.step("Deleting")
             try:
                 services.uninstall(s, bundle_id, check=self.check_cancel)
             except Exception as e:
@@ -3772,12 +3737,11 @@ class App:
                     os.remove(e.ipa_path)
                 except OSError:
                     pass
-            self.step("Checking…")
             try:
                 self.device_apps_seen(device_list(
-                    services.installed_apps(s, check=self.check_cancel, timeout=30)), None)
-            except Exception as e:
-                log("delete: the device's list was not read back: %s" % e)
+                    services.installed_apps(s, check=self.check_cancel)), None)
+            except Exception:
+                pass
         finally:
             self._close_session(s)
         with self.lock:
@@ -3999,7 +3963,6 @@ class App:
             self.i["setup"].update(signed_in=False, email="", name="", team="", team_name="", free=None)
 
     def clear_offline(self):
-        self.step("Clearing")
         with self.lock:
             self.built_gen = self.listed_gen = store.clear_catalog()
             self.i.update(catalog=[], imported=None, sources=store.sources(), catalog_rev=self.i["catalog_rev"] + 1)
@@ -4011,13 +3974,9 @@ class App:
     def clear_cache(self):
         """Setting › Clear cache: pictures, the catalog copy and the IPAs no
         installed app is signed from. The stored IPAs stay: they have a
-        button of their own (owner, 1.1.1). A task like any other
-        (ucoooa, 2026-12-27): its capsule shows, Cancel is heard between
-        files -- run inside the page's request it showed nothing at all
-        while it deleted, which read as a frozen page."""
-        self.step("Clearing")
+        button of their own (owner, 1.1.1)."""
         freed = dir_size(state.path("icons"))
-        state.remove_tree(state.path("icons"), check=self.check_cancel)
+        state.remove_tree(state.path("icons"))
         for name in ("catalog.json",):
             try:
                 freed += os.path.getsize(state.path(name))
@@ -4025,7 +3984,7 @@ class App:
             except OSError:
                 pass
         stored = stored_ipas()
-        freed += remove_ipas(lambda p: p not in stored, False, check=self.check_cancel)
+        freed += remove_ipas(lambda p: p not in stored, self.busy())
         log("cache: cleared %d MB" % (freed // 1000000))
         return "Freed %d MB." % ((freed + 500000) // 1000000)
 
@@ -4033,11 +3992,9 @@ class App:
         """Setting › Clear stored IPAs: the IPA each installed app was signed
         from, added ones too. The apps stay; Increased Memory Limit or a new
         icon then waits for their next update, a new certificate downloads a
-        store app again, and an added one must be added again. A task
-        like any other (ucoooa, 2026-12-27), as Clear cache is."""
-        self.step("Clearing")
+        store app again, and an added one must be added again."""
         stored = stored_ipas()
-        freed = remove_ipas(lambda p: p in stored, False, check=self.check_cancel)
+        freed = remove_ipas(lambda p: p in stored, self.busy())
         log("cache: stored IPAs cleared, %d MB" % (freed // 1000000))
         return "Freed %d MB." % ((freed + 500000) // 1000000)
 
@@ -4277,20 +4234,17 @@ def stored_ipas():
     return {e.ipa_path for e in install.installed() + devices.all_apps()}
 
 
-def remove_ipas(which, busy, check=None):
+def remove_ipas(which, busy):
     """Deletes the files in ipas/ that `which` picks; while a task runs, those
-    of the last hour stay (it may be using one). `check` (Cancel) is heard
-    between files. The bytes freed."""
+    of the last hour stay (it may be using one). The bytes freed."""
     hour_ago = time.time() - 3600
     freed = 0
     d = state.path("ipas")
     for name in os.listdir(d) if os.path.isdir(d) else []:
-        if check:
-            check()
         p = os.path.join(d, name)
         try:
             st = os.stat(p)
-            if not os.path.isfile(p) or not which(p) or (busy and st.st_mtime > hour_ago):
+            if not which(p) or (busy and st.st_mtime > hour_ago):
                 continue
             os.remove(p)
             freed += st.st_size

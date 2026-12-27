@@ -162,25 +162,6 @@ class TcpConn:
             del c.incoming[:n]
             return out
 
-    def read_some(self, n, timeout=60):
-        """Up to `n` bytes as they come; TimeoutError when none did in
-        `timeout` seconds (services.ServiceConn buffers and decides)."""
-        c = self.c
-        end = time.monotonic() + timeout
-        with self.stack.lock:
-            while not c.incoming:
-                if c.error:
-                    raise TcpError(c.error)
-                if c.eof:
-                    raise TcpError("the device closed the connection")
-                left = end - time.monotonic()
-                if left <= 0:
-                    raise TimeoutError("the device did not answer in time")
-                c.changed.wait(min(left, 1))
-            out = bytes(c.incoming[:n])
-            del c.incoming[:n]
-            return out
-
     def close(self):
         with self.stack.lock:
             self.stack._close(self.c)

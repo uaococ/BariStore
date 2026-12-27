@@ -195,15 +195,6 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   nowhere else (no capsule for it).
 - **Every task has Cancel** (item 23): cooperative, at the next step (`App.check_cancel` in `step` and
   `progress`); the install itself is not cut (`uncancellable`); a question asked after Cancel answers None.
-  A wait on the device hears it while the device says nothing too: service reads wait in short slices
-  through `ServiceConn`'s buffer (`read_some` on both connections), and every stage of a delete --
-  connecting, uninstalling, reading the list back -- is bounded and says its step; clearing stored
-  files is a task with a capsule, never work inside the page's request (ucoooa, 2026-12-27: Delete
-  and Clear stored IPAs both read as a frozen page). A task exists from `spawn` itself, before its
-  thread runs, and the tap that asked for a capsule task shows its capsule at once (`actShown`'s
-  label): a sheet that closes onto a plain page with nothing moving is a frozen page to its user.
-  Drawing the page or its overlay never leaves it `inert`/locked behind nothing: a throw there
-  drops the overlay, gives the page back, and the next poll draws again.
 - **Refresh** never changes an app's version (issue 56, S23): the quick refresh renews profiles only; an app
   signed again uses its kept IPA, and one cleared is downloaded again only when its source still lists the
   version installed, checked against the version and build it was signed from (`ipa_version`, `ipa_build`);

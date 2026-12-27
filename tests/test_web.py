@@ -879,6 +879,27 @@ class Web(unittest.TestCase):
         self.assertEqual(self.watch_through([0.06, 0.06], lambda w: False)[0], 0)
         self.assertEqual(self.watch_through([0.06] * 6, lambda w: False)[0], 1)
 
+    def test_the_sheet_fixed_to_the_bottom(self):
+        # 1.7.1.10 (device log): the wrap's flex alignment put the sheet
+        # at y=12, the top, page locked behind it. The sheet is fixed
+        # to the bottom itself.
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "baristore", "page")
+        with open(os.path.join(root, "screens.css"), encoding="utf-8") as f:
+            css = f.read()
+        self.assertIn(".alert.sheet { position: fixed;", css)
+        self.assertIn("bottom: calc(12px + env(safe-area-inset-bottom))", css)
+        self.assertNotIn(".ov.sheetwrap { align-items: flex-end;", css)
+
+    def test_names_sorted_as_the_backend_sorts_them(self):
+        # The list used localeCompare (pinyin: a Chinese name among the
+        # Latin ones) while Refresh all sorted by code point (Chinese
+        # last), so the two orders disagreed (ucoooa, 2026-12-27).
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "baristore", "page")
+        for name in os.listdir(root):
+            if name.endswith(".js"):
+                with open(os.path.join(root, name), encoding="utf-8") as f:
+                    self.assertNotIn(".localeCompare(", f.read(), name)
+
     def test_a_blank_page_opened_again(self):
         # Back in front, a-Shell reloads the page before the listener answers: a page iOS ended stays blank,
         # and asks for nothing. Opened again once.
@@ -1115,46 +1136,6 @@ class Web(unittest.TestCase):
         w.stop()
         web.Share.port = self.port          # the store's own server again
         self.assertEqual(main.free_port(port), port)
-
-    def test_page_diagnosis_lines_reach_the_log(self):
-        # 1.7.1.9 (ucoooa, 2026-12-27): Delete still froze with no
-        # popup after every guessed fix. The page now sends each step
-        # of a danger confirmation to the log as it happens, so one
-        # reproduction on the device names the exact step.
-        from baristore import log as log_mod
-        r, _ = self.request("POST", "/%s/api/diag" % KEY,
-                            json.dumps({"seq": 7, "step": "ask-after",
-                                        "detail": {"alert": False, "rect": None}}).encode(),
-                            headers={"Content-Type": "application/json"})
-        self.assertEqual(r.status, 204)
-        self.assertTrue(any('diag: #7 ask-after {"alert":false' in line
-                            for line in log_mod.recent()))
-        # A step that is not a step code is not logged as one.
-        r, _ = self.request("POST", "/%s/api/diag" % KEY,
-                            json.dumps({"seq": 8, "step": "x y\nz", "detail": {}}).encode(),
-                            headers={"Content-Type": "application/json"})
-        self.assertEqual(r.status, 204)
-        self.assertFalse(any("#8" in line for line in log_mod.recent()))
-        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                            "baristore", "page")
-        page = {}
-        for name in ("core.js", "dialogs.js", "mine.js", "setting.js"):
-            with open(os.path.join(root, name), encoding="utf-8") as f:
-                page[name] = f.read()
-        self.assertIn('"/api/diag"', page["core.js"])
-        self.assertIn('diag("ask-enter"', page["dialogs.js"])
-        self.assertIn('diag("ask-raf"', page["dialogs.js"])
-        self.assertIn('diag("menu-do"', page["mine.js"])
-        self.assertIn('diag("entry"', page["setting.js"])
-        # 1.7.1.10: the device log showed the sheet drawn at y=12, the
-        # top, page locked behind it. The sheet is fixed to the bottom
-        # itself; the wrap's flex alignment no longer places it.
-        with open(os.path.join(root, "screens.css"), encoding="utf-8") as f:
-            css = f.read()
-        self.assertIn(".alert.sheet { position: fixed;", css)
-        self.assertIn("bottom: calc(12px + env(safe-area-inset-bottom))", css)
-        self.assertNotIn(".ov.sheetwrap { align-items: flex-end;", css)
-        self.assertIn("wrapRect", page["dialogs.js"])
 
     def test_listener_made_again(self):
         # As when iOS took a suspended a-Shell's sockets: the old listener is gone, a new one answers.

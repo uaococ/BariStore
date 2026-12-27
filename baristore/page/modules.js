@@ -247,7 +247,7 @@ const openDevice=d=>`push({kind:'moddevice',module:'${d.module}',id:'${d.id}'})`
 VIEWS.modfolder=p=>{
   const r=moduleById(p.id);
   if(!hasFeature(r,"folder"))return pageHtml(t("Apps"),noModule());
-  const apps=folderApps(r.manifest).sort((a,b)=>a.name.localeCompare(b.name));
+  const apps=folderApps(r.manifest).sort(byName);
   return pageHtml(t("Apps from {0}",r.manifest.name),`<div class="card apps mine">${batched(apps,p,a=>`<div class="li tap" data-id="${esc(a.bundle_id)}">${mineRow(a)}</div>`)||`<div class="empty">${t("No apps.")}</div>`}</div>
     ${apps.length?foot(t("Touch and hold an app for more.")):""}`);
 };

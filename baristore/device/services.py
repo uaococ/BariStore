@@ -30,14 +30,8 @@ class InstallUnconfirmed(ServiceError):
 
 
 class ServiceConn:
-    """One service's plist stream, read through a buffer of its own: a
-    read that waits in short slices (so Cancel is heard while the
-    device says nothing, ucoooa, 2026-12-27) keeps every byte it got,
-    on the classic socket and the tunnel alike."""
-
     def __init__(self, conn):
         self.conn = conn
-        self.buf = bytearray()
 
     @classmethod
     def open(cls, session, names):
@@ -66,36 +60,12 @@ class ServiceConn:
         body = plistlib.dumps(value, fmt=plistlib.FMT_XML)
         self.conn.write_all(struct.pack(">I", len(body)) + body)
 
-    def _read(self, n, end, check):
-        """Exactly `n` bytes by `end`, waiting in short slices: `check`
-        (Cancel) is heard between slices even while the device says
-        nothing at all, and bytes already read stay in the buffer."""
-        while len(self.buf) < n:
-            if check:
-                check()
-            left = end - time.monotonic()
-            if left <= 0:
-                raise TimeoutError("the device did not answer in time")
-            try:
-                chunk = self.conn.read_some(65536, min(left, 0.5))
-            except TimeoutError:
-                continue        # a silent slice: check and the deadline decide
-            if not chunk:
-                # A closed connection read as silence would spin here
-                # at full speed until the deadline, starving the page.
-                raise TcpError("connection closed")
-            self.buf += chunk
-        out = bytes(self.buf[:n])
-        del self.buf[:n]
-        return out
-
-    def recv(self, timeout=60, check=None):
-        end = time.monotonic() + timeout
-        n = struct.unpack(">I", self._read(4, end, check))[0]
+    def recv(self, timeout=60):
+        n = struct.unpack(">I", self.conn.read_exact(4, timeout))[0]
         if n == 0 or n > 64 << 20:
             raise ServiceError("bad plist length %d" % n)
         try:
-            d = plistlib.loads(self._read(n, end, check))
+            d = plistlib.loads(self.conn.read_exact(n, timeout))
         except plistlib.InvalidFileException as e:
             raise ServiceError(str(e)) from e
         if not isinstance(d, dict):
@@ -336,11 +306,9 @@ def install(session, ipa, progress, licence=None):
 def _replies(s, command, timeout, check):
     """installation_proxy's replies to `command`, until Complete, under
     one whole deadline (ucoooa, 2026-12-27): a reply every so often must
-    not stretch the wait for ever, and Cancel is heard while the device
-    says nothing too -- the read itself waits in slices (`recv`'s
-    `check`), not only between replies. The delete that froze sat in
-    one silent 120 s read with Cancel unheard, then a second one
-    reading the app list: minutes that looked like a dead page."""
+    not stretch the wait for ever, and Cancel is heard between replies.
+    The delete that froze had neither -- each reply bought another
+    120 s, and nothing listened for Cancel."""
     end = time.monotonic() + timeout
     s.send(command)
     while True:
@@ -350,19 +318,18 @@ def _replies(s, command, timeout, check):
         if left <= 0:
             raise ServiceError("the device did not finish in %d s" % timeout)
         try:
-            reply = s.recv(timeout=left, check=check)
+            reply = s.recv(timeout=left)
         except TimeoutError as e:
             raise ServiceError("the device did not finish in %d s" % timeout) from e
         if "Error" in reply:
             raise ServiceError("%s failed: %s %s" % (command["Command"].lower(),
                                                      reply.get("ErrorDescription") or "", reply["Error"]))
-        log("device: %s: %s" % (command["Command"], reply.get("Status") or "reply"))
         yield reply
         if reply.get("Status") == "Complete":
             return
 
 
-def uninstall(session, bundle_id, check=None, timeout=60):
+def uninstall(session, bundle_id, check=None, timeout=120):
     s = ServiceConn.open(session, INSTALL)
     try:
         for _ in _replies(s, {"Command": "Uninstall", "ApplicationIdentifier": bundle_id}, timeout, check):
@@ -412,7 +379,7 @@ def installed_profiles(session):
     return [p for p in reply["Payload"] if isinstance(p, bytes)]
 
 
-def installed_apps(session, *more, check=None, timeout=60):
+def installed_apps(session, *more, check=None, timeout=120):
     """User apps: bundle id, names, version, signer, and the keys of Info.plist `more` names."""
     s = ServiceConn.open(session, INSTALL)
     try:

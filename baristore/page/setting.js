@@ -1,7 +1,6 @@
 "use strict";
 // ---------------------------------------------------------------- setting
 function confirmCertificateRemove(serial) {
-  diag("entry", { fn: "confirmCertificateRemove" });
   ask({ title: "Remove the certificate?", message: "BariStore forgets it. Apps it signed stay until its profile expires.",
     ok: "Remove", danger: true, run: async () => {
       const r = await actShown("certificate_remove", { serial });
@@ -327,7 +326,7 @@ VIEWS.shortcuts = (p) => {
       ${!open ? "" : `<ol class="actions">${steps}</ol>${after ? `<p class="muted small">${after}</p>` : ""}${more}`}</div>`;
   };
   // BariStore's apps, then LiveContainer's ("lc " before their identifier: `baristore openjit lc APP`).
-  const apps = (S.installed || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map((a) => ({ id: a.bundle_id, name: a.name }));
+  const apps = (S.installed || []).slice().sort(byName).map((a) => ({ id: a.bundle_id, name: a.name }));
   const inLc = lcApps().map((a) => ({ id: "lc " + a.bundle_id, name: a.name }));
   const pick = [...apps, ...inLc].find((a) => a.id === p.app) || apps[0] || inLc[0];
   const opts = (list) => list.map((a) => `<option value="${esc(a.id)}"${a === pick ? " selected" : ""}>${esc(a.name)}</option>`).join("");
@@ -421,22 +420,17 @@ let cacheBytes = null, ipaBytes = null, offlineBytes = 0;
 const mb = (bytes) => `<span dir="ltr">${(bytes / 1e6).toFixed(1)} MB</span>`;
 async function loadCacheSize() { const r = await act("cache_size"); if (r.ok) { cacheBytes = r.cache; ipaBytes = r.ipas; offlineBytes = r.offline || 0; render(); } }
 OPEN.storage = () => loadCacheSize();
-/** Clearing runs as a task (its capsule shows, Cancel works); its end
- *  toasts and the sizes are read again (`followToast`, dialogs.js). */
-function clearFiles(action) { actShown(action, {}, true, 20000, t("Clearing")); }
+async function clearFiles(action) { const r = await act(action); toast(r.message, !r.ok); loadCatalog(); loadCacheSize(); }
 /** Clear cache keeps the IPAs installed apps are signed from; Clear stored IPAs deletes only those. */
 function confirmClearCache() {
-  diag("entry", { fn: "confirmClearCache" });
   ask({ title: t("Clear the cache?"), message: t("Deletes pictures, the copy of the catalog and downloads no installed app needs. Installed apps and their stored IPAs stay."),
     ok: t("Clear cache"), run: () => clearFiles("clear_cache") });
 }
 function confirmClearIpas() {
-  diag("entry", { fn: "confirmClearIpas" });
   ask({ title: t("Clear stored IPAs?"), message: t("Deletes the IPA BariStore keeps for each installed app. The apps stay, but without their IPA: Increased Memory Limit or a new icon waits for the next update, a new certificate downloads the app again, and an IPA you added must be added again."),
     ok: t("Clear stored IPAs"), danger: true, run: () => clearFiles("clear_ipas") });
 }
 function clearOffline() {
-  diag("entry", { fn: "clearOffline" });
   ask({ title: t("Clear offline sources?"), message: t("Source addresses stay. Apps reload online."),
     ok: t("Clear"), danger: true, run: () => clearFiles("clear_offline") });
 }

@@ -69,7 +69,7 @@ function sourceApps(url) {
   return C.apps.flatMap((a) => {
     const i = a.versions.findIndex((v) => v.source_url === url);
     return i < 0 ? [] : [{ a, i, name: a.versions[i].app_name || a.name }];
-  }).sort((x, y) => x.name.localeCompare(y.name));
+  }).sort(byName);
 }
 function sourceRows(p) {
   const found = sourceApps(p.url).filter((x) => matches(x.a, p.q));

@@ -3318,136 +3318,33 @@ for (const [last, want] of cases) if (kept(last) !== want) process.exit(1);
         self.assertEqual(out.returncode, 0, out.stderr)
 
     def test_delete_wait_is_bounded_and_hears_cancel(self):
-        # 1.7.1.5/1.7.1.7 (ucoooa, 2026-12-27): a delete froze the page.
-        # Step by step it sat in silent reads -- connecting with no
-        # whole deadline, then the uninstall, then reading the list
-        # back, each up to 120 s in one read that heard Cancel only
-        # between replies. Now every wait is bounded and the read
-        # itself waits in slices, so Cancel is heard while the device
-        # says nothing at all.
-        import plistlib
-        import struct
-        import threading
-
-        class Wire:
-            """A service wire feeding `replies` a byte at a time, or
-            silent for ever (`replies` None)."""
+        # 1.7.1.5 (ucoooa, 2026-12-27): uninstall replies each bought
+        # another 120 s and Cancel was never heard, so a delete could
+        # freeze for ever. One whole deadline, Cancel between replies.
+        class Conn:
             def __init__(self, replies):
-                self.data = b"".join(
-                    struct.pack(">I", len(b)) + b for b in
-                    (plistlib.dumps(r, fmt=plistlib.FMT_XML) for r in replies or []))
-                self.silent = replies is None
-            def write_all(self, data, timeout=120):
+                self.replies = list(replies)
+            def send(self, value):
                 pass
-            def read_some(self, n, timeout=60):
-                if self.silent or not self.data:
-                    time.sleep(timeout)
-                    raise TimeoutError("silent")
-                chunk, self.data = self.data[:1], self.data[1:]
-                return chunk
+            def recv(self, timeout=60):
+                time.sleep(0.01)
+                return self.replies.pop(0)
             def close(self):
                 pass
-
         endless = [{"Status": "Uninstalling"}] * 50
         with self.assertRaises(services.ServiceError):
-            list(services._replies(services.ServiceConn(Wire(endless)),
-                                   {"Command": "Uninstall"}, 0.2, None))
-        # Silence: Cancel at 0.3 s is heard at once, not at the deadline.
-        cancelled = threading.Event()
-        threading.Timer(0.3, cancelled.set).start()
+            list(services._replies(Conn(endless), {"Command": "Uninstall"}, 0.05, None))
+        heard = []
         def cancel():
-            if cancelled.is_set():
-                raise RuntimeError("cancelled")
-        started = time.monotonic()
+            heard.append(1)
+            raise RuntimeError("cancelled")
         with self.assertRaises(RuntimeError):
-            list(services._replies(services.ServiceConn(Wire(None)),
-                                   {"Command": "Uninstall"}, 60, cancel))
-        self.assertLess(time.monotonic() - started, 2)
+            list(services._replies(Conn(endless), {"Command": "Uninstall"}, 60, cancel))
+        self.assertEqual(heard, [1])
         done = list(services._replies(
-            services.ServiceConn(Wire([{"Status": "Uninstalling"}, {"Status": "Complete"}])),
+            Conn([{"Status": "Uninstalling"}, {"Status": "Complete"}]),
             {"Command": "Uninstall"}, 60, None))
         self.assertEqual(len(done), 2)
-
-    def test_clearing_is_a_task_with_a_capsule(self):
-        # 1.7.1.7 (ucoooa, 2026-12-27): Clear stored IPAs froze like
-        # Delete did. It ran inside the page's request -- no capsule,
-        # no Cancel, nothing until it answered. It is a task now.
-        from baristore import web
-        a = app_mod.App()
-        r = web.action(a, {"action": "clear_ipas"}, None)
-        self.assertEqual(r, {"ok": True, "message": "started"})
-        for _ in range(100):
-            task = a.snapshot()["task"]
-            if task and task["done"]:
-                break
-            time.sleep(0.05)
-        self.assertTrue(task["done"])
-        self.assertEqual(task["show"], "toast")
-        self.assertEqual(task["title"], "Stored IPAs cleared")
-
-    def test_a_task_exists_from_the_tap_and_hears_an_early_cancel(self):
-        # 1.7.1.8 (ucoooa, 2026-12-27): Delete and Clear stored IPAs
-        # still froze at the tap. The task was only made inside its
-        # thread, so the first polls after the sheet closed could
-        # bring a plain page with nothing moving, and a Cancel tapped
-        # before the thread ran was cleared away by it starting. The
-        # task now exists from spawn itself.
-        import threading
-        a = app_mod.App()
-        gate = threading.Event()
-        def job(app):
-            gate.wait(5)
-            app.check_cancel()
-            return "done"
-        self.assertTrue(a.spawn("Deleting X", {"action": "delete", "bundle_id": "x"}, job))
-        task = a.snapshot()["task"]
-        self.assertEqual(task["action"], "delete")
-        self.assertEqual(task["show"], "capsule")
-        self.assertFalse(task["done"])
-        a.cancel_task()
-        gate.set()
-        for _ in range(100):
-            task = a.snapshot()["task"]
-            if task and task["done"]:
-                break
-            time.sleep(0.05)
-        self.assertTrue(task["done"])
-        self.assertTrue(task["silent"])     # cancelled, not done
-        # A closed connection read as silence must not spin the read
-        # at full speed until its deadline, starving the page.
-        class Closed:
-            def write_all(self, data, timeout=120):
-                pass
-            def read_some(self, n, timeout=60):
-                return b""
-            def close(self):
-                pass
-        started = time.monotonic()
-        with self.assertRaises(services.TcpError):
-            services.ServiceConn(Closed()).recv(timeout=60)
-        self.assertLess(time.monotonic() - started, 2)
-        # The tap itself shows its capsule, and drawing never leaves
-        # the page locked behind nothing.
-        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
-        page = {}
-        for name in ("core.js", "dialogs.js", "mine.js", "setting.js", "nav.js"):
-            with open(os.path.join(root, name), encoding="utf-8") as f:
-                page[name] = f.read()
-        self.assertIn('actShown("delete", { bundle_id: id, name }, true, 20000, t("Deleting"))', page["mine.js"])
-        self.assertIn('actShown(action, {}, true, 20000, t("Clearing"))', page["setting.js"])
-        self.assertIn("function showAsked(label)", page["dialogs.js"])
-        self.assertIn('document.getElementById("app").inert = false;', page["dialogs.js"])
-        self.assertIn('document.getElementById("app").inert = false;', page["nav.js"])
-        # The confirmation itself, before any task: it is never kept
-        # behind a task's square, its entrance animation holds no
-        # invisible first frame, and ask() checks it was drawn.
-        dialogs = page["dialogs.js"]
-        self.assertLess(dialogs.index("if (alertBox)"), dialogs.index('task?.show === "square"'))
-        self.assertIn('document.querySelector("#ovl .alert")', dialogs)
-        with open(os.path.join(root, "screens.css"), encoding="utf-8") as f:
-            screens = f.read()
-        self.assertNotIn("sheetup .38s var(--spring) both", screens)
-        self.assertNotIn("fade .25s ease-out both", screens)
 
     def test_an_imported_ipa_install_names_its_app(self):
         # 1.7.1.5 (ucoooa, 2026-12-27): an imported IPA has no key, and

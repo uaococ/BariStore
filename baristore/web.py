@@ -232,27 +232,6 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError):
                 return self._send(400)
             return self._send(204)
-        if route == "/api/diag":
-            # The page's diagnosis lines (core.js, diag; 1.7.1.9: the
-            # delete freeze): one step of a tap, as it happened, into
-            # the log. Only the step code and its small detail are
-            # kept, cut short; nothing of the user's is in either.
-            body = self._body(1 << 13)
-            if body is None:
-                return
-            try:
-                r = json.loads(body or b"null")
-            except ValueError:
-                r = None
-            if isinstance(r, dict):
-                step = str(r.get("step") or "")
-                if not re.fullmatch(r"[a-z0-9-]{1,40}", step):
-                    step = ""
-                detail = json.dumps(r.get("detail") or {}, ensure_ascii=False,
-                                    separators=(",", ":"))[:700]
-                if step:
-                    log("diag: #%s %s %s" % (r.get("seq") or 0, step, detail))
-            return self._send(204)
         if route == "/api/hidden":
             # The page went hidden (a beacon): another app came in front (ashell.open_url);
             # "left": it was left, for a-Shell's terminal or a reload (Web.watch).
@@ -879,15 +858,12 @@ def action(app, r, web):
             return started("Signing %s again" % _s(r, "name"), lambda a: a.sign_again(bid))
         if name == "save_records":
             return started("Saving", lambda a: a.save_records(), renew=False)
-        # Clearing is a task (ucoooa, 2026-12-27): deleting files inside
-        # the page's request showed no progress and heard no Cancel, so
-        # the page looked frozen until it answered.
         if name == "clear_offline":
-            return started("Clearing offline sources", lambda a: a.clear_offline(), renew=False)
+            return ok(app.clear_offline())
         if name == "clear_cache":
-            return started("Clearing the cache", lambda a: a.clear_cache(), renew=False)
+            return ok(app.clear_cache())
         if name == "clear_ipas":
-            return started("Clearing stored IPAs", lambda a: a.clear_ipas(), renew=False)
+            return ok(app.clear_ipas())
         if name == "cache_size":
             cache, ipas = app.cache_sizes()
             from .app import dir_size
