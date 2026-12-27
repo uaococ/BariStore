@@ -337,7 +337,7 @@ function installWays(app) {
     p.installAsked = true; p.installAskedAt = Date.now(); render();
     if (p.kind === "app") install(signer, account); else installLocal(signer, account);
   };
-  const row = (icon, name, sub, run, apps) => ways.push({ icon, name, sub, run, apps });
+  const row = (icon, name, sub, run) => ways.push({ icon, name, sub, run });
   if (forTv(app, p)) row("film", t("Install on Apple TV"), "", installOnTv);
   else if (asSigned(installSelection(p))) row("ipa", t("Install on Home Screen"), "", go(""));
   else {
@@ -347,7 +347,7 @@ function installWays(app) {
     }
     for (const c of S.setup.certificates)
       row("cert", c.team_name, [t("certificate"), c.team, t("until {0}", dateText(c.expires, true))].join(" · "),
-        go(c.serial), (S.installed || []).filter((i) => i.signer === c.serial).length);
+        go(c.serial));
   }
   if (moduleTargets(app).length || appDevices(app).length)
     row("box", t("Other Installs"), "", otherInstalls);
@@ -385,8 +385,7 @@ function installTap() {
   if (ways.length === 1) return ways[0].run();
   ask({ title: t("Install {0}", app.name), picks: ways.map((w) => w.run),
     html: () => `<div class="signers">${ways.map((w, n) => `<button class="signer" onclick="picked(${n})">${sq(w.icon)}<div class="grow">
-      <div class="b ell" dir="auto">${esc(w.name)}</div>${w.sub ? `<div class="muted small ell" dir="auto">${esc(w.sub)}</div>` : ""}
-      ${w.apps != null ? `<div class="facts2"><span>${plural(w.apps, "app")}</span></div>` : ""}</div></button>`).join("")}</div>` });
+      <div class="b ell" dir="auto">${esc(w.name)}</div>${w.sub ? `<div class="muted small ell" dir="auto">${esc(w.sub)}</div>` : ""}</div></button>`).join("")}</div>` });
 }
 /** The installed copy a store app's page speaks for: the one with an update waiting,
  *  else the newest installed; its badge beside the name says how it was signed
@@ -468,15 +467,11 @@ function install(signer, account = "") {
     if (!r.ok) toast(r.message, true);
   });
 }
-/** The certificates to choose from, only when there are several: team, Team ID and expiry, apps. */
+/** The certificates to choose from, only when there are several: team, Team ID and expiry. */
 function signerRows(app) {
-  const fact = (text, low) => `<span${low ? ' class="low"' : ""}>${esc(text)}</span>`;
-  const certs = S.setup.certificates.map((c, n) => {
-    const apps = (S.installed || []).filter((i) => i.signer === c.serial).length;
-    return `<button class="signer" onclick="picked(${n})">${sq("cert")}<div class="grow">
-      <div class="b ell" dir="auto">${esc(c.team_name)}</div><div class="muted small ell" dir="auto">${esc(c.team)} · ${esc(t("until {0}", dateText(c.expires, true)))}</div>
-      <div class="facts2">${fact(plural(apps, "app"))}</div></div></button>`;
-  }).join("");
+  const certs = S.setup.certificates.map((c, n) =>
+    `<button class="signer" onclick="picked(${n})">${sq("cert")}<div class="grow">
+      <div class="b ell" dir="auto">${esc(c.team_name)}</div><div class="muted small ell" dir="auto">${esc(c.team)} · ${esc(t("until {0}", dateText(c.expires, true)))}</div></div></button>`).join("");
   return `<div class="signers">${certs}</div>`;
 }
 /** LiveContainer keeps the app in its own container: no App ID, no signing here. An app from one of your sources
