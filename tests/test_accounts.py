@@ -71,6 +71,19 @@ class Accounts(unittest.TestCase):
         self.assertEqual(len(accounts.listed()), 2, "one that is here is signed in again")
         self.assertEqual(accounts.chosen(), second)
 
+    def test_adding_one_keeps_the_shown_account_until_it_is_in(self):
+        with patch.object(gsa, "_save_route"):
+            self.app.add_account(ONE, "right")
+            seen = []
+            real = self.apple
+            def during(email, password, ask, status):
+                seen.append(self.app.snapshot()["setup"]["email"])
+                return real(email, password, ask, status)
+            with patch.object(gsa, "login", side_effect=during):
+                self.app.add_account(TWO, "right")
+        self.assertEqual(seen, [ONE], "not an empty signed-out page while the second signs in")
+        self.assertEqual(self.app.snapshot()["setup"]["email"], TWO)
+
     def test_a_sign_in_that_fails_changes_nothing(self):
         with patch.object(gsa, "_save_route"):
             self.app.add_account(ONE, "right")

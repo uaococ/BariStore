@@ -39,6 +39,8 @@ async function poll() {
     if (s.app_name) APP = s.app_name;
     if (!LANG_LOADED) await loadLanguage();
     const was = before?.task;
+    if (s.task?.done && !s.task.error && s.task.action === "login" && !(was?.done && was.started_ms === s.task.started_ms)
+        && cur().kind === "account" && cur().adding) goBack();
     if (s.task?.done && ["revoke_certificate", "import_certificate"].includes(s.task.action)
         && !(was?.done && was.started_ms === s.task.started_ms) && cur().kind === "certs")
       OPEN.certs(cur());

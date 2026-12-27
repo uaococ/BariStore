@@ -518,15 +518,17 @@ class App:
                        free=True if kind == "free" else False if kind == "paid" else None)
         return out
 
-    def work_as(self, ident):
-        """The Apple ID `ident` is the one at work."""
+    def work_as(self, ident, shown=True):
+        """The Apple ID `ident` is the one at work. One being added is not shown until it is in: its folder is
+        still empty, and the page would say nobody is signed in while it signs in."""
         if ident == state.account:
             return
         with self.apple_lock:
             state.account = ident
-        with self.lock:
-            self.i["setup"].update(self._account())
-            self.i["app_ids"] = None
+        if shown:
+            with self.lock:
+                self.i["setup"].update(self._account())
+                self.i["app_ids"] = None
 
     @staticmethod
     def account_of(entry):
@@ -1501,7 +1503,7 @@ class App:
         email = email.strip()
         here = next((k for k in accounts.listed() if k.account.email.lower() == email.lower()), None)
         ident = here.id if here else accounts.new(accounts.chosen())
-        self.work_as(ident)
+        self.work_as(ident, shown=False)
         try:
             done = self.login(email, password, again=bool(here))
         except BaseException:

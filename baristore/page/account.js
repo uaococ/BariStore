@@ -27,7 +27,8 @@ async function login() {
   signingIn = true;
   letFocusGo();
   render();
-  try { await actShown("login", { email, password }); if (cur().adding) goBack(); } finally { signingIn = false; render(); }
+  try { await actShown("login", { email, password }); } finally { signingIn = false; render(); }
+  // The task runs on: the form stays as typed until it ends, and boot.js goes back to the accounts then.
 }
 /** The Anisette server row, the one way it is shown (ucoooa, 2026-12-26): the
  *  chosen server's own address, or Automatic when none is chosen. */
@@ -52,7 +53,7 @@ function confirmSignOut() {
  *  caret in the wrong place on the device (ucoooa, 2026-12-26). */
 function switchAccount(id) { actShown("use_account", { id }); }
 VIEWS.account = (p) => {
-  const st = S.setup, known = S.accounts || [];
+  const st = S.setup, known = S.accounts || [], busy = signingIn || (S.task?.action === "login" && !S.task.done);
   if (st.signed_in && !p.adding) {
     const row = (a) => `<button class="li tap" onclick="switchAccount('${esc(a.id)}')"><div class="grow"><div class="ell b" dir="auto">${esc(a.name || a.email)}</div><div class="muted small ell" dir="auto">${a.used ? t("Current account") + " · " : ""}${plural(a.apps, "app")}</div></div>${a.used ? ic("check", "check") : ""}</button>`;
     return pageHtml(t("Apple ID"), `${lab(t("Accounts"))}<div class="card">${known.map(row).join("")}
@@ -70,7 +71,7 @@ VIEWS.account = (p) => {
         onkeydown="if(event.key==='Enter')login()"></div>
     <div class="foot" style="padding-left:16px;padding-right:16px">${t("Your password stays on this device and is never saved.")}</div>
     <div class="card ics" style="margin-top:20px">${anisetteRow()}</div>
-    <div class="btns"><button class="btn" ${signingIn ? "disabled" : ""} onclick="login()">${t(signingIn ? "Signing in…" : "Sign in")}</button></div>`);
+    <div class="btns"><button class="btn" ${busy ? "disabled" : ""} onclick="login()">${t(busy ? "Signing in…" : "Sign in")}</button></div>`);
 };
 
 // ---------------------------------------------------------------- the anisette server (Setting)
