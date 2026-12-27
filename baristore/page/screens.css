@@ -175,7 +175,6 @@ body.typing #tabs { visibility: hidden; }
   .pg > .sc > .pc, .pg.deep > .sc > .pc { padding-bottom: 40px; }
   #side { display: flex; position: fixed; top: 0; bottom: 0; inset-inline-start: 0; z-index: 20; width: calc(290px + env(safe-area-inset-left)); flex-direction: column; gap: 4px;
     padding: calc(20px + env(safe-area-inset-top)) 14px 18px calc(14px + env(safe-area-inset-left)); background: var(--side); box-shadow: inset -.5px 0 0 var(--line); }
-    box-shadow: inset .5px 0 0 var(--line); }
   #side[hidden] { display: none; }
   #side .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; font-weight: 760; font-size: 20px; }
   #side .brand img { width: 36px; height: 36px; border-radius: 10px; }
@@ -193,8 +192,6 @@ body.typing #tabs { visibility: hidden; }
 /* The view ends at the keyboard's top, so an alert is centred in the space above it, as iOS's is. One taller than that
    (a device on its side, the keyboard up) scrolls inside the overlay from its top, never cut: `margin: auto` centres
    what fits and, unlike `place-items`, never pushes the rest above the top. The dim stays put as it scrolls. */
-#ovl { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
-#ovl > * { pointer-events: auto; }
 .ov { position: fixed; inset: 0; z-index: 40; display: flex; overflow-y: auto; overscroll-behavior: contain; padding: 24px; }
 .ov::before { content: ""; position: fixed; inset: 0; background: var(--dim); animation: fade .25s ease-out both; }
 .ov > * { position: relative; flex: none; margin: auto; }
@@ -443,14 +440,10 @@ body.typing #tabs { visibility: hidden; }
 #stopped { z-index: 70; }
 #stopped.long { border-radius: 24px; padding: 10px 12px 10px 14px; }
 #stopped.long .capmsg { max-width: 58vw; }
-/* A plain confirmation rises from the bottom, as iOS's action sheet. The sheet
-   itself is fixed to the bottom of the screen, never placed by the wrap's flex
-   alignment: on device (1.7.1.9 diag) the wrap put it at y=12, the top, with the
-   page locked behind it and no sheet to tap. Fixed bottom cannot drift. */
-.ov.sheetwrap { display: block; padding: 0; overflow: visible; }
-.alert.sheet { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
-  width: auto; max-width: 520px; margin: 0 auto; max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
-  overflow-y: auto; border-radius: 26px; animation: sheetup .38s var(--spring) both; }
+/* A plain confirmation rises from the bottom, as iOS's action sheet. */
+.ov.sheetwrap { align-items: flex-end; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+.ov.sheetwrap > * { margin: 0 auto; }
+.alert.sheet { width: min(520px, 100%); border-radius: 26px; animation: sheetup .38s var(--spring) both; }
 @keyframes sheetup { from { opacity: 0; transform: translateY(48px); } }
 .alert.sheet .tx { padding: 18px 18px 14px; }
 .alert.sheet .acts button { padding: 16px 8px; }

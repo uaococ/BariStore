@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import plistlib
+import re
 import socket
 import sys
 import threading
@@ -879,16 +880,24 @@ class Web(unittest.TestCase):
         self.assertEqual(self.watch_through([0.06, 0.06], lambda w: False)[0], 0)
         self.assertEqual(self.watch_through([0.06] * 6, lambda w: False)[0], 1)
 
-    def test_the_sheet_fixed_to_the_bottom(self):
-        # 1.7.1.10 (device log): the wrap's flex alignment put the sheet
-        # at y=12, the top, page locked behind it. The sheet is fixed
-        # to the bottom itself.
+    def test_the_stylesheets_have_no_orphan_lines(self):
+        # 1.7.1.2 deleted an RTL rule and left its second line behind:
+        # one stray "}" closed the wide-screen block early and the
+        # parser swallowed the .ov rule whole, so every overlay lost
+        # its fixed flex wrap and the sheet sat at the top (ucoooa,
+        # 2026-12-27). Braces balance in every stylesheet, and the
+        # overlay rules are there.
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "baristore", "page")
+        for name in os.listdir(root):
+            if name.endswith(".css"):
+                with open(os.path.join(root, name), encoding="utf-8") as f:
+                    css = f.read()
+                css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+                self.assertEqual(css.count("{"), css.count("}"), name)
         with open(os.path.join(root, "screens.css"), encoding="utf-8") as f:
             css = f.read()
-        self.assertIn(".alert.sheet { position: fixed;", css)
-        self.assertIn("bottom: calc(12px + env(safe-area-inset-bottom))", css)
-        self.assertNotIn(".ov.sheetwrap { align-items: flex-end;", css)
+        self.assertIn(".ov { position: fixed;", css)
+        self.assertIn(".ov.sheetwrap { align-items: flex-end;", css)
 
     def test_names_sorted_as_the_backend_sorts_them(self):
         # The list used localeCompare (pinyin: a Chinese name among the
