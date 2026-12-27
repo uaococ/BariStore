@@ -307,14 +307,12 @@ function elapsedTime(start) {
   const seconds = Math.max(0, Math.floor((Date.now() - start) / 1000));
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
+/** A capsule only says what is happening: no button in it (ucoooa, 2026-12-27). Cancelling a task is in
+ *  its square; a wait looks again on its own every second. */
 function taskCapsule(task) {
-  const offerPip = pipKind() && !inPip() && (!pipWanted || pipSeen || Date.now() - pipSince > 4000);
   return `<div class="taskcap" role="status"><span class="capspin"></span>
     <span class="capmsg ell">${esc(tr(task.step || task.title || "Working…"))}</span>
-    ${task.progress != null ? `<bdi class="cappct">${task.progress}%</bdi>` : ""}
-    ${task.wait ? `<button class="tact" onclick="actShown('wait_check')">${t("Check")}</button>` : ""}
-    ${offerPip ? `<button class="tact" onclick="startPip(pipKind())">${t("Show Picture in Picture")}</button>` : ""}
-    <button class="capx" aria-label="${t("Cancel")}" onclick="cancelTask()"${task.cancelling ? " disabled" : ""}>${ic("x")}</button></div>`;
+    ${task.progress != null ? `<bdi class="cappct">${task.progress}%</bdi>` : ""}</div>`;
 }
 /** The task, in a square in the middle: the app's icon in a ring that turns (or fills), or the ring alone for a
  *  task about no app (owner, 1.4.0-alpha.1: a picture for signing in said nothing), and what BariStore does now
@@ -369,13 +367,12 @@ function settingsDrawing() {
       <div class="cap">${t("Enter the code BariStore shows.")}</div></div>
     </div>`;
 }
-/** An IPA being sent: the top capsule, its percent and Cancel (no square). */
+/** An IPA being sent: the top capsule and its percent, no button in it (no square). */
 function addingCapsule(a) {
   const pct = a.size ? Math.min(100, Math.floor(a.sent * 100 / a.size)) : 0;
   return `<div class="taskcap" role="status"><span class="capspin"></span>
     <span class="capmsg ell">${esc(a.reading ? t("Received. Reading the app…") : t("Adding IPA") + " · " + a.name)}</span>
-    ${a.reading ? "" : `<bdi class="cappct">${pct}%</bdi>`}
-    <button class="capx" aria-label="${t("Cancel")}" onclick="cancelUpload()">${ic("x")}</button></div>`;
+    ${a.reading ? "" : `<bdi class="cappct">${pct}%</bdi>`}</div>`;
 }
 /** What shows over the page, and how it goes: in with a pop, out with a fade (`.out`), at once from one to another. */
 function overlayParts() {

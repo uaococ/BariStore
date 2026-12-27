@@ -116,14 +116,27 @@ function freshOpts() {
 }
 /** The app of an install page: a store app, or an added IPA. */
 const pageApp = (p) => p.kind === "local" ? p.ipa : appOf(p.key);
-/** The version an app's page starts on: the newest stable one; a track's (nightly, beta) when no stable one is
- *  left that its developers do not mark (owner, 1.4.0: "if the newest stable is marked outdated, nightly"). */
+/** The version an app's page starts on: the highest stable version number; a track's (nightly, beta) when no
+ *  stable one is left that its developers do not mark (owner, 1.4.0: "if the newest stable is marked outdated,
+ *  nightly"). The same version from several sources: the source higher in the list wins, never the later date
+ *  (ucoooa, 2026-12-27: his own source is first, so its LiveContainer is the one picked). */
 function defaultVersion(a) {
   const all = a.versions.map((v, i) => ({ v, i }));
   const usable = all.filter(({ v }) => !v.warning);
   const stable = usable.filter(({ v }) => !v.channel || /^(stable|release)$/i.test(v.channel));
   const pool = stable.length ? stable : usable.length ? usable : all;
-  return pool.reduce((best, x) => String(x.v.date || "") > String(best.v.date || "") ? x : best, pool[0])?.i || 0;
+  const numbers = (v) => {
+    const n = String(v.version || "").match(/\d+/g)?.map(Number) || [];
+    while (n.length && n[n.length - 1] === 0) n.pop();   // 1.2 is 1.2.0
+    return n;
+  };
+  const higher = (x, best) => {
+    const a = numbers(x.v), b = numbers(best.v);
+    for (let k = 0; k < Math.max(a.length, b.length); k++)
+      if ((a[k] || 0) !== (b[k] || 0)) return (a[k] || 0) > (b[k] || 0);
+    return false;   // the same version: the earlier source stays
+  };
+  return pool.reduce((best, x) => higher(x, best) ? x : best, pool[0])?.i || 0;
 }
 /** An app's page; from a source's apps (`from`: its address) with that source's version picked. */
 function openApp(key, version) {
@@ -540,7 +553,6 @@ async function uploadParts(file) {
     if(adding===a){adding=null;renderOverlay();toast(e.message||t("Sending failed."),true);}
   }
 }
-function cancelUpload() { const xhr = adding?.xhr; adding = null; renderOverlay(); xhr?.abort(); }
 OPEN.local = (p) => {
   p.opts = freshOpts();
   p.info = { state: "ok", ...p.ipa.info };

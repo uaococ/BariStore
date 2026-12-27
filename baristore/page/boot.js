@@ -68,7 +68,8 @@ function overOnly(a, b) {
 }
 /** While BariStore does not answer: a capsule at the top (spinner and a word), never a square over
  *  the page (owner, 2026-12-24); the page stays usable under it, and it goes once BariStore
- *  answers again (polling goes on). Long enough: the capsule says what to do, with Try again. */
+ *  answers again (polling goes on). Long enough: the capsule says what to do. No button in a capsule
+ *  (ucoooa, 2026-12-27); polling itself keeps asking. */
 function stopped(on) {
   let el = $("#stopped");
   if (!on) { if (el) el.remove(); return; }
@@ -81,16 +82,8 @@ function stopped(on) {
   el.className = "taskcap reconn" + (long ? " long" : "");
   el.setAttribute("role", long ? "alert" : "status");
   el.innerHTML = long
-    ? `<span class="capmsg"><b>${t("BariStore stopped")}</b> ${startAgain()}</span>
-       <button class="tact" onclick="tryAgain()">${t("Try again")}</button>`
+    ? `<span class="capmsg"><b>${t("BariStore stopped")}</b> ${startAgain()}</span>`
     : `<span class="capspin"></span><span class="capmsg ell">${updated ? t("Updated to {0}", esc(updated)) : t("Reconnecting…")}</span>`;
-}
-/** The page keeps asking while BariStore does not answer (a new run answers at the same address): Try again only
- *  asks at once. A reload would show a blank page while nothing answers. */
-function tryAgain() {
-  failures = 2;
-  stopped(true);
-  poll();
 }
 /** The catalog, asked again whenever BariStore's changed (`catalog_rev`: a refresh, a source added, turned off,
  *  moved, an import); one ask at a time. */

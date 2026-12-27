@@ -2639,6 +2639,52 @@ class SelfUpdate(unittest.TestCase):
         self.assertNotIn('t(update ? "Updating…"', page["mine.js"])
         self.assertIn('<span>${t("Refreshing…")}</span>', page["mine.js"])
 
+    def test_default_version_prefers_the_higher_source_and_capsules_have_no_buttons(self):
+        # ucoooa, 2026-12-27: the same LiveContainer 3.8.16 from his source
+        # (first) and AltGallery (later that day) defaulted to AltGallery's,
+        # picked by date. By version number now, the same version keeping
+        # the earlier source. And a bubble only says: no cross, no Try
+        # again, no Check in any capsule (Cancel stays in the task's square).
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        page = {}
+        for name in ("store.js", "dialogs.js", "boot.js", "screens.css", "sources.js"):
+            with open(os.path.join(root, "baristore", "page", name), encoding="utf-8") as f:
+                page[name] = f.read()
+        for name in ("dialogs.js", "boot.js", "screens.css"):
+            self.assertNotIn("capx", page[name], name)
+            self.assertNotIn("tact", page[name], name)
+        self.assertNotIn("cancelUpload", page["store.js"])
+        self.assertNotIn("tryAgain", page["boot.js"])
+        self.assertIn('onclick="cancelTask()"', page["dialogs.js"])   # the square's Cancel
+        # A dragged source stays where it was let go and is saved at once:
+        # the page's scroll does not take the touch over, a pointercancel
+        # does not put it back, and the save is not left to after the drop.
+        self.assertIn("if (gripTouch || sorting) e.preventDefault();", page["sources.js"])
+        self.assertNotIn('d.to = d.from', page["sources.js"])
+        self.assertIn('act("sources_order"', page["sources.js"].split("setTimeout(() => {", 1)[0]
+                      .rsplit("function sortEnd", 1)[1])
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("no node")
+        fn = page["store.js"].split("function defaultVersion(a) {", 1)[1].split("\n/** An app's page", 1)[0]
+        script = "function defaultVersion(a) {" + fn + "\n" + """
+const v = (version, date, extra) => ({version, date, ...extra});
+const cases = [
+  [{versions: [v("3.8.16", "2026-12-18T16:08:57Z"), v("3.8.16", "2026-12-18T23:59:59Z")]}, 0],
+  [{versions: [v("3.8.16", "2026-12-18"), v("3.8.17", "2026-12-01")]}, 1],
+  [{versions: [v("1.10", ""), v("1.9", "2026-12-18")]}, 0],
+  [{versions: [v("2.0", ""), v("2", "2026-12-18")]}, 0],
+  [{versions: [v("3.0", "", {warning: "old"}), v("2.0", "")]}, 1],
+  [{versions: [v("3.0", "", {channel: "nightly"}), v("2.0", "")]}, 1],
+];
+for (const [a, want] of cases) {
+  const got = defaultVersion(a);
+  if (got !== want) { console.error(JSON.stringify(a), got, want); process.exit(1); }
+}
+"""
+        out = subprocess.run([node, "-e", script], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+
 
 class TaskPresentation(unittest.TestCase):
     """Item 30 (ucoooa, 2026-12-27): how a task shows, its whole progress

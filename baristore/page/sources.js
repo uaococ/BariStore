@@ -198,6 +198,12 @@ function placeSort() {
   d.wrap.style.translate = `0 ${dy}px`;
   d.to = to;
 }
+// A touch that began on a handle is the drag's, not the page's scroll:
+// WebKit took it over, fired pointercancel, and the row went back to
+// where it was (ucoooa, 2026-12-27).
+document.addEventListener("touchmove", (e) => {
+  if (gripTouch || sorting) e.preventDefault();
+}, { passive: false });
 document.addEventListener("pointermove", (e) => {
   const g = gripTouch;
   if (g && e.pointerId === g.id) {
@@ -213,26 +219,35 @@ function sortEnd(e) {
   if (gripTouch?.id === e.pointerId) gripTouch = null;
   const d = sorting;
   if (!d || e.pointerId !== d.id) return;
+  // Where it was let go decides, even if no frame ran since the last move;
+  // a pointercancel (the system taking the touch) keeps that place too,
+  // it does not put the row back.
+  if (e.type !== "pointercancel" && e.clientY) { d.y = e.clientY; placeSort(); }
   cancelAnimationFrame(d.frame);
   sorting = null;
-  if (e.type === "pointercancel") d.to = d.from;
   const moved = d.to > d.from ? d.rows.slice(d.from + 1, d.to + 1) : d.rows.slice(d.to, d.from);
   const by = moved.reduce((n, r) => n + r.offsetHeight, 0) * (d.to > d.from ? 1 : -1);
   d.wrap.classList.add("drop");
   d.wrap.style.translate = `0 ${by}px`;
   d.rows.forEach((row, i) => { if (i !== d.from && !moved.includes(row)) row.style.translate = ""; });
+  // The new order is kept and saved now, not after the drop animation:
+  // a poll redrawing meanwhile showed the old order, and the row seemed
+  // to go back (ucoooa, 2026-12-27).
+  if (d.to !== d.from) {
+    const urls = d.rows.map((row) => row.dataset.url);
+    urls.splice(d.to, 0, ...urls.splice(d.from, 1));
+    const at = new Map(urls.map((u, i) => [u, i]));
+    // Those turned off keep their place after them.
+    C.sources = [...C.sources].sort((a, b) => (at.get(a.url) ?? urls.length) - (at.get(b.url) ?? urls.length));
+    act("sources_order", { urls: C.sources.map((s) => s.url) }).then(async (r) => {
+      if (r.ok) await loadCatalog();   // the saved order, as BariStore has it
+      else { toast(r.message, true); loadCatalog(); }
+    });
+  }
   setTimeout(() => {
     d.list.classList.remove("sorting");
     d.wrap.classList.remove("lifted", "drop");
     d.rows.forEach((row) => { row.style.translate = ""; });
-    if (d.to !== d.from) {
-      const urls = d.rows.map((row) => row.dataset.url);
-      urls.splice(d.to, 0, ...urls.splice(d.from, 1));
-      const at = new Map(urls.map((u, i) => [u, i]));
-      // Those turned off keep their place after them.
-      C.sources = [...C.sources].sort((a, b) => (at.get(a.url) ?? urls.length) - (at.get(b.url) ?? urls.length));
-      act("sources_order", { urls: C.sources.map((s) => s.url) }).then((r) => { if (!r.ok) { toast(r.message, true); loadCatalog(); } });
-    }
     render();
   }, calm.matches ? 0 : 200);
 }

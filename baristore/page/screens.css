@@ -427,14 +427,10 @@ body.typing #tabs { visibility: hidden; }
 /* A task at the top in a small capsule: spinner and its step, the page usable under it. */
 .taskcap { position: fixed; z-index: 55; top: calc(10px + env(safe-area-inset-top)); left: 0; right: 0;
   margin: 0 auto; width: max-content; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 9px;
-  padding: 7px 7px 7px 14px; border-radius: 999px; background: var(--hud); box-shadow: var(--float);
+  padding: 7px 14px; border-radius: 999px; background: var(--hud); box-shadow: var(--float);
   font-weight: 600; font-size: 13.5px; color: var(--acc); animation: drop .45s var(--spring) both; }
 .taskcap .capmsg { color: var(--text); max-width: 62vw; }
 .taskcap .cappct { font-variant-numeric: tabular-nums; }
-.taskcap .capx { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--chip); color: var(--muted); flex: none; }
-.taskcap .capx svg.i { width: 13px; height: 13px; stroke-width: 2.6; }
-.taskcap .tact { color: var(--acc); font-weight: 700; padding: 3px 6px; flex: none; white-space: nowrap; }
 /* BariStore not answering: the reconnecting capsule over everything, the page usable under it;
    stopped for long, it wraps and says what to do (owner, 2026-12-24). */
 #stopped { z-index: 70; }
