@@ -444,8 +444,11 @@ class Web(unittest.TestCase):
         from types import SimpleNamespace
         from baristore import doctor
         from baristore.apple import gsa
+        from baristore import accounts as accounts_mod
+        ident = accounts_mod.new("")
+        state.account = ident
         gsa.Account(email="Jane.Doe@Example.com", first_name="Jane", last_name="Doe").save()
-        state.write_private(state.path("team"), "ABCDE12345\nAcme Studio\nfree")
+        state.write_private(state.mine("team"), "ABCDE12345\nAcme Studio\nfree")
         udid = "00008110-001A2B3C4D5E6F78"
         saved = doctor.flow.load_record, doctor.certificates.load_all
         doctor.flow.load_record = lambda: SimpleNamespace(peer=SimpleNamespace(name="Kitchen Phone", model="iPhone14,5",
@@ -475,8 +478,10 @@ class Web(unittest.TestCase):
                 self.assertIn("Developer Mode", text)
         finally:
             doctor.flow.load_record, doctor.certificates.load_all = saved
-            for name in ("account.plist", "team", "baristore.log"):
-                os.remove(state.path(name))
+            from baristore import accounts as accounts_mod
+            accounts_mod.forget(ident)
+            state.account = ""
+            os.remove(state.path("baristore.log"))
 
     def test_languages(self):
         # The page's Simplified Chinese catalog, under the key like the page; no other file of the package.

@@ -19,7 +19,8 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import helpers  # noqa: E402
-from baristore import app as app_mod, crypto, certificates, install  # noqa: E402
+from baristore import accounts, app as app_mod, crypto, certificates, install, state
+from baristore.apple import gsa  # noqa: E402
 from baristore.device import services  # noqa: E402
 from baristore.sign import bundle, p12  # noqa: E402
 
@@ -106,16 +107,21 @@ class Enterprise(unittest.TestCase):
         cert_app = install.Installed(bundle_id="com.a", name="A", cert_serial=ent.serial)
         apple_app = install.Installed(bundle_id="com.b", name="B", cert_serial="0a0b", signed_by_id=True, team="TEAM1")
         unmarked = install.Installed(bundle_id="com.c", name="C", cert_serial="0c0d")
-        store.i["setup"].update(signed_in=True, team="TEAM1")
+        ident = accounts.new("")
+        state.account = ident
+        gsa.Account(email="one@example.com").save()
+        state.write_private(state.mine("team"), "TEAM2\nTwo\nfree")
+        store.i["setup"].update(signed_in=True, team="TEAM2")
         # Unmarked is a certificate app; its certificate is not kept.
         with self.assertRaisesRegex(app_mod.TaskError, "Certificate deleted"):
             store.refresh([unmarked])
-        # Signed out, then another account: the Apple ID app is not handed to a certificate.
+        # Another account here, then signed out: the Apple ID app is not handed to a certificate.
+        with self.assertRaisesRegex(app_mod.TaskError, "Apple ID changed"):
+            store.refresh([apple_app])
+        accounts.forget(ident)
+        state.account = ""
         store.i["setup"]["signed_in"] = False
         with self.assertRaisesRegex(app_mod.TaskError, "Not signed in to Apple ID"):
-            store.refresh([apple_app])
-        store.i["setup"].update(signed_in=True, team="TEAM2")
-        with self.assertRaisesRegex(app_mod.TaskError, "Apple ID changed"):
             store.refresh([apple_app])
         # Expired: the certificate's end is past.
         saved_until = certificates.Added.until
@@ -130,12 +136,17 @@ class Enterprise(unittest.TestCase):
             store.refresh([cert_app])
         # Refresh all says the same two, as a single pill does (ucoooa, 2026-12-26).
         install.save_installed([apple_app])
-        store.i["setup"]["signed_in"] = False
         with self.assertRaisesRegex(app_mod.TaskError, "Not signed in to Apple ID"):
             store.refresh_all()
+        ident = accounts.new("")
+        state.account = ident
+        gsa.Account(email="one@example.com").save()
+        state.write_private(state.mine("team"), "TEAM2\nTwo\nfree")
         store.i["setup"].update(signed_in=True, team="TEAM2")
         with self.assertRaisesRegex(app_mod.TaskError, "Apple ID changed"):
             store.refresh_all()
+        accounts.forget(ident)
+        state.account = ""
         install.save_installed([])
         self.assertEqual(called, [], "no signer is ever called in another's place")
         # Opening writes nothing: a snapshot leaves the records file as it was.

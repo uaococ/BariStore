@@ -702,7 +702,7 @@ def action(app, r, web):
     # What would pull the ground from under a running task is refused
     # while one runs (ucoooa, 2026-12-27): signing out, removing a
     # certificate or a source, clearing stored files.
-    if name in ("sign_out", "certificate_remove", "source_remove",
+    if name in ("sign_out", "use_account", "certificate_remove", "source_remove",
                 "clear_offline", "clear_cache", "clear_ipas") and app.busy():
         return {"ok": False, "message": BUSY}
     try:
@@ -745,7 +745,7 @@ def action(app, r, web):
             email, password = _s(r, "email"), _s(r, "password")
             if not email or not password:
                 return {"ok": False, "message": "Enter your Apple ID email and password"}
-            return started("Signing in", lambda a: a.login(email, password), retry=False, renew=False)
+            return started("Signing in", lambda a: a.add_account(email, password), retry=False, renew=False)
         if name == "certificate_add":
             try:
                 return ok(app.add_certificate(_s(r, "p12"), _s(r, "password"), _s(r, "profile")))
@@ -766,8 +766,14 @@ def action(app, r, web):
             app.remove_certificate(_s(r, "serial"))
             return ok("stopped")
         if name == "sign_out":
-            app.sign_out()
+            app.sign_out(_s(r, "id") or None)
             return ok("signed out")
+        if name == "use_account":
+            try:
+                app.use_account(_s(r, "id"))
+            except TaskError as e:
+                return {"ok": False, "message": str(e)}
+            return ok("switched")
         if name == "answer":
             value = r.get("value")
             app.answer(_int(r, "id"), value if isinstance(value, str) else None)

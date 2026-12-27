@@ -403,7 +403,12 @@ class Changes(unittest.TestCase):
     def test_forgotten_names_leave_the_log(self):
         from baristore import log
         self.app.i["setup"].update(device_name="Jane's phone", udid="00008101-ABC")
-        state.write_private(state.path("team"), "SECRETTEAM\nJane Doe\nfree")
+        from baristore import accounts as accounts_mod
+        from baristore.apple import gsa as gsa_mod
+        ident = accounts_mod.new("")
+        state.account = ident
+        gsa_mod.Account(email="jane@example.com", first_name="Jane", last_name="Doe").save()
+        state.write_private(state.mine("team"), "SECRETTEAM\nJane Doe\nfree")
         log.rewrite(str)        # the file another test's folder had is let go of
         log.line("signed com.a.SECRETTEAM for Jane Doe on Jane's phone")
         self.app.sign_out()

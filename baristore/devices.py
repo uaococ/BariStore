@@ -425,34 +425,50 @@ def refresh(app, d, only=""):
             except Exception as err:
                 log("devices: refresh: %s: %s" % (type(err).__name__, err))
                 report.failed.append((e.name, said(err)))
-        mine = [e for e in entries if install.shelf(e) == "apple"]
-        if mine and not report.cancelled:
-            job = app.job("apple", d, s)
-            jobs.append(job)
-            app.ensure_shared(job)
-            fetched = install.fetch_profiles(app.portal(job), job.team.id, mine, job.shared[0], app.step)
-            again = []
-            for e, r in zip(mine, install.install_profiles(lambda: job.session, fetched, app.step, job.team.id)):
-                if r[0] == "ok":
-                    e.expires, e.cert_serial = r[1], r[2]
-                    d.save_apps([e if x.bundle_id == e.bundle_id else x for x in d.apps()])
-                    report.done(e)
-                else:
-                    again.append((e, r[2]))
-            for n, (e, why) in enumerate(again):
-                try:
-                    if not os.path.isfile(e.ipa_path):
-                        raise DeviceError("The IPA this app was installed from is gone. Add it again with Add IPA.")
-                    put(app, job, d, e, e.signing_options(), False)
-                    report.done(e, why)
-                except Cancelled:
-                    report.left([x for x, _ in again[n:]], "Cancelled.")
-                    break
-                except (gsa.SessionEnded, portal_mod.SessionEnded):
-                    raise
-                except Exception as err:
-                    log("devices: refresh: %s: %s" % (type(err).__name__, err))
-                    report.failed.append((e.name, said(err)))
+        groups = {}
+        for e in entries:
+            if install.shelf(e) == "apple":
+                groups.setdefault(app.account_of(e), []).append(e)
+        for account, mine in groups.items():
+            if report.cancelled:
+                break
+            try:
+                app.work_as(account)
+                job = app.job("apple", d, s)
+                jobs.append(job)
+                app.ensure_shared(job)
+                fetched = install.fetch_profiles(app.portal(job), job.team.id, mine, job.shared[0], app.step)
+                again = []
+                for e, r in zip(mine, install.install_profiles(lambda: job.session, fetched, app.step, job.team.id)):
+                    if r[0] == "ok":
+                        e.expires, e.cert_serial = r[1], r[2]
+                        d.save_apps([e if x.bundle_id == e.bundle_id else x for x in d.apps()])
+                        report.done(e)
+                    else:
+                        again.append((e, r[2]))
+                for n, (e, why) in enumerate(again):
+                    try:
+                        if not os.path.isfile(e.ipa_path):
+                            raise DeviceError("The IPA this app was installed from is gone. Add it again with Add IPA.")
+                        put(app, job, d, e, e.signing_options(), False)
+                        report.done(e, why)
+                    except Cancelled:
+                        report.left([x for x, _ in again[n:]], "Cancelled.")
+                        break
+                    except (gsa.SessionEnded, portal_mod.SessionEnded):
+                        raise
+                    except Exception as err:
+                        log("devices: refresh: %s: %s" % (type(err).__name__, err))
+                        report.failed.append((e.name, said(err)))
+            except Cancelled:
+                report.left(mine, "Cancelled.")
+                break
+            except (gsa.SessionEnded, portal_mod.SessionEnded):
+                raise
+            except Exception as err:
+                log("devices: refresh: %s: %s" % (type(err).__name__, err))
+                report.failed.extend((e.name, said(err)) for e in mine
+                                      if e.bundle_id not in report.ok + report.kept)
     finally:
         (jobs[0].session if jobs else s).close()
     if report.failed:

@@ -25,6 +25,16 @@ def path(name):
     return os.path.join(home(), name)
 
 
+account = ""        # the Apple ID at work (accounts.py)
+
+
+def mine(name, ident=None):
+    """A file of the Apple ID `ident` (the one at work by default): every
+    account lives in accounts/<id>/ (ucoooa, 2026-12-27: no old format)."""
+    ident = account if ident is None else ident
+    return path(os.path.join("accounts", ident, name))
+
+
 def exports():
     """A folder the Files app shows (On My iPhone › a-Shell › BariStore):
     what the user saves when the page cannot hand a file over."""
@@ -125,7 +135,7 @@ def read_text(name, default=""):
 DEFAULTS = {"theme": "system", "oled": True, "increased_memory": False,
             "remove_extensions": False, "file_access": False, "remove_watch": False, "install_main_profile": "",
             "anisette": "", "anisette_servers": [], "fallback_auto": True, "fallback_manual": False,
-            "jit_scripts": {}}
+            "jit_scripts": {}, "account": ""}
 
 _settings_lock = threading.Lock()
 

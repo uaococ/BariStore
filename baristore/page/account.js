@@ -27,7 +27,7 @@ async function login() {
   signingIn = true;
   letFocusGo();
   render();
-  try { await actShown("login", { email, password }); } finally { signingIn = false; render(); }
+  try { await actShown("login", { email, password }); if (cur().adding) goBack(); } finally { signingIn = false; render(); }
 }
 /** The Anisette server row, the one way it is shown (ucoooa, 2026-12-26): the
  *  chosen server's own address, or Automatic when none is chosen. */
@@ -40,25 +40,32 @@ function confirmSignOut() {
   ask({ title: "Sign out?", message: "BariStore forgets this Apple ID session. Installed apps stay.", ok: "Sign out", danger: true,
     run: () => actShown("sign_out") });
 }
-/** Setting › Apple ID, the one account page (ucoooa, 2026-12-26: no page
- *  between Setting and the sign-in form): signed out, the form itself;
- *  signed in, the account, its App IDs and certificates, sign in again and
- *  sign out. The Anisette server row is on it either way. Both fields are
- *  type text with the email keyboard, the password masked by CSS instead of
- *  type password: the secure keyboard differs from the email one, and
- *  switching between two keyboards jumped the page and left the caret in
- *  the wrong place on the device (ucoooa, 2026-12-26). */
-VIEWS.account = () => {
-  const st = S.setup;
-  if (st.signed_in) return pageHtml(t("Apple ID"), `<div class="card"><div class="li"><div class="grow"><div class="ell b" dir="auto">${esc(st.name || st.email)}</div><div class="muted small ell" dir="auto">${esc(st.name ? st.email : st.team_name || st.team)}</div></div></div></div>
-    <div class="card ics" style="margin-top:22px">${navRow("push({kind:'appids'})", sq("idc"), t("App IDs"),
+/** Setting › Apple ID (ucoooa, 2026-12-27: several Apple IDs, each in
+ *  accounts/<id>/): the accounts in one card, the one in use checked, a tap
+ *  switches which signs what is installed next (refresh switches by itself
+ *  to the account that signed each app); Add account is the sign-in form;
+ *  below, the account in use: its App IDs and certificates, sign in again
+ *  and sign out. The Anisette server row is there either way. Both fields
+ *  are type text with the email keyboard, the password masked by CSS
+ *  instead of type password: the secure keyboard differs from the email
+ *  one, and switching between two keyboards jumped the page and left the
+ *  caret in the wrong place on the device (ucoooa, 2026-12-26). */
+function switchAccount(id) { actShown("use_account", { id }); }
+VIEWS.account = (p) => {
+  const st = S.setup, known = S.accounts || [];
+  if (st.signed_in && !p.adding) {
+    const row = (a) => `<button class="li tap" onclick="switchAccount('${esc(a.id)}')"><div class="grow"><div class="ell b" dir="auto">${esc(a.name || a.email)}</div><div class="muted small ell" dir="auto">${a.used ? t("Current account") + " · " : ""}${plural(a.apps, "app")}</div></div>${a.used ? ic("check", "check") : ""}</button>`;
+    return pageHtml(t("Apple ID"), `${lab(t("Accounts"))}<div class="card">${known.map(row).join("")}
+      <button class="li tap" onclick="push({kind:'account', adding:true})"><span class="grow t act">${t("Add account")}</span></button></div>
+    ${lab(t("Current account"))}<div class="card ics">${navRow("push({kind:'appids'})", sq("idc"), t("App IDs"),
       S.app_ids?.list && S.app_ids.free ? t("{0} of {1} left", S.app_ids.left, S.app_ids.max) : "")}${navRow("push({kind:'certs'})", sq("cert"), t("Apple certificates"))}${anisetteRow()}</div>
     <div class="card" style="margin-top:22px"><button class="li tap" onclick="actShown('reauthenticate')"><span class="grow t center">${t("Sign in again")}</span></button>
       <button class="li tap danger" onclick="confirmSignOut()"><span class="grow t center">${t("Sign out")}</span></button></div>`);
-  return pageHtml(t("Apple ID"), `<p class="foot" style="padding-top:0">${t("Sign in with your Apple ID. A free one is enough.")}</p>
+  }
+  return pageHtml(t(p.adding ? "Add account" : "Apple ID"), `<p class="foot" style="padding-top:0">${t("Sign in with your Apple ID. A free one is enough.")}</p>
     ${st.devmode === false ? `<div class="notice">${t("Developer Mode is off: turn it on in {0} (the device restarts).", t("Settings › Privacy & Security › Developer Mode"))}</div>` : ""}
     <div class="card" style="margin-top:20px">
-      <input class="field" id="email" type="text" inputmode="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Apple ID email")}" value="${esc(st.email)}">
+      <input class="field" id="email" type="text" inputmode="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Apple ID email")}" value="${esc(p.adding ? "" : st.email)}">
       <input class="field masked" id="password" type="text" inputmode="email" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Password")}"
         onkeydown="if(event.key==='Enter')login()"></div>
     <div class="foot" style="padding-left:16px;padding-right:16px">${t("Your password stays on this device and is never saved.")}</div>

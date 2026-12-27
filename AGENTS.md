@@ -227,6 +227,7 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
 - **No internet at all** (issue 60, S26): when every source's address cannot be found, Sources and Source say
   once "a-Shell cannot reach the internet. Check Wi-Fi and the VPN." (`store.offline`), and the log gets the
   interfaces, tunnels and a DNS check (`netinfo.summary`, `doctor.dns`).
+- **Several Apple IDs** (ucoooa, 2026-12-27): every account in `accounts/<16 hex>/` (session, team, signing key, certificate list, anisette identities), no old root format and no migration (sign in again); the one in use signs what is installed next, a refresh switches by itself to the account whose team signed the app (`accounts.py`, `App.account_of`), signed out is said, never another in its place.
 - **The saved sign-in** (1.4.4): no password is kept; the session is the Xcode token, renewed with the anisette
   identity that signed in (another server gives its headers when its own does not answer). When Apple ends the
   session, or no server takes the identity (asked twice), the task asks for the password and runs once more.

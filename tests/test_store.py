@@ -26,7 +26,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import helpers  # noqa: E402
-from baristore import app as app_mod, crypto, http, install, log, state, store  # noqa: E402
+from baristore import accounts, app as app_mod, crypto, http, install, log, state, store  # noqa: E402
 from baristore.apple import anisette, gsa, portal  # noqa: E402
 from baristore.device import services  # noqa: E402
 from baristore.sign import bundle, codesign, p12  # noqa: E402
@@ -1567,6 +1567,10 @@ class Refreshes(unittest.TestCase):
         a.job = lambda signer="": self.job
         a.finish = lambda job: ""
         a.signer_of = lambda e: "apple"
+        self.ident = accounts.new("")
+        state.account = self.ident
+        gsa.Account(email="me@example.com").save()
+        state.write_private(state.mine("team"), "TEAM\nMe\nfree")
         a.i["setup"].update(signed_in=True, team="TEAM")
         install.save_installed([install.Installed(bundle_id=i, original_id=i[:1], name=i[:1].upper(), version="1",
                                                   signed_by_id=True, team="TEAM",
@@ -1582,6 +1586,8 @@ class Refreshes(unittest.TestCase):
         def restore():
             install.fetch_profiles, install.install_profiles, store.download, portal.Portal = saved
             install.save_installed([])
+            accounts.forget(self.ident)
+            state.account = ""
         self.addCleanup(restore)
 
     def resigned(self, fail=None):
@@ -1616,8 +1622,14 @@ class Refreshes(unittest.TestCase):
         self.assertEqual(a.refresh_check([cert_app], certs=[ent]), {"x": "Certificate expired."})
         ent.until = lambda main, ids: int(time.time()) + 86400
         self.assertEqual(a.refresh_check([cert_app, id_app], certs=[ent]), {})   # both stand
+        accounts.forget(self.ident)
+        state.account = ""
         a.i["setup"].update(signed_in=False)
         self.assertEqual(a.refresh_check([id_app], certs=[ent]), {"y": "Not signed in to Apple ID."})
+        self.ident = accounts.new("")
+        state.account = self.ident
+        gsa.Account(email="me@example.com").save()
+        state.write_private(state.mine("team"), "OTHER\nMe\nfree")
         a.i["setup"].update(signed_in=True, team="OTHER")
         self.assertEqual(a.refresh_check([id_app], certs=[ent]), {"y": "Apple ID changed."})
 
@@ -3256,7 +3268,7 @@ class PageScripts(unittest.TestCase):
         # store, and below iOS 27 the blocked page holds the whole store.
         self.assertNotIn("needsSetup", page["nav.js"])
         self.assertIn("blockedHtml", page["account.js"])
-        self.assertNotIn("switchAccount", page["account.js"])
+        self.assertIn("switchAccount", page["account.js"])  # several Apple IDs (ucoooa, 2026-12-27)
         self.assertNotIn("donemark", page["screens.css"])
         self.assertNotIn("homebox", page["screens.css"])
         # The wheel pinned to the pill's centre (owner, 2026-12-24).

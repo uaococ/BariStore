@@ -107,7 +107,7 @@ def _report(app, checks):
     account = gsa.Account.load()
     add("Apple ID", "signed in (token fresh: %s)" % account.token_fresh() if account
         else "not signed in")
-    team = state.read_text("team").splitlines()
+    team = state.read_text(state.mine("team")).splitlines()
     add("team", "%s%s" % (team[0] if team else "-", " (%s)" % team[2] if len(team) > 2 else ""))
     if checks:
         chosen = anisette.chosen()
@@ -138,12 +138,12 @@ def private_words(app):
     paired with (a name that is only its kind stays), the added
     certificates' names and teams."""
     words = []
-    account = gsa.Account.load()
-    if account:
-        words += [account.email, account.first_name, account.last_name]
+    from . import accounts
+    for k in accounts.listed():
+        account = k.account
+        words += [account.email, account.first_name, account.last_name] + k.team[:2]
         if account.first_name and account.last_name:
             words.append("%s %s" % (account.first_name, account.last_name))
-    words += state.read_text("team").splitlines()[:2]
     record = flow.load_record()
     if record:
         words += [record.peer.name, record.peer.udid]

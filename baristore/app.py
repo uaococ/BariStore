@@ -13,7 +13,7 @@ import traceback
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-from . import VERSION, ashell, devices, certificates, held, home, http, install, lcapps, links, state, store, texts
+from . import VERSION, accounts, ashell, devices, certificates, held, home, http, install, lcapps, links, state, store, texts
 from .apple import anisette, gsa, portal as portal_mod
 from .device import classic as classic_mod, jit, jsjit, rppairing, services, session as session_mod
 from .device.tcp import TcpError
@@ -464,7 +464,7 @@ class App:
         self.open_sessions_lock = threading.Lock()
         self._session_owner = threading.local()   # the current page: a task's own, else the thread's
         self.facts = None           # the device's model and iOS (RSD's ProductType, OSVersion), once connected
-        self.apple_pair = None
+        self.apple_pairs = {}       # {an Apple ID here (accounts.py): its GrandSlam and account}
         self.answers = {}
         self.on_updated = None      # set by main: the store starts again into a new build
         self.ending = {}            # {token: the run of a module's program} that is over, until its worker heard so
@@ -488,12 +488,58 @@ class App:
         self.task_hold = False                  # the running task's end says more than that it worked
         self.pending_records = {}
         self.program = None             # the module's program at work (programs.run)
+        state.account = accounts.chosen()
         self.i = self._fresh_inner()
         if not reading:
             task = stopped_task()
             if task:
                 self.i["task"] = task
             prune_files()
+
+    @property
+    def apple_pair(self):
+        return self.apple_pairs.get(state.account)
+
+    @apple_pair.setter
+    def apple_pair(self, pair):
+        self.apple_pairs[state.account] = pair
+
+    @staticmethod
+    def _account():
+        """What the page's state says of the Apple ID at work."""
+        out = {"signed_in": False, "email": "", "name": "", "team": "", "team_name": "", "free": None}
+        account = gsa.Account.load()
+        lines = [x.strip() for x in state.read_text(state.mine("team")).splitlines()]
+        if account and lines and lines[0]:
+            out.update(signed_in=True, email=account.email, name=account.name())
+        if lines:
+            kind = lines[2] if len(lines) > 2 else ""
+            out.update(team=lines[0], team_name=lines[1] if len(lines) > 1 else "",
+                       free=True if kind == "free" else False if kind == "paid" else None)
+        return out
+
+    def work_as(self, ident):
+        """The Apple ID `ident` is the one at work."""
+        if ident == state.account:
+            return
+        with self.apple_lock:
+            state.account = ident
+        with self.lock:
+            self.i["setup"].update(self._account())
+            self.i["app_ids"] = None
+
+    @staticmethod
+    def account_of(entry):
+        """The Apple ID whose team signed `entry`, while it is here; else the one in use."""
+        used, ours = accounts.chosen(), [k.id for k in accounts.listed() if k.team[0] == entry.team]
+        return ours[0] if ours and used not in ours else used
+
+    def use_account(self, ident):
+        """Setting › Apple ID: which one signs what is installed next."""
+        if ident not in [k.id for k in accounts.listed()]:
+            raise TaskError("Not signed in.")
+        state.save_settings({"account": ident})
+        self.work_as(ident)
 
     def _fresh_inner(self):
         i = {"setup": {"vpn": None, "paired": False, "devmode": None, "signed_in": False, "email": "", "name": "",
@@ -517,16 +563,8 @@ class App:
             i["setup"].update(classic_paired=True)
         if classic and classic.udid and not i["setup"]["udid"]:
             i["setup"]["udid"] = classic.udid
-        account = gsa.Account.load()
-        lines = state.read_text("team").splitlines()
-        if account and lines and lines[0].strip():
-            i["setup"].update(signed_in=True, email=account.email, name=account.name())
+        i["setup"].update(self._account())
         i["setup"]["certificates"] = [e.json() for e in certificates.load_all()]
-        if lines:
-            i["setup"]["team"] = lines[0].strip()
-            i["setup"]["team_name"] = lines[1].strip() if len(lines) > 1 else ""
-            kind = lines[2].strip() if len(lines) > 2 else ""
-            i["setup"]["free"] = True if kind == "free" else False if kind == "paid" else None
         self.index_catalog(i["catalog"])
         return i
 
@@ -555,6 +593,12 @@ class App:
             d["jit_auto"] = jit.choose(e.name, e.bundle_id, e.jit_requests, self.facts, read=e.jit_read)
             entries.append(d)
         settings = state.settings()
+        known = accounts.listed()
+        used = settings["account"] if settings["account"] in [k.id for k in known] or not known else known[0].id
+        counts = {}
+        for e in installed:
+            if install.shelf(e) == "apple":
+                counts[e.team] = counts.get(e.team, 0) + 1
         with self.lock:
             i = self.i
             # A device match alone gives us no signing record or IPA for a refresh (#87).
@@ -574,7 +618,10 @@ class App:
                     "task": self._shown_task(i), "dismissed": i["dismissed"],
                     "question": i["question"], "pairing_code": i["pairing_code"],
                     "pairing_waiting": i["pairing_waiting"], "settings": settings, "installed": entries, "other_apps": other,
-                    "updates": updates, "device_apps": i["device_apps"], "app_ids": i["app_ids"],
+                    "updates": updates,
+                    "accounts": [{"id": k.id, "email": k.account.email, "name": k.account.name(), "team": k.team[0],
+                                  "team_name": k.team[1] if len(k.team) > 1 else "", "used": k.id == used,
+                                  "apps": counts.get(k.team[0], 0)} for k in known], "device_apps": i["device_apps"], "app_ids": i["app_ids"],
                     "lc_links": lcapps.bookmarks(),
                     "lc_apps": lcapps.with_updates(i["lc_apps"], i["catalog"]), "scripts": jsjit.listed(),
                     "self": dict(i["self"]),
@@ -773,6 +820,7 @@ class App:
                 # a page session open beside it stays open.
                 self._close_open_sessions(owner=owner)
                 self._session_owner.page = None
+                self.work_as(accounts.chosen())
                 self.busy_lock.release()
 
         threading.Thread(target=run, daemon=True, name="task").start()
@@ -795,6 +843,7 @@ class App:
             log("apple: the saved sign-in ended: %s" % e)
             self._close_open_sessions(owner=self._owner_page())
             self.sign_in_again(renew=isinstance(e, gsa.SignInLost) or not isinstance(e, gsa.SessionEnded))
+        self.work_as(accounts.chosen())
         return job(self)
 
     def _ended(self):
@@ -1446,6 +1495,23 @@ class App:
             raise Cancelled()
         return self.login(email, password, again=True, keep_team=True)
 
+    def add_account(self, email, password):
+        """One more Apple ID beside those here, in use from then on. One that is here already is signed in again. A
+        sign-in that does not end well leaves everything as it was."""
+        email = email.strip()
+        here = next((k for k in accounts.listed() if k.account.email.lower() == email.lower()), None)
+        ident = here.id if here else accounts.new(accounts.chosen())
+        self.work_as(ident)
+        try:
+            done = self.login(email, password, again=bool(here))
+        except BaseException:
+            self.work_as(accounts.chosen())
+            if not here:
+                accounts.forget(ident)
+            raise
+        self.use_account(ident)
+        return done
+
     def login(self, email, password, again=False, keep_team=False):
         """Renewals prefer the existing team. Manual renewal must keep it."""
         def ask(prompt):
@@ -2092,9 +2158,12 @@ class App:
             if why:
                 raise TaskError(why)
             signer = self.signer_of(entry)
-            if signer not in made:
-                made[signer] = self.job(signer)
-            return made[signer]
+            if signer == "apple":
+                self.work_as(self.account_of(entry))
+            key = signer, state.account
+            if key not in made:
+                made[key] = self.job(signer)
+            return made[key]
         return of, made
 
     def certificate_job(self, s, ent, reach=None):
@@ -2659,8 +2728,7 @@ class App:
         refresh (devices.refresh) and an update or signing again
         (jobs) check the same way."""
         certs = certificates.load_all() if certs is None else certs
-        with self.lock:
-            team = self.i["setup"]["team"]
+        teams = {k.team[0] for k in accounts.listed()}
         bad = {}
         for e in entries:
             shelf = install.shelf(e)
@@ -2675,9 +2743,11 @@ class App:
                     ends = cert.until(e.bundle_id, e.ids.values()) or cert.info.not_after
                     if ends and ends <= time.time():
                         why = "Certificate expired."
-            elif not self.signed_in():
+            elif not teams:
                 why = "Not signed in to Apple ID."
-            elif e.team and team and e.team != team:
+            elif e.team and e.team not in teams:
+                # Its account is gone (signed out): one still here is
+                # switched to and refreshes it (account_of).
                 why = "Apple ID changed."
             if why:
                 bad[e.bundle_id] = why
@@ -2697,8 +2767,8 @@ class App:
                 report.failed.append((e.name, bad[e.bundle_id]))
                 self.refresh_mark([e], "failed")
             else:
-                groups.setdefault(self.signer_of(e), []).append(e)
-        for signer, group in groups.items():
+                groups.setdefault((self.signer_of(e), self.account_of(e) if self.signer_of(e) == "apple" else None), []).append(e)
+        for (signer, account), group in groups.items():
             if report.cancelled:
                 report.left(group, CANCELLED)
                 self.refresh_mark(group, "failed")
@@ -2707,6 +2777,8 @@ class App:
                 continue        # as they came signed: nothing of BariStore's to renew
             self.refresh_mark(group[:1], "busy")   # connecting counts as its turn, not waiting
             try:
+                if signer == "apple":
+                    self.work_as(account)
                 job = self.job(signer)
                 report.jobs.append(job)
                 if job.certificate is not None:
@@ -3407,6 +3479,8 @@ class App:
                 raise TaskError("Certificate deleted.")
             cert = portal_mod.DevCert(ent.cert_der, ent.key, ent.serial, "")
         else:
+            if lc is not None:
+                self.work_as(self.account_of(lc))
             cert = self.signing_cert()
         self.step("Opening LiveContainer")
         if not self.give_certificate(cert):
@@ -3474,7 +3548,7 @@ class App:
         apple = self.apple()
         found = [c.json() for c in portal_mod.Portal(apple[0], apple[1]).certificate_list(self.team().id)]
         try:
-            state.write_private(state.path("certificates.json"), json.dumps({"at": int(time.time()), "list": found}))
+            state.write_private(state.mine("certificates.json"), json.dumps({"at": int(time.time()), "list": found}))
         except OSError:
             pass
         return found
@@ -3484,7 +3558,7 @@ class App:
         while Apple is asked again and when it cannot be (owner, 1.4.0-alpha.4:
         the certificates could not be seen off Wi-Fi)."""
         try:
-            kept = json.loads(state.read_text("certificates.json") or "{}")
+            kept = json.loads(state.read_text(state.mine("certificates.json")) or "{}")
             return kept if isinstance(kept, dict) and isinstance(kept.get("list"), list) else {}
         except ValueError:
             return {}
@@ -3945,22 +4019,26 @@ class App:
         from . import doctor
         doctor.hide_names(self)
 
-    def sign_out(self):
+    def sign_out(self, ident=None):
+        """The Apple ID `ident`, else the one in use, with its folder; another one here is in use then."""
+        ident = accounts.chosen() if ident is None else ident
         self.hide_names()
-        for name in ("account.plist", "certificates.json"):
-            try:
-                os.remove(state.path(name))
-            except OSError:
-                pass
+        if ident in [k.id for k in accounts.listed()]:
+            accounts.forget(ident)
+        else:
+            for name in ("account.plist", "certificates.json", "team"):
+                try:
+                    os.remove(state.mine(name, ident))
+                except OSError:
+                    pass
         with self.apple_lock:
-            self.apple_pair = None
+            self.apple_pairs.pop(ident, None)
+            state.account = accounts.chosen()
         self.cert_kept = None
-        try:
-            os.remove(state.path("team"))       # the Apple ID's team goes with it
-        except OSError:
-            pass
+        state.save_settings({"account": state.account})
         with self.lock:
-            self.i["setup"].update(signed_in=False, email="", name="", team="", team_name="", free=None)
+            self.i["setup"].update(self._account())
+            self.i["app_ids"] = None
 
     def clear_offline(self):
         with self.lock:
@@ -4129,7 +4207,7 @@ def label_app_ids(ids, apps, entries, team=""):
 def save_team(team):
     """The team file: id, name, and whether it is free ("free"/"paid")."""
     try:
-        state.write_private(state.path("team"), "%s\n%s\n%s" % (team.id, team.name, "free" if team.free else "paid"))
+        state.write_private(state.mine("team"), "%s\n%s\n%s" % (team.id, team.name, "free" if team.free else "paid"))
     except OSError:
         pass
 

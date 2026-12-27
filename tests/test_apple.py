@@ -629,7 +629,7 @@ class SavedSession(unittest.TestCase):
         gsa.GrandSlam, gsa.app_token, anisette.advertised, gsa.resume = self.real
         for name in ("account.plist", "anisette-server"):
             try:
-                os.remove(state.path(name))
+                os.remove(state.mine(name))
             except OSError:
                 pass
 
@@ -683,7 +683,7 @@ class SavedSession(unittest.TestCase):
             save.assert_called_once()
 
     def test_a_route_from_before_1_4_4(self):
-        state.write_private(state.path("anisette-server"), "https://ani3.stikstore.app\ncurrent-mac")
+        state.write_private(state.mine("anisette-server"), "https://ani3.stikstore.app\ncurrent-mac")
         self.assertEqual(gsa.saved_route(), ("https://ani3.stikstore.app", anisette.CURRENT_MAC, None))
 
     def test_the_developer_services_ending_it(self):
