@@ -158,6 +158,7 @@ let sorting = null, gripTouch = null;
 function gripDown(e) {
   if (sorting || e.button > 0 || !e.isPrimary) return;
   e.preventDefault();
+  try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
   gripTouch = { grip: e.currentTarget, id: e.pointerId, x0: e.clientX, y0: e.clientY };
 }
 function startSort(g, e) {
@@ -215,7 +216,6 @@ function sortEnd(e) {
   if (!d || e.pointerId !== d.id) return;
   cancelAnimationFrame(d.frame);
   sorting = null;
-  if (e.type === "pointercancel") d.to = d.from;
   const moved = d.to > d.from ? d.rows.slice(d.from + 1, d.to + 1) : d.rows.slice(d.to, d.from);
   const by = moved.reduce((n, r) => n + r.offsetHeight, 0) * (d.to > d.from ? 1 : -1);
   d.wrap.classList.add("drop");
