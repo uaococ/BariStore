@@ -3289,34 +3289,6 @@ class PageScripts(unittest.TestCase):
         # centrally so backend messages are covered too.
         self.assertIn('.replace(/[。.．!！?？]+$/, "")', page["core.js"])
 
-    @unittest.skipUnless(shutil.which("node"), "node runs the page's kept-shape check")
-    def test_kept_state_of_another_shape_is_dropped_whole(self):
-        # 1.7.1.5 (ucoooa, 2026-12-27): 1.7.1.2 renamed setup.enterprise
-        # under a kept copy that was still drawn; the first render threw
-        # and every return from the background was white. Kept state now
-        # carries its shape and only that shape is ever drawn.
-        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
-        script = """
-const fs = require("fs");
-const boot = fs.readFileSync(process.argv[1], "utf8");
-const { KEPT_SHAPE, keptLast: kept } = eval(
-  boot.slice(boot.indexOf("const KEPT_SHAPE"), boot.indexOf("let kept =")) + ";({ KEPT_SHAPE, keptLast })");
-const good = { setup: { certificates: [] }, settings: {}, installed: [], updates: [], other_apps: [],
-  device_apps: [], lc_links: [], lc_apps: null, scripts: [], devices: [], anisette_defaults: [],
-  self: { state: "latest" }, catalog_rev: 1, modules_rev: "abc" };
-const cases = [
-  [{ S: { setup: { enterprise: [] }, settings: {} }, lang: ["zh", { Done: "x" }] }, false],
-  [{ shape: KEPT_SHAPE, S: good, lang: ["zh", { Done: "x" }] }, false],
-  [{ S: good, lang: { Done: "x" } }, false],
-  [{ shape: KEPT_SHAPE, S: good, C: { apps: [], sources: [], rev: 1 },
-     mods: { enabled: false, items: [], repos: [], updates: {}, rev: "x" }, lang: { Done: "x" } }, true],
-];
-for (const [last, want] of cases) if (kept(last) !== want) process.exit(1);
-"""
-        out = subprocess.run(["node", "-e", script, os.path.join(root, "boot.js")],
-                             capture_output=True, text=True)
-        self.assertEqual(out.returncode, 0, out.stderr)
-
     def test_delete_wait_is_bounded_and_hears_cancel(self):
         # 1.7.1.5 (ucoooa, 2026-12-27): uninstall replies each bought
         # another 120 s and Cancel was never heard, so a delete could

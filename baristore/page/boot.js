@@ -124,48 +124,16 @@ function bridgeAgain() {
   bridgeTimer = setTimeout(() => act("bridge_bar"), 250);
 }
 
+// ---------------------------------------------------------------- the page comes
 /** The last state, catalog, modules and language, kept for the session as the page goes hidden or away: a-Shell loads
  *  the page again each time it comes back in front, and the screen is drawn as it was at once, from them, then
- *  brought up to date (M6). Modules or a catalog too big to keep are loaded instead (`from`: the first that fit).
- *
- *  What is kept carries its shape (`KEPT_SHAPE`, ucoooa, 2026-12-27): the page only ever draws kept state whose
- *  shape is exactly the one this build writes. Anything else -- an older build's fields, a language kept as an
- *  array, a tab since renamed -- is dropped whole and the page starts from BariStore's answer, never from a
- *  half-understood copy. (1.7.1.2 renamed setup.enterprise to setup.certificates under a kept copy that was
- *  still drawn: the first render threw, and with it the whole start.) Bump the shape whenever a kept field
- *  is renamed or changes kind. */
-const KEPT_SHAPE = 2;
-const keptPlain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-const keptList = (v) => Array.isArray(v);
-function keptState(s) {
-  return keptPlain(s) && keptPlain(s.setup) && keptList(s.setup.certificates) && keptPlain(s.settings)
-    && keptList(s.installed) && keptList(s.updates) && keptList(s.other_apps) && keptList(s.device_apps)
-    && keptList(s.lc_links) && (s.lc_apps == null || keptPlain(s.lc_apps) && keptList(s.lc_apps.apps)) && keptList(s.scripts) && keptList(s.devices)
-    && keptList(s.anisette_defaults) && keptPlain(s.self) && typeof s.self.state === "string"
-    && typeof s.catalog_rev === "number" && typeof s.modules_rev === "string";
-}
-function keptCatalog(c) {
-  return c == null || keptPlain(c) && keptList(c.apps) && keptList(c.sources) && typeof c.rev === "number";
-}
-function keptModules(m) {
-  return m == null || keptPlain(m) && typeof m.enabled === "boolean" && keptList(m.items) && keptList(m.repos)
-    && keptPlain(m.updates) && typeof m.rev === "string";
-}
-function keptLanguage(lang) {
-  return lang == null || keptPlain(lang) && typeof lang.Done === "string"
-    && Object.values(lang).every((v) => typeof v === "string");
-}
-function keptLast(last) {
-  return keptPlain(last) && last.shape === KEPT_SHAPE && keptState(last.S)
-    && keptCatalog(last.C) && keptModules(last.mods) && keptLanguage(last.lang);
-}
+ *  brought up to date (M6). Modules or a catalog too big to keep are loaded instead (`from`: the first that fit). */
 let kept = { C: null, mods: null, base: "", from: 0 };
 function keepLast() {
-  if (!S || closed || !keptState(S)) return;
+  if (!S || closed) return;
   // Only navigation data. Never serialize one-time codes, export data, passwords or pending links.
   const safe = { ...S, lc_links: [], task: null, question: null, link: null, pairing_code: "", pairing_waiting: false, added: null, program: null };
-  const last = { shape: KEPT_SHAPE, S: safe, lang: LANG_LOADED ? LANG : null }, base = JSON.stringify(last),
-    same = kept.C === C && kept.mods === mods;
+  const last = { S: safe, lang: LANG }, base = JSON.stringify(last), same = kept.C === C && kept.mods === mods;
   if (same && kept.base === base) return;
   const parts = [{ C, mods }, { C }, {}];
   for (let from = same ? kept.from : 0; from < parts.length; from++) {
@@ -180,19 +148,39 @@ function keepLast() {
 function readLast() {
   try {
     const last = JSON.parse(sessionStorage.getItem("last") || "null");
-    if (keptLast(last)) return last;
-    if (last) sessionStorage.removeItem("last");      // another shape: gone, never drawn, never kept again
-  } catch (e) {}
-  return null;
+    return last && last.S && last.S.setup && last.S.settings ? last : null;
+  } catch (e) { return null; }
 }
-
-// ---------------------------------------------------------------- the page comes
-/** The page's life, registered before anything is drawn (ucoooa, 2026-12-27): the poll that brings BariStore's
- *  state, the return to the front, and the keeping of the screen as it goes. Whatever the first draw does --
- *  even throw -- these are already running, so the page always recovers by itself. Coming back in front the
- *  screen is drawn again at once (WebKit may leave its tiles unpainted), then BariStore is asked (`front`: a
- *  window that shows it, a link opened meanwhile, the catalog when it is old). */
-function pageLife() {
+/** The same each time the page comes, the first time and after every reload of a-Shell's (the one protection):
+ *  the screen as it was (the tab, its pages and their scroll, the exit screen if it was open) from what was kept,
+ *  else once BariStore's state and catalog are here (index.html paints the background first: nothing white
+ *  shows). Coming back in front, the page tells BariStore (`front`: a window that shows it, a link opened
+ *  meanwhile, the catalog when it is old). */
+(async () => {
+  restoreNav();
+  const last = readLast();
+  if (last) {
+    S = last.S;
+    if (last.C) C = last.C;
+    if (last.mods) mods = last.mods;
+    if (last.lang && typeof last.lang === "object") applyLanguage(last.lang);
+  }
+  const asked = poll(), fresh = Promise.all([asked, loadCatalog()]);
+  if (!last || !last.C) await fresh;
+  // What was kept may be of another run: BariStore's first answer says so (a moment's wait; else it is drawn). It
+  // brings the modules too: where they were not kept, a page with their apps would be drawn empty, its scroll lost.
+  else if (boot) await Promise.race([asked, new Promise((ok) => setTimeout(ok, last.mods?.rev ? 300 : 3000))]);
+  if (closed) return;
+  await makeEntries();
+  reopenPages();
+  booted = true;
+  render();
+  restoreScroll();
+  if (exitOpen) { drawExit(); showExit(); }
+  await fresh;
+  checkConnection();
+  act("front");
+  // Keep the elapsed time moving even when iOS sends no new percentage.
   function tick() {
     const active = S?.task && !S.task.done && !closed;
     if (active && S.task.started_ms) {
@@ -214,53 +202,9 @@ function pageLife() {
   };
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { saveNav(); keepLast(); hidden(); return; }
-    if (booted && S && !closed) render();
     poll();
     refreshTimes();
     act("front");
   });
   addEventListener("pagehide", () => { endProgram(); saveNav(); keepLast(); hidden(true); });
-}
-/** The same each time the page comes, the first time and after every reload of a-Shell's (the one protection):
- *  the screen as it was (the tab, its pages and their scroll, the exit screen if it was open) from what was kept,
- *  else once BariStore's state and catalog are here (index.html paints the background first: nothing white
- *  shows). A first draw that throws drops everything kept and loads the page once more; the life above is
- *  already running either way, and a second throw is left to the poll, never a reload loop. */
-(async () => {
-  pageLife();
-  try {
-    restoreNav();
-    const last = readLast();
-    if (last) {
-      S = last.S;
-      if (last.C) C = last.C;
-      if (last.mods) mods = last.mods;
-      if (last.lang) applyLanguage(last.lang);
-    }
-    const asked = poll(), fresh = Promise.all([asked, loadCatalog()]);
-    if (!last || !last.C) await fresh;
-    // What was kept may be of another run: BariStore's first answer says so (a moment's wait; else it is drawn). It
-    // brings the modules too: where they were not kept, a page with their apps would be drawn empty, its scroll lost.
-    else if (boot) await Promise.race([asked, new Promise((ok) => setTimeout(ok, last.mods?.rev ? 300 : 3000))]);
-    if (closed) return;
-    await makeEntries();
-    reopenPages();
-    booted = true;
-    render();
-    restoreScroll();
-    if (exitOpen) { drawExit(); showExit(); }
-    try { sessionStorage.removeItem("kept-retry"); } catch (e) {}
-    await fresh;
-    checkConnection();
-    act("front");
-  } catch (e) {
-    let retried = true;
-    try {
-      retried = !!sessionStorage.getItem("kept-retry");
-      if (!retried) sessionStorage.setItem("kept-retry", "1");
-      sessionStorage.removeItem("nav");
-      sessionStorage.removeItem("last");
-    } catch (err) {}
-    if (!retried && !closed) location.reload();
-  }
 })();

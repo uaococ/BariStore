@@ -408,7 +408,7 @@ class Web:
 
     tick, gap = 0.25, 2.0   # watch: seconds between looks; a look this late means iOS stopped a-Shell meanwhile
     every = 3               # watch: seconds between asks of its own address
-    wait_page = 3           # a page that was there and asks nothing for this long is loaded again, and again
+    wait_page = 1.5         # after a stop, the page that was there asks within this, or it is loaded again
     shown = 3               # front: the page asks for the state every 0.9 s while it is shown
     silent = 15             # a shown page that asks nothing for this long as a module's program works is gone
 
@@ -465,19 +465,16 @@ class Web:
         """Looks four times a second whether a-Shell was stopped meanwhile
         (a look late by far), and asks its own address every 3 s. Back from
         a stop, a listener iOS took is made again at once (M9: before, up to
-        6 s of a page that could not load). A page that was there before the
-        stop and asks nothing since is loaded again, and loaded again with
-        a growing wait until it asks (ucoooa, 2026-12-27): a-Shell loads it
-        as it comes back in front, often before the listener is there again,
-        and a page that could not load, or whose web process iOS ended,
-        stays blank (M16; the owner's white page of 1.3.5) -- one load that
-        lands nowhere must not be the last try. Two misses in a row make
-        the listener again too. A shown page that falls silent while a
-        module's program works was ended by iOS, for the memory it took:
-        the program is not started again (it would do the same), its task
-        ends, and the page is loaded again the same way."""
-        misses, last, asked = 0, time.time(), time.time()
-        back, there, reload_at, reload_wait = 0.0, False, 0.0, self.wait_page
+        6 s of a page that could not load), and a page that was there and
+        asks nothing within 1.5 s is loaded again: a-Shell loads it as it
+        comes back in front, often before the listener is there again, and
+        a page that could not load, or whose web process iOS ended, stays
+        blank (M16; the owner's white page of 1.3.5). Two misses in a row
+        make the listener again too. A shown page that falls silent while a
+        module's program works was ended by iOS, for the memory it took: the
+        program is not started again (it would do the same), its task ends,
+        and the page is loaded again."""
+        misses, last, asked, back, there, asked_again = 0, time.time(), time.time(), 0.0, False, 0.0
         feed_check = 0
         while not self.stopped.wait(self.tick):
             now = time.time()
@@ -486,8 +483,7 @@ class Web:
                 threading.Thread(target=anisette.refresh, daemon=True, name="anisette-list").start()
             if now - last > self.gap:
                 log("web: a-Shell was stopped for %d s" % (now - last))
-                back, there = now, self.asked_at > self.left_at
-                reload_wait, reload_at = self.wait_page, now + self.wait_page
+                back, there, asked_again = now, self.asked_at > self.left_at, now
                 if not self.answers(timeout=0.5):
                     self.make_again()
                 misses, asked = 0, time.time()
@@ -501,19 +497,14 @@ class Web:
                         self.make_again()
                         misses = 0
                 asked = time.time()
-            at, heard = self.app.program, max(self.asked_at, back)
-            if at and heard and not at.lost and self.shown_at > self.app.hidden_at \
-                    and time.time() - heard >= self.silent:
-                at.lost = True
-                back, there = time.time(), True
-                reload_wait, reload_at = self.wait_page, back
-            if back and there:
-                if self.asked_at >= back:
-                    back, there = 0.0, False        # the page is there again
-                elif time.time() >= reload_at:
+            at, heard = self.app.program, max(self.asked_at, asked_again)
+            if at and heard and not at.lost and self.shown_at > self.app.hidden_at and time.time() - heard >= self.silent:
+                at.lost, asked_again = True, time.time()
+                self.page_again()
+            if back and time.time() - back >= self.wait_page:
+                if there and self.asked_at < back:
                     self.page_again()
-                    reload_wait = min(30, reload_wait * 2)
-                    reload_at = time.time() + reload_wait
+                back = 0.0
             last = time.time()      # after the checks: one that hung is not a stop
 
     def take_link(self, link, window):
