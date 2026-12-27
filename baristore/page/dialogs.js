@@ -227,19 +227,6 @@ function ask(a) {
     setTimeout(() => diag("ask-350ms", { id, ...overlaySnapshot() }), 350);
     setTimeout(() => diag("ask-1500ms", { id, ...overlaySnapshot() }), 1500);
   }
-  // The popup is there or the page is given back (ucoooa, 2026-12-27:
-  // tapping Delete froze with no popup at all): never a locked page
-  // behind a question that was not drawn.
-  if (!S?.question && !document.querySelector("#ovl .alert")) {
-    $("#ovl").innerHTML = "";
-    renderOverlay();
-  }
-  if (!S?.question && !document.querySelector("#ovl .alert")) {
-    alertBox = null;
-    document.body.classList.remove("locked");
-    document.getElementById("app").inert = false;
-    toast(notAnswering(), true);
-  }
 }
 /** An alert with one button (it only tells). */
 function inform(a) { alertBox = { ok: "OK", ...a, only: true }; renderOverlay(); }
