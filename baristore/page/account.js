@@ -64,6 +64,10 @@ document.addEventListener("pointermove", (e) => {
   if (acctHold && !acctHold.fired && Math.hypot(e.clientX - acctHold.x, e.clientY - acctHold.y) > 10) { clearTimeout(acctHoldTimer); acctHold = null; }
 }, { passive: true });
 document.addEventListener("pointercancel", () => { clearTimeout(acctHoldTimer); acctHold = null; }, { passive: true });
+// Let go before the hold: no menu. The row is a plain div, so a tap on it gets no click to cancel with.
+document.addEventListener("pointerup", () => {
+  if (acctHold && !acctHold.fired) { clearTimeout(acctHoldTimer); acctHold = null; }
+}, { passive: true });
 document.addEventListener("click", (e) => {
   const row = e.target.closest?.(".acctrow");
   if (!row) return;

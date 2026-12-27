@@ -378,6 +378,10 @@ document.addEventListener("pointermove", (e) => {
   if (held && !held.fired && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 10) { clearTimeout(holdTimer); held = null; }
 }, { passive: true });
 document.addEventListener("pointercancel", () => { clearTimeout(holdTimer); held = null; }, { passive: true });
+// Let go before the hold: no menu (a tap on the row's edge gets no click to cancel with).
+document.addEventListener("pointerup", () => {
+  if (held && !held.fired) { clearTimeout(holdTimer); held = null; }
+}, { passive: true });
 document.addEventListener("click", (e) => {
   // A tap on an app's row does nothing (owner, 2026-12-23): its menu is the long press.
   // LiveContainer's row alone opens its page (owner, 2026-12-24).
