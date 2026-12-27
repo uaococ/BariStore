@@ -292,12 +292,15 @@ function tooOld(minOs) {
  *  last one's place, LiveContainer among them). Only the ways there are show; the words are one size,
  *  one line whole. Tapping one signs that way at once: no Sign with question. */
 /** The install task running for this app, if any: its progress shows in the button that was
- *  tapped (owner, 2026-12-23), the others greyed; no square over the page. */
+ *  tapped (owner, 2026-12-23), the others greyed; no square over the page. A task names its
+ *  app by key (a source app) or bundle id (an imported IPA, which has no key): the page
+ *  sends that identity with every install, and only it matches -- never the name, which
+ *  another app may share (ucoooa, 2026-12-27: an imported IPA sent no identity at all, so
+ *  its Apple ID install showed no progress once the tap's own feedback expired). */
 function installTask(app) {
   const task = S?.task;
   if (!task || task.done || task.show !== "place" || task.action.startsWith("refresh")) return null;
-  const mine = task.app === app.key || task.app === app.bundle_id || task.app === app.name;
-  return mine ? task : null;
+  return task.app && (task.app === app.key || task.app === app.bundle_id) ? task : null;
 }
 function cancelInstall() {
   ask({ title: t("Cancel the installation?"), ok: t("Cancel"), danger: true, run: () => cancelTask() });
@@ -554,7 +557,7 @@ function installLocal(signer) {
   reviewInstall(ipa, o, signer, async () => {
     haptic();
     taskIpa = { name: ipa.name, icon_url: ipa.icon_url, action: "install_local" };
-    const r = await act("install_local", { path: ipa.path, name: ipa.name, url: ipa.url || "", signer, ...o });
+    const r = await act("install_local", { path: ipa.path, bundle_id: ipa.bundle_id, name: ipa.name, url: ipa.url || "", signer, ...o });
     delete p.installAsked; render();
     if (!r.ok) toast(r.message, true);
   });
@@ -564,6 +567,6 @@ function installLocalToLc() {
   const ipa = cur().ipa;
   reviewShared(ipa, (more) => {
     taskIpa = { name: ipa.name, icon_url: ipa.icon_url, action: "lc_install_local" };
-    actWithPip("lc", "lc_install_local", { path: ipa.path, name: ipa.name, ...more });
+    actWithPip("lc", "lc_install_local", { path: ipa.path, bundle_id: ipa.bundle_id, name: ipa.name, ...more });
   });
 }

@@ -570,18 +570,22 @@ addipa: ["url"], local: ["ipa"], certificates: [], certificate_add: [],
   lcapp: ["id"], scripts: [], modules: [], module: ["id"], modfolder: ["id"],
   moddevice: ["module", "id"], devices: [], repositories: [], catalogue: ["url"],
   modulesource: ["id"] };
+/** The kept navigation carries its shape too (boot.js, KEPT_SHAPE): another shape -- a tab since renamed --
+ *  is dropped whole, never half-restored. */
 function saveNav() {
   if (closed) return;
   const keep = (s) => s.filter((p) => p.kind in KEPT).map((p) => ({
     ...Object.fromEntries(["kind", ...KEPT[p.kind]].map((k) => [k, p[k]])), y: Math.round(p.y || p.restoreY || 0) }));
-  try { sessionStorage.setItem("nav", JSON.stringify({ tab, exit: exitOpen, stacks: { [tab]: keep(stacks[tab]) } })); } catch (e) {}
+  try { sessionStorage.setItem("nav", JSON.stringify({ shape: KEPT_SHAPE, tab, exit: exitOpen, stacks: { [tab]: keep(stacks[tab]) } })); } catch (e) {}
 }
-/** After a-Shell's reload: the tab, its pages and where each was scrolled; a page opened anew starts at Featured. */
+/** After a-Shell's reload: the tab, its pages and where each was scrolled; a page opened anew starts at Source. */
 function restoreNav() {
   try {
     const n = JSON.parse(sessionStorage.getItem("nav") || "null");
-    if (n) n.tab = { featured: "source", options: "setting" }[n.tab] || n.tab;
-    if (!n || !TABS.includes(n.tab)) return;
+    if (!n || n.shape !== KEPT_SHAPE || !TABS.includes(n.tab)) {
+      if (n) sessionStorage.removeItem("nav");
+      return;
+    }
     const s = (n.stacks?.[n.tab] || []).filter((p) => p && p.kind in KEPT);
     if (s[0]?.kind !== "home") return;
     tab = n.tab;

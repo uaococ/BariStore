@@ -902,8 +902,17 @@ class Web(unittest.TestCase):
         # No stop, no page opened.
         self.assertEqual(self.watch_through([0.06, 0.06], lambda w: True, asked=now - 60)[1], [])
 
+    def test_a_blank_page_loaded_again_until_it_asks(self):
+        # 1.7.1.5 (ucoooa, 2026-12-27): one load that lands nowhere is
+        # not the last try; the page is loaded again with a growing wait
+        # until it asks for something.
+        now = time.time()
+        _, opened, url = self.watch_through([0.5] + [0.06] * 12, lambda w: True, asked=now)
+        self.assertGreaterEqual(len(opened), 2)
+        self.assertEqual(set(opened), {url})
+
     def test_a_page_its_module_ended(self):
-        # A shown page that falls silent as a program works is gone, and is loaded again once; one in the background
+        # A shown page that falls silent as a program works is gone, and is loaded again until it asks; one in the background
         # is only stopped, and one with no program is left alone.
         now = time.time()
         for program, hidden, silent, lost in ((True, 0, 0.1, True), (True, now + 9, 0.1, False), (True, 0, 60, False),
@@ -913,7 +922,7 @@ class Web(unittest.TestCase):
                     patch.object(web.Web, "silent", silent), patch.object(web.Web, "shown_at", now, create=True):
                 shown = lambda w: setattr(w, "shown_at", now) or True
                 opened = self.watch_through([0.12] * 4, shown, asked=now)[1]
-            self.assertEqual((len(opened), bool(at and at.lost)), (int(lost), lost))
+            self.assertEqual((bool(opened), bool(at and at.lost)), (lost, lost))
 
     def test_a_module_from_files(self):
         from baristore import modules

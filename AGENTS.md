@@ -169,13 +169,18 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   right edge too (the page's own: WebKit's forward swipe did nothing on the device), or Go back: the store. A
   task that runs is said ("The task will be cancelled.") and cancelled.
   entry. Without the bridge it says how to go back to the terminal.
-- **The one protection** (E17: every earlier white-page fix was taken out): a-Shell reloads the page each time it
+- **The one protection** (E17; rewritten whole ucoooa, 2026-12-27): a-Shell reloads the page each time it
   comes in front (`reloadFromOrigin`) and has no handler for a web process iOS ended. The page paints its
   background first (`index.html`), then draws at once what it kept for the session (`sessionStorage`: the tab,
   its pages and their scroll, the exit screen, BariStore's last state and catalog; `KEPT` names what a page
   keeps, E12) before it asks anything; what is kept belongs to its run (`boot`): a new
-  run at the same address opens at Source. `Web.watch`
-  makes the listener again at once after a stop (M9) and loads a page again that asks nothing within 1.5 s (M16).
+  run at the same address opens at Source, and carries its shape (`KEPT_SHAPE` in boot.js): kept state or
+  navigation of any other shape is dropped whole, never drawn -- bump the shape whenever a kept field is
+  renamed or changes kind (1.7.1.2 renamed one under a kept copy: the first draw threw and every return was
+  white). The page's life (poll, visibility, pagehide) is registered before the first draw, a first draw
+  that throws drops what was kept and loads once more, and coming back in front redraws at once. `Web.watch`
+  makes the listener again at once after a stop (M9) and loads a page that asks nothing again and again,
+  with a growing wait, until it asks (M16).
 
 ### Tasks
 

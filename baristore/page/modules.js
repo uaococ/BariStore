@@ -692,7 +692,7 @@ function installOnDevice(d){
   const p=cur(),app=pageApp(p),o=installOpts(app,p);
   if(!o)return;
   const go=signer=>reviewInstall(app,o,signer,signer=>deviceDo("device_install",d,{name:app.name,signer,
-    ...(p.ipa?{path:p.ipa.path,url:p.ipa.url||""}:{key:app.key,version:p.v,offer:p.offer}),...o}));
+    ...(p.ipa?{path:p.ipa.path,bundle_id:p.ipa.bundle_id,url:p.ipa.url||""}:{key:app.key,version:p.v,offer:p.offer}),...o}));
   if(asSigned(o.processors))return go("");
   // Signed here, as an install on this device is: the way is asked only where there are two.
   const certs=S.setup.certificates, ways=[];
