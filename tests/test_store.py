@@ -3235,7 +3235,7 @@ class PageScripts(unittest.TestCase):
         self.assertIn('self.refresh_mark(group[:1], "busy")', app_py)
         # .4: two shelves, Apple ID above Certificate, Refresh all at the
         # Apple ID shelf's right and refreshing that shelf alone.
-        self.assertIn('shelf(t("Apple ID"), apple, refresh)', page["mine.js"])
+        self.assertIn('cards.map((c, n) => shelf(c.title, c.apps, n ? "" : refresh))', page["mine.js"])  # one card per Apple ID
         self.assertIn('shelf(t("Certificate"), cert)', page["mine.js"])
         self.assertIn("list.filter((i) => !i.signer && !i.options.keep_signature)", page["mine.js"])  # its own signature has its shelf
         # .55: LiveContainer first in the Apple ID shelf when installed;

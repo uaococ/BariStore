@@ -101,18 +101,34 @@ VIEWS.home_apps = (p) => {
       .sort((a, b) => lcFirst(b) - lcFirst(a) || byName(a, b)),
     cert = list.filter((i) => i.signer),
     signed = list.filter((i) => !i.signer && i.options.keep_signature);
+  // One card per Apple ID (ucoooa, 2026-12-27): the title is "Apple ID"
+  // and the account's email, the card that account's apps alone, in the
+  // accounts' own order; an app whose account is signed out keeps a card
+  // of its own after them, titled "Apple ID" alone. Refresh all goes in
+  // this card order (app.refresh_all).
+  const cards = [];
+  for (const k of S.accounts || []) {
+    const apps = apple.filter((i) => i.team === k.team);
+    if (apps.length) cards.push({ title: `${t("Apple ID")} · ${esc(k.email)}`, apps });
+  }
+  for (const i of apple) {
+    if ((S.accounts || []).some((k) => k.team === i.team)) continue;
+    let card = cards.find((c) => c.team === i.team);
+    if (!card) cards.push(card = { title: t("Apple ID"), team: i.team, apps: [] });
+    card.apps.push(i);
+  }
   const other = S.other_apps || [];
   const row = (i) => `<div class="li tap" data-id="${esc(i.bundle_id)}">${mineRow(i)}</div>`;
   const refreshingAll = refreshAllAsked || (S.task && !S.task.done && S.task.action === "refresh_all");
   const refresh = `<button class="refreshall" ${refreshingAll ? "disabled" : ""} onclick="refreshAll(this)">${t(refreshingAll ? "Refreshing…" : "Refresh all")}</button>`;
   const shelf = (title, apps, extra = "") => apps.length
-    ? `<div class="sechead"><span>${title}</span>${extra}</div>
+    ? `<div class="sechead"><span class="ell">${title}</span>${extra}</div>
        <div class="card apps mine">${batched(apps, p, row)}</div>` : "";
   const folders = moduleFolders();
   // No LiveContainer row of its own (owner, 2026-12-24): tapping its app
   // row in the Apple ID shelf opens its page; the long press keeps the menu.
   return `<div class="large appshead"><h1>${t("Apps")}</h1></div>
-    ${shelf(t("Apple ID"), apple, refresh)}
+    ${cards.map((c, n) => shelf(c.title, c.apps, n ? "" : refresh)).join("")}
     ${shelf(t("Certificate"), cert)}${shelf(t("Its own signature"), signed)}
     ${folders ? `<div class="card apps mine" style="margin-top:12px">${folders}</div>` : ""}
     ${!list.length && !folders && !other.length ? `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps installed yet")}</div></div>` : ""}

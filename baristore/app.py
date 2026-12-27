@@ -2687,7 +2687,11 @@ class App:
         # (owner, 2026-12-26): LiveContainer first, then by name; the
         # records themselves keep their order.
         entries = [e for e in install.installed() if install.shelf(e) == "apple"]
-        entries.sort(key=install.sort_key)
+        # In the order Apps shows them: one card per Apple ID in the
+        # accounts' own order (an app whose account is signed out after
+        # them), LiveContainer first in its card, then by name.
+        order = {k.team[0]: n for n, k in enumerate(accounts.listed())}
+        entries.sort(key=lambda e: (order.get(e.team, len(order)), install.sort_key(e)))
         if not entries:
             return texts.say("No apps to refresh.")
         return self.refresh(entries)
