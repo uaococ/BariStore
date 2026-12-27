@@ -43,7 +43,7 @@ function confirmSignOut(id) {
 }
 function signInAgain(id) { actShown("reauthenticate", { id }); }
 /** A held account row (ucoooa, 2026-12-27): its menu dropped into the card under the row,
- *  Sign in again and Sign out in red; a plain tap still switches which account is shown. */
+ *  Sign in again and Sign out in red. A plain tap does nothing: no account is current. */
 let acctHold = null, acctHoldTimer = 0;
 function openAccountMenu(row) {
   haptic();
@@ -79,16 +79,15 @@ document.addEventListener("contextmenu", (e) => {
 /** Setting › Apple ID (ucoooa, 2026-12-27: several Apple IDs, each in
  *  accounts/<id>/): one large card per account, four rows -- the account by
  *  email, its app count at the row's right as the rows below show theirs,
- *  and a person icon in line with them (a tap switches which is shown, no
- *  mark on it; held, Sign in again and Sign out dropped into the card),
+ *  and a person icon in line with them (held, Sign in again and Sign out
+ *  dropped into the card; a tap does nothing, no account is current),
  *  then its App IDs with its own count left, its Apple certificates and
- *  the Anisette server; opening a row of another account switches to it
- *  first. The + at the top right is Add account, the sign-in form. Both
+ *  the Anisette server, each opened for that account by its id. The + at
+ *  the top right is Add account, the sign-in form. Both
  *  fields are type text with the email keyboard, the password masked by
  *  CSS instead of type password: the secure keyboard differs from the
  *  email one, and switching between two keyboards jumped the page and
  *  left the caret in the wrong place on the device (ucoooa, 2026-12-26). */
-function switchAccount(id) { actShown("use_account", { id }); }
 /** How many App IDs an account had left when Apple was last asked, as its card and the
  *  install-time choice show it; nothing until then, and nothing for a paid team. */
 function appIdsLeft(a) {
@@ -106,25 +105,20 @@ function pickAppleAccount(go) {
       <div class="facts2"><span>${plural(a.apps, "app")}</span>${left ? `<span>${esc(left)}</span>` : ""}</div></div></button>`;
   }).join("")}</div>` });
 }
-async function openAccount(id, kind) {
-  const a = (S.accounts || []).find((x) => x.id === id);
-  if (a && !a.used && !(await actShown("use_account", { id })).ok) return;
-  push({ kind });
-}
 VIEWS.account = (p) => {
   const st = S.setup, known = S.accounts || [], busy = signingIn || (S.task?.action === "login" && !S.task.done);
-  if (st.signed_in && !p.adding) {
+  if (known.length && !p.adding) {
     const card = (a) => `<div class="card ics" style="margin-top:16px">
-      <button class="li tap acctrow" data-id="${esc(a.id)}" data-email="${esc(a.email)}" onclick="switchAccount('${esc(a.id)}')">${sq("person")}<span class="grow t ell b" dir="auto">${esc(a.email)}</span><span class="val">${plural(a.apps, "app")}</span></button>
-      ${navRow(`openAccount('${esc(a.id)}','appids')`, sq("idc"), t("App IDs"),
-        appIdsLeft(a))}${navRow(`openAccount('${esc(a.id)}','certs')`, sq("cert"), t("Apple certificates"))}${anisetteRow()}</div>`;
+      <div class="li acctrow" data-id="${esc(a.id)}" data-email="${esc(a.email)}">${sq("person")}<span class="grow t ell b" dir="auto">${esc(a.email)}</span><span class="val">${plural(a.apps, "app")}</span></div>
+      ${navRow(`push({kind:'appids',account:'${esc(a.id)}'})`, sq("idc"), t("App IDs"),
+        appIdsLeft(a))}${navRow(`push({kind:'certs',account:'${esc(a.id)}'})`, sq("cert"), t("Apple certificates"))}${anisetteRow()}</div>`;
     const plus = `<button class="circ addplus" onclick="push({kind:'account', adding:true})" aria-label="${t("Add account")}">${ic("plus")}</button>`;
     return pageHtml(t("Apple ID"), known.map(card).join(""), plus);
   }
   return pageHtml(t(p.adding ? "Add account" : "Apple ID"), `<p class="foot" style="padding-top:0">${t("Sign in with your Apple ID. A free one is enough.")}</p>
     ${st.devmode === false ? `<div class="notice">${t("Developer Mode is off: turn it on in {0} (the device restarts).", t("Settings › Privacy & Security › Developer Mode"))}</div>` : ""}
     <div class="card" style="margin-top:20px">
-      <input class="field" id="email" type="text" inputmode="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Apple ID email")}" value="${esc(p.adding ? "" : st.email)}">
+      <input class="field" id="email" type="text" inputmode="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Apple ID email")}" value="">
       <input class="field masked" id="password" type="text" inputmode="email" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Password")}"
         onkeydown="if(event.key==='Enter')login()"></div>
     <div class="foot" style="padding-left:16px;padding-right:16px">${t("Your password stays on this device and is never saved.")}</div>

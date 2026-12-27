@@ -7,20 +7,6 @@ function confirmCertificateRemove(serial) {
       if (r.ok) toast(t("Certificate removed."));
     } });
 }
-/** The account at the top of Setting: its initials, the Apple ID and its team. */
-function accountCard() {
-  const st = S.setup;
-  // The name comes family name first; a Chinese name's first two characters are its initials.
-  const who = st.name || st.team_name || st.email || "";
-  const initials = /^[\u3400-\u9fff]/.test(who) ? [...who].slice(0, 2).join("")
-    : who.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
-  const avatar = st.signed_in && initials ? `<span class="avatar">${esc(initials)}</span>` : `<span class="avatar" style="background:var(--track);color:var(--muted)">${ic("person")}</span>`;
-  // The account holder's name large, the email under it (owner, 1.4.0-alpha.2); the email and the team without a name.
-  const [name, sub] = !st.signed_in ? [t("Apple ID"), t("Not signed in.")] : st.name ? [st.name, st.email] : [st.email, st.team_name || st.team || "Apple ID"];
-  // As far under the title as Apps' Updates (owner, 1.4.0-alpha.3: Setting's card sat closer).
-  return `<div class="card" style="margin-top:6px"><button class="acct" onclick="push({kind:'account'})">${avatar}<div class="grow"><div class="b ell" style="font-size:19px" dir="auto">${esc(name)}</div>
-    <div class="muted small ell" dir="auto">${esc(sub)}</div></div>${chev()}</button></div>`;
-}
 const THEMES = { system: "System", light: "Light", dark: "Dark" };
 /** Setting's check-for-updates row (owner, 2026-12-24): tapping the row only checks
  *  again; a newer build shows an Update pill at its right, and only that pill installs.
@@ -89,10 +75,14 @@ function selfUpdateRow() {
 }
 VIEWS.home_setting = () => {
   const st = S.setup, set = S.settings;
-  return `<div class="large"><h1>Setting</h1></div>${accountCard()}
-    <div class="card ics" style="margin-top:14px">
+  // Apple ID and Certificates are the first group, apart from the rest (ucoooa, 2026-12-27):
+  // no account is shown here, only how many are signed in.
+  return `<div class="large"><h1>Setting</h1></div>
+    <div class="card ics" style="margin-top:6px">
+      ${navRow("push({kind:'account'})", sq("person"), t("Apple ID"), (S.accounts || []).length || "")}
+      ${navRow("push({kind:'certificates'})", sq("cert"), t("Certificates"), st.certificates.length || "")}</div>
+    <div class="card ics">
       ${navRow("push({kind:'sources'})", sq("layers"), t("Sources"), C.sources.filter((s) => !s.off).length)}
-      ${navRow("push({kind:'certificates'})", sq("cert"), t("Certificates"), st.certificates.length || "")}
       ${navRow("push({kind:'pairing'})", sq("link"), t("Pairing and loopback"), (st.paired || st.classic_paired) ? esc(st.device_name || t("Paired")) : t("Not paired"))}
       ${navRow("push({kind:'install'})", sq("sliders"), t("Install options"))}
       ${navRow("push({kind:'modules'})", sq("puzzle"), t("Modules"), activeModules().length || "")}
@@ -382,8 +372,8 @@ async function openShortcuts() {
 // The list Apple gave last shows at once (off Wi-Fi too, as long as it takes Apple to answer); Apple's answer replaces it.
 OPEN.certs = (p) => {
   p.list = null; p.error = ""; p.at = 0; p.fresh = p.signin = false;
-  act("kept_certificates").then((r) => { if (r.ok && r.list && !p.fresh) { p.list = r.list; p.at = r.at; render(); } });
-  act("certificates").then((r) => { if (r.ok) Object.assign(p, { list: r.list, at: 0, fresh: true }); else { p.error = signInError(r); p.signin = !!r.signin; } render(); });
+  act("kept_certificates", { id: p.account || "" }).then((r) => { if (r.ok && r.list && !p.fresh) { p.list = r.list; p.at = r.at; render(); } });
+  act("certificates", { id: p.account || "" }).then((r) => { if (r.ok) Object.assign(p, { list: r.list, at: 0, fresh: true }); else { p.error = signInError(r); p.signin = !!r.signin; } render(); });
 };
 VIEWS.certs = (p) => {
   const rows = (p.list || []).map((c) => `<div class="li">${sq("cert")}<div class="grow"><div class="ell" dir="auto">${esc(certName(c.name))}</div>
@@ -394,8 +384,8 @@ VIEWS.certs = (p) => {
       : rows || `<div class="empty">${t("None yet: BariStore makes one with the first install.")}</div>`}</div>
     ${p.list && p.at ? foot(p.error ? `${esc(t("As Apple listed them on {0}.", dateText(p.at, true)))} ${esc(tr(p.error))}${p.signin ? ` ${SIGN_IN_AGAIN()}` : ""}` : t("Asking Apple…")) : ""}
     <div class="card ics" style="margin-top:22px">
-      <button class="li tap act" onclick="actShown('export_certificate',{bscert:true})">${sq("share")}<span class="grow t">${t("Export to BariStore on another device")}</span></button>
-      <button class="li tap act" onclick="actShown('export_certificate')">${sq("share")}<span class="grow t">${t("Export BariStore's certificate")}</span></button>
+      <button class="li tap act" onclick="actShown('export_certificate',{bscert:true,id:cur().account||''})">${sq("share")}<span class="grow t">${t("Export to BariStore on another device")}</span></button>
+      <button class="li tap act" onclick="actShown('export_certificate',{id:cur().account||''})">${sq("share")}<span class="grow t">${t("Export BariStore's certificate")}</span></button>
       <button class="li tap act" onclick="pickP12()">${sq("plus")}<span class="grow t">${t("Import a certificate")}</span></button></div>`);
 };
 /** Import: a .bscert or .p12 exported by BariStore on another device, and its password. Any file can be picked (iOS
@@ -407,12 +397,12 @@ function pickP12() {
       html: `<p class="ell b">${esc(name)}</p><p class="muted">${t("The password BariStore showed when it exported the file.")}</p>
         <input class="field" id="p12pass" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${t("Password")}">`,
       check: () => { password = ($("#p12pass")?.value || "").trim(); if (!password) toast("Enter the file's password.", true); return !!password; },
-      run: () => actShown("import_certificate", { base64, password }) });
+      run: () => actShown("import_certificate", { base64, password, id: cur().account || "" }) });
   });
 }
 function revokeCert(serial, name) {
   ask({ title: t("Revoke {0}?", name), message: t("Apps signed with it stop opening until they are installed again."), ok: t("Revoke"), danger: true,
-    run: () => actShown("revoke_certificate", { serial }) });
+    run: () => actShown("revoke_certificate", { serial, id: cur().account || "" }) });
 }
 
 // ---------------------------------------------------------------- storage

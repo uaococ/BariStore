@@ -125,7 +125,8 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   sight); once the view has shrunk over the keyboard, a field left out of sight is revealed smoothly
   (`nav.js`), and one already in sight is left alone.
 - **Setting**: every row's icon a light-grey tile with a black glyph, the same on every page. Its rows:
-  Sources, Certificates, Pairing and loopback, Install options, Modules, JIT scripts, Other devices;
+  Apple ID (how many are signed in, no one of them shown) and Certificates in the first group, apart;
+  Sources, Pairing and loopback, Install options, Modules, JIT scripts, Other devices;
   Appearance, Shortcuts; Storage, Check for updates; and the version centred at the bottom. Source's top:
   a full-round search capsule that filters as typed, and + to add an IPA (Sources is in Setting). No news,
   categories or recommendations anywhere.
@@ -227,7 +228,7 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
 - **No internet at all** (issue 60, S26): when every source's address cannot be found, Sources and Source say
   once "a-Shell cannot reach the internet. Check Wi-Fi and the VPN." (`store.offline`), and the log gets the
   interfaces, tunnels and a DNS check (`netinfo.summary`, `doctor.dns`).
-- **Several Apple IDs** (ucoooa, 2026-12-27): every account in `accounts/<16 hex>/` (session, team, signing key, certificate list, anisette identities, its App IDs left as Apple last said), no old root format and no migration (sign in again); Setting shows one card per account, each with its own App IDs left (entering its App IDs page asks Apple again and overwrites the kept count); an install signed with an Apple ID asks which one when several are signed in (one alone installs at once), a refresh switches by itself to the account whose team signed the app (`accounts.py`, `App.account_of`), signed out is said, never another in its place.
+- **Several Apple IDs** (ucoooa, 2026-12-27): every account in `accounts/<16 hex>/` (session, team, signing key, certificate list, anisette identities, its App IDs left as Apple last said), no old root format and no migration (sign in again); Setting › Apple ID shows one card per account, each with its own App IDs left (entering its App IDs page asks Apple again and overwrites the kept count); there is no current account -- none is selected, shown or kept in settings, a tap on an account does nothing, and each page or task works with the account it names; an install signed with an Apple ID asks which one when several are signed in (one alone installs at once), a refresh switches by itself to the account whose team signed the app (`accounts.py`, `App.account_of`), signed out is said, never another in its place.
 - **The saved sign-in** (1.4.4): no password is kept; the session is the Xcode token, renewed with the anisette
   identity that signed in (another server gives its headers when its own does not answer). When Apple ends the
   session, or no server takes the identity (asked twice), the task asks for the password and runs once more.

@@ -79,9 +79,6 @@
 .mine, .acctrow { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
 /* ---------------------------------------------------------------- options */
-.acct { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; text-align: start; }
-.avatar { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 22px;
-  background: var(--soft); color: var(--acc); flex: none; }
 .install-options .li > .grow > :first-child { line-height: 1.25; }
 .install-options .li .small { margin-top: 3px; line-height: 1.35; }
 .install-info { margin: 8px 26px 0; }
@@ -320,10 +317,10 @@ body.typing #tabs { visibility: hidden; }
 /* ---------------------------------------------------------------- motion: one layer at a time */
 /* A press: down quickly, back with a bounce (kept a moment, so a quick tap shows too). */
 .btn, .get, .circ, .li.tap, .lock, .choice, .seg button, .chiprow button, .menu button, .dropmenu button, .alert .acts button, .back,
-.lclink, .textbtn, select.pick, .acct, #side .it, .desc .morebtn {
+.lclink, .textbtn, select.pick, #side .it, .desc .morebtn {
   transition: transform .45s var(--bounce), background-color .2s, opacity .2s, box-shadow .25s, color .2s; }
 .btn.press, .get.press, .circ.press, select.pick.press, .seg button.press, .chiprow button.press { transform: scale(.92); transition-duration: .12s; transition-timing-function: ease-out; }
-.li.tap.press, .lock.press, .acct.press, .choice.press, #side .it.press { transform: scale(.98); opacity: .65; transition-duration: .12s; }
+.li.tap.press, .lock.press, .choice.press, #side .it.press { transform: scale(.98); opacity: .65; transition-duration: .12s; }
 .menu button.press, .dropmenu button.press, .alert .acts button.press { background: var(--chip); transition-duration: .08s; }
 .back.press, .textbtn.press, .lclink.press, .desc .morebtn.press { opacity: .5; transition-duration: .1s; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;

@@ -3224,7 +3224,7 @@ class PageScripts(unittest.TestCase):
         self.assertNotIn("Quit BariStore", page["setting.js"])
         self.assertNotIn("confirmReset", page["setting.js"])
         self.assertIn('const sq = (name) => `<span class="sq sq-${name}">${ic(name)}</span>`;', page["core.js"])  # .10: grey, black icon, no colour
-        self.assertIn("background: var(--soft); color: var(--acc);", page["screens.css"])
+        self.assertNotIn(".avatar", page["screens.css"])  # no account card (ucoooa, 2026-12-27)
         self.assertIn("font-size: 14px;", page["screens.css"].split(".toast {")[1].split("}")[0])
         self.assertIn(".toast.bad { color: var(--bad); }", page["screens.css"])
         app_py = open(os.path.join(os.path.dirname(root), "app.py"), encoding="utf-8").read()
@@ -3307,7 +3307,8 @@ class PageScripts(unittest.TestCase):
         # store, and below iOS 27 the blocked page holds the whole store.
         self.assertNotIn("needsSetup", page["nav.js"])
         self.assertIn("blockedHtml", page["account.js"])
-        self.assertIn("switchAccount", page["account.js"])  # several Apple IDs (ucoooa, 2026-12-27)
+        self.assertNotIn("switchAccount", page["account.js"])  # no current account (ucoooa, 2026-12-27)
+        self.assertNotIn("accountCard", page["setting.js"])
         self.assertNotIn("donemark", page["screens.css"])
         self.assertNotIn("homebox", page["screens.css"])
         # The wheel pinned to the pill's centre (owner, 2026-12-24).

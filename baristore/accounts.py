@@ -4,9 +4,10 @@ the one that signed it (App.account_of), as another team's signature would make 
 What an Apple ID keeps (its session, team, signing key, certificate list, anisette identities and how
 many App IDs it had left when Apple was last asked) is under accounts/<id>/ for every one of them
 (ucoooa, 2026-12-27: the old root files are not read; sign in again).
-`state.mine` names a file of the one at work (`state.account`); settings' "account" is the one shown.
-A task may work with another for an app or an install; that is only in memory, so however it ends the
-one shown is as it was."""
+`state.mine` names a file of the one at work (`state.account`): there is no current or shown
+account and settings keep none (ucoooa, 2026-12-27) -- a task or a page works with the account it
+names (an install's pick, a refresh's signer, a card's own App IDs and certificates), in memory
+alone, and a task ends back with the one it started with."""
 
 import json
 import os
@@ -38,10 +39,11 @@ def listed():
     return out
 
 
-def chosen():
-    """The id of the one in use: settings', else the first there is, else ""."""
-    known, ident = [k.id for k in listed()], state.settings()["account"]
-    return ident if ident in known else known[0] if known else ""
+def first():
+    """The first Apple ID signed in, else "": the one at work before anything names
+    another. It is not a current account: nothing shows or keeps it as chosen."""
+    known = listed()
+    return known[0].id if known else ""
 
 
 def new(from_):

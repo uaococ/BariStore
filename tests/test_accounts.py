@@ -34,7 +34,6 @@ class Accounts(unittest.TestCase):
             accounts.forget(k.id)
         state.remove_tree(state.path(accounts.DIR))
         state.account = ""
-        state.save_settings({"account": ""})
         install.save_installed([])
 
     def apple(self, email, password, ask, status):
@@ -53,23 +52,19 @@ class Accounts(unittest.TestCase):
         by = {k.account.email: k.id for k in accounts.listed()}
         return by[ONE], by[TWO]
 
-    def test_added_and_in_use(self):
+    def test_added_and_none_is_current(self):
         first, second = self.both()
-        self.assertEqual((state.account, accounts.chosen()), (second, second))
         self.assertTrue(all(len(x)==16 for x in (first,second)))
         s = self.app.snapshot()
-        self.assertEqual(sorted((k["email"], k["team"], k["used"]) for k in s["accounts"]),
-                         sorted([(ONE, "TEAM1", False), (TWO, "TEAM2", True)]))
-        self.assertEqual((s["setup"]["email"], s["setup"]["team"]), (TWO, "TEAM2"))
-        self.app.use_account(first)
-        self.assertEqual(self.app.snapshot()["setup"]["email"], ONE)
-        self.assertEqual(app_mod.App().snapshot()["setup"]["email"], ONE, "kept over a start")
+        self.assertEqual(sorted((k["email"], k["team"]) for k in s["accounts"]),
+                         sorted([(ONE, "TEAM1"), (TWO, "TEAM2")]))
+        self.assertNotIn("account", state.settings(), "no current account is kept")
+        self.assertFalse(any("used" in k for k in s["accounts"]))
         with self.assertRaises(app_mod.TaskError):
-            self.app.use_account("0" * 16)
+            self.app.work_account("0" * 16)
         with patch.object(gsa, "_save_route"):
             self.app.add_account(TWO, "right")
         self.assertEqual(len(accounts.listed()), 2, "one that is here is signed in again")
-        self.assertEqual(accounts.chosen(), second)
 
     def test_adding_one_keeps_the_shown_account_until_it_is_in(self):
         with patch.object(gsa, "_save_route"):
@@ -110,7 +105,8 @@ class Accounts(unittest.TestCase):
         task = self.run_task(lambda x: x.refresh_all())
         self.assertEqual(worked, [first, ["a"], second, ["b"]], task)
         self.assertEqual(task["apps"]["c"], "failed")
-        self.assertEqual((state.account, self.app.snapshot()["setup"]["email"]), (second, TWO), "the one in use again")
+        self.assertEqual((state.account, self.app.snapshot()["setup"]["email"]), (second, TWO),
+                         "back with the account the task started with")
         worked.clear()
         of, made = self.app.jobs()
         self.assertIs(of(a), of(a))
@@ -152,8 +148,8 @@ class Accounts(unittest.TestCase):
     def test_install_picks_its_account(self):
         first, second = self.both()
         self.app.install_as("apple", first)
-        self.assertEqual((state.account, accounts.chosen()), (first, second),
-                         "the picked one works for the install, the one shown stays")
+        self.assertEqual(state.account, first, "the picked one works for the install")
+        self.assertNotIn("account", state.settings(), "and none becomes current")
         self.app.install_as("some-serial", second)
         self.assertEqual(state.account, first, "a certificate install picks no account")
         with self.assertRaises(app_mod.TaskError):

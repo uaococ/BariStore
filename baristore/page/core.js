@@ -3,7 +3,7 @@
  *  a quick tap too (:active lasts as long as the finger, too short to see on a tap); a press that turns into a
  *  scroll lets go at once. */
 const PRESSABLE = ".btn, .get, .circ, .li.tap, .lock, .choice, .seg button, .chiprow button, .menu button, .dropmenu button, .alert .acts button, "
-  + ".back, .lclink, .textbtn, select.pick, .acct, #side .it, "
+  + ".back, .lclink, .textbtn, select.pick, #side .it, "
   + ".desc .morebtn, .switch, #tabs button, #exit .half";
 let pressed = null;
 function letGo(now) {
@@ -430,8 +430,8 @@ function dateText(unix, year) {
   return unix ? new Date(unix * 1000).toLocaleDateString(locale(), { month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) }) : "";
 }
 /** A free Apple ID's team (10 App IDs a week, 7-day apps, 3 apps on a device); a paid one has none of these
- *  limits. Unknown until BariStore asked Apple: free. None without an Apple ID. */
-function freeTeam() { return !!S.setup.signed_in && S.setup.free !== false; }
+ *  limits. No account is current, so any free one counts. Unknown until BariStore asked Apple: free. */
+function freeTeam() { return (S.accounts || []).some((a) => a.free !== false); }
 /** Use main profile for a new install: as chosen in Install options, else as the team is (feature 14: on for a
  *  free one, whose App IDs are few; off for a paid one). */
 function mainProfileOn() {

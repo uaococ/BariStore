@@ -703,7 +703,7 @@ def action(app, r, web):
     # What would pull the ground from under a running task is refused
     # while one runs (ucoooa, 2026-12-27): signing out, removing a
     # certificate or a source, clearing stored files.
-    if name in ("sign_out", "use_account", "certificate_remove", "source_remove",
+    if name in ("sign_out", "certificate_remove", "source_remove",
                 "clear_offline", "clear_cache", "clear_ipas") and app.busy():
         return {"ok": False, "message": BUSY}
     try:
@@ -769,12 +769,6 @@ def action(app, r, web):
         if name == "sign_out":
             app.sign_out(_s(r, "id") or None)
             return ok("signed out")
-        if name == "use_account":
-            try:
-                app.use_account(_s(r, "id"))
-            except TaskError as e:
-                return {"ok": False, "message": str(e)}
-            return ok("switched")
         if name == "answer":
             value = r.get("value")
             app.answer(_int(r, "id"), value if isinstance(value, str) else None)
@@ -924,7 +918,7 @@ def action(app, r, web):
             state.save_settings({"jit_scripts": {k: v for k, v in m.items() if v != sid}})
             return ok("removed")
         if name == "app_ids":
-            app.load_app_ids()
+            app.load_app_ids(_s(r, "id"))
             return ok()
         if name == "check_self_update":
             app.check_self_update(shown=r.get("show") is True)
@@ -969,23 +963,23 @@ def action(app, r, web):
         if name == "save_export":
             return ok(app.save_export(_s(r, "name"), _s(r, "base64")))
         if name == "certificates":
-            return {"ok": True, "list": app.certificates()}
+            return {"ok": True, "list": app.certificates(_s(r, "id"))}
         if name == "kept_certificates":
-            return {"ok": True, **app.kept_certificates()}
+            return {"ok": True, **app.kept_certificates(_s(r, "id"))}
         if name == "revoke_certificate":
-            serial = _s(r, "serial")
-            return started("Revoking a certificate", lambda a: a.revoke_certificate(serial))
+            serial, ident = _s(r, "serial"), _s(r, "id")
+            return started("Revoking a certificate", lambda a: a.revoke_certificate(serial, ident))
         if name == "export_certificate":
-            bscert = r.get("bscert") is True
+            bscert, ident = r.get("bscert") is True, _s(r, "id")
 
             def export(a):
-                f = a.export_certificate(bscert)
+                f = a.export_certificate(bscert, ident)
                 a.offer_next({"label": "Share the file", "share": f})
                 return "%s is ready. Its password:" % f["name"]
             return started("Exporting the certificate", export)
         if name == "import_certificate":
-            data, password = _s(r, "base64"), _s(r, "password")
-            return started("Importing a certificate", lambda a: a.import_certificate(data, password), retry=False)
+            data, password, ident = _s(r, "base64"), _s(r, "password"), _s(r, "id")
+            return started("Importing a certificate", lambda a: a.import_certificate(data, password, ident), retry=False)
         if name == "lc_certificate":
             return started("Certificate for LiveContainer", lambda a: a.lc_certificate())
         if name == "settings":
