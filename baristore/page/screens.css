@@ -69,7 +69,7 @@
 /* Pulled down at its top to check for updates: the spinner over the page, the page following. */
 .pullmark { position: absolute; z-index: 1; top: calc(6px + env(safe-area-inset-top)); left: 0; right: 0;
   display: grid; place-items: center; opacity: 0; pointer-events: none; }
-.pullmark .spin { position: relative; left: auto; top: auto; }
+.pullmark .spin { position: relative; left: auto; top: auto; margin: 0; }
 /* A count in a circle: tabular figures, each in a cell of one width, so a 1 stands in its middle. */
 .li .val .n { min-width: 24px; height: 24px; border-radius: 12px; background: var(--acc); color: var(--bg); font-size: 13px; display: grid;
   place-items: center; padding: 0 7px; font-weight: 700; font-variant-numeric: tabular-nums; }
