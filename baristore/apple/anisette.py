@@ -248,7 +248,7 @@ def advertised(client, server):
     return info
 
 
-def advertised_for(client, server, claim):
+def advertised_for(client, server, claim, ident):
     """What `server` advertises, for a saved session from before its route
     kept it; when it does not answer, what a fallback advertises if `claim`
     with it gives an identity `server` made here."""
@@ -261,7 +261,7 @@ def advertised_for(client, server, claim):
             log("anisette: %s" % e)
             first = first or e
             continue
-        if fits(adv, claim) and Anisette(server, claim_info(claim, adv)).adi_pb is not None:
+        if fits(adv, claim) and Anisette(server, claim_info(claim, adv), ident).adi_pb is not None:
             return adv
         # A live endpoint may now advertise a different identity.
         answered = True
@@ -287,8 +287,8 @@ class Headers:
 
 
 class Anisette:
-    def __init__(self, server, info):
-        self.account = state.account        # whose identity it is (accounts.py)
+    def __init__(self, server, info, ident):
+        self.account = ident        # whose identity it is (accounts.py)
         self.server = server      # made the identity, names its file, provisions
         self.via = server         # the server that answered last, kept with the identity
         self.info = info
@@ -305,12 +305,12 @@ class Anisette:
             pass
 
     @classmethod
-    def for_claim(cls, server, adv, claim):
+    def for_claim(cls, server, adv, claim, ident):
         """None when the claim does not fit: only a server naming a Mac can
         claim another."""
         if not fits(adv, claim):
             return None
-        return cls(server, claim_info(claim, adv))
+        return cls(server, claim_info(claim, adv), ident)
 
     def state_path(self):
         host = self.server.removeprefix("https://").replace("/", "_").replace(":", "_")

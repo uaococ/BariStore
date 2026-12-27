@@ -33,13 +33,13 @@ class Accounts(unittest.TestCase):
         for k in accounts.listed():
             accounts.forget(k.id)
         state.remove_tree(state.path(accounts.DIR))
-        state.account = ""
         install.save_installed([])
 
-    def apple(self, email, password, ask, status):
+    def apple(self, ident, email, password, ask, status):
         if password == "wrong":
             raise gsa.LoginError("no")
-        return type("Gs", (), {"route": ("https://a.example", None)})(), gsa.Account(email=email, adsid="1")
+        return (type("Gs", (), {"route": ("https://a.example", None)})(),
+                gsa.Account(email=email, adsid="1", ident=ident))
 
     def portal(self, gs, account, tv=False):
         team = portal.Team(self.teams[account.email], account.email[:3], "free", True)
@@ -61,23 +61,24 @@ class Accounts(unittest.TestCase):
         self.assertNotIn("account", state.settings(), "no current account is kept")
         self.assertFalse(any("used" in k for k in s["accounts"]))
         with self.assertRaises(app_mod.TaskError):
-            self.app.work_account("0" * 16)
+            self.app.require_account("0" * 16)
+        self.assertFalse(hasattr(state, "account"), "no current account is kept anywhere")
         with patch.object(gsa, "_save_route"):
             self.app.add_account(TWO, "right")
         self.assertEqual(len(accounts.listed()), 2, "one that is here is signed in again")
 
-    def test_adding_one_keeps_the_shown_account_until_it_is_in(self):
+    def test_adding_one_keeps_the_first_until_it_is_in(self):
         with patch.object(gsa, "_save_route"):
             self.app.add_account(ONE, "right")
             seen = []
             real = self.apple
-            def during(email, password, ask, status):
-                seen.append(self.app.snapshot()["setup"]["email"])
-                return real(email, password, ask, status)
+            def during(ident, email, password, ask, status):
+                seen.append([k["email"] for k in self.app.snapshot()["accounts"]])
+                return real(ident, email, password, ask, status)
             with patch.object(gsa, "login", side_effect=during):
                 self.app.add_account(TWO, "right")
-        self.assertEqual(seen, [ONE], "not an empty signed-out page while the second signs in")
-        self.assertEqual(self.app.snapshot()["setup"]["email"], TWO)
+        self.assertEqual(seen, [[ONE]], "the first stays signed in while the second signs in")
+        self.assertEqual(sorted(k["email"] for k in self.app.snapshot()["accounts"]), sorted([ONE, TWO]))
 
     def test_a_sign_in_that_fails_changes_nothing(self):
         with patch.object(gsa, "_save_route"):
@@ -86,32 +87,32 @@ class Accounts(unittest.TestCase):
             self.app.add_account(TWO, "wrong")
         self.assertEqual([k.account.email for k in accounts.listed()], [ONE])
         self.assertEqual(len(os.listdir(state.path(accounts.DIR))), 1)
-        self.assertEqual(self.app.snapshot()["setup"]["email"], ONE)
+        self.assertEqual([k["email"] for k in self.app.snapshot()["accounts"]], [ONE])
 
     def test_each_app_with_its_own(self):
         first, second = self.both()
         install.save_installed([install.Installed(bundle_id=b, name=b, team=t, signed_by_id=True, expires=int(time.time()) + 9)
                                 for b, t in (("a", "TEAM1"), ("b", "TEAM2"), ("c", "GONE"))])
         a, b, c = install.installed()
-        self.assertEqual([self.app.account_of(e) for e in (a, b, c)], [first, second, second])
+        self.assertEqual([self.app.account_of(e) for e in (a, b, c)], [first, second, ""])
         worked = []
 
-        def job(signer=""):
-            worked.append(state.account)
-            return app_mod.Job(None, None, None, "udid", "iPhone")
+        def job(signer="", account=""):
+            worked.append(account)
+            return app_mod.Job(None, None, None, "udid", "iPhone", ident=account)
         self.app.job = job
         self.app.refresh_apple = lambda job, entries, report: worked.append([e.name for e in entries])
         self.app.finish = lambda job: ""
         task = self.run_task(lambda x: x.refresh_all())
-        self.assertEqual(worked, [first, ["a"], second, ["b"]], task)
+        # Each app with its own account, in the accounts' own (folder) order.
+        self.assertEqual({(worked[i], tuple(worked[i + 1])) for i in (0, 2)},
+                         {(first, ("a",)), (second, ("b",))}, task)
         self.assertEqual(task["apps"]["c"], "failed")
-        self.assertEqual((state.account, self.app.snapshot()["setup"]["email"]), (second, TWO),
-                         "back with the account the task started with")
         worked.clear()
         of, made = self.app.jobs()
         self.assertIs(of(a), of(a))
         self.assertIsNot(of(a), of(b))
-        self.assertEqual((worked, len(made)), ([first, second], 2))
+        self.assertEqual((sorted(worked), len(made)), (sorted([first, second]), 2))
 
     def run_task(self, job):
         self.assertTrue(self.app.spawn("Refreshing all apps", None, job))
@@ -125,11 +126,12 @@ class Accounts(unittest.TestCase):
         self.app.sign_out(second)
         self.assertFalse(os.path.exists(folder))
         s = self.app.snapshot()
-        self.assertEqual((s["setup"]["email"], [k["email"] for k in s["accounts"]]), (ONE, [ONE]))
+        self.assertEqual([k["email"] for k in s["accounts"]], [ONE])
+        self.assertTrue(s["setup"]["signed_in"])
         with patch.object(gsa, "_save_route"):
             self.app.add_account(TWO, "right")
-        self.app.sign_out()
-        self.app.sign_out()
+        for k in list(accounts.listed()):
+            self.app.sign_out(k.id)
         s = self.app.snapshot()
         self.assertEqual((s["setup"]["signed_in"], s["accounts"]), (False, []))
 
@@ -145,15 +147,41 @@ class Accounts(unittest.TestCase):
         self.assertEqual(accounts.app_ids(first)["left"], 2, "the latest answer overwrites")
         self.assertTrue(os.path.isfile(state.mine("app-ids.json", first)))
 
+    def test_app_id_table_is_split_per_account(self):
+        first, second = self.both()
+        asked = []
+        self.app.apple = lambda ident: (asked.append(ident), (None, None))[1]
+        self.app.team_checked = lambda ident, apple: portal.Team(
+            "TEAM1" if ident == first else "TEAM2", "Me", "free", True)
+        self.app.device = lambda: (_ for _ in ()).throw(RuntimeError("no device"))
+        class FakePortal:
+            def __init__(self, gs, account):
+                pass
+            def app_ids(self, team):
+                return [portal.AppId("1", "com.example." + team, team, {}, 0)]
+        with patch.object(portal, "Portal", FakePortal):
+            self.app.load_app_ids(first)
+            table = self.app.snapshot()["app_ids"]
+            self.assertEqual(list(table), [first], "asking one account writes only its own place")
+            self.app.load_app_ids(second)
+            self.app.load_app_ids(first)
+        table = self.app.snapshot()["app_ids"]
+        self.assertEqual(sorted(table), sorted([first, second]))
+        self.assertEqual(table[first]["list"][0]["identifier"], "com.example.TEAM1")
+        self.assertEqual(table[second]["list"][0]["identifier"], "com.example.TEAM2")
+        self.assertEqual(asked, [first, second, first])
+        # Signing out of one drops only its own place; the other's stays shown.
+        self.app.sign_out(second)
+        self.assertEqual(list(self.app.snapshot()["app_ids"]), [first])
+
     def test_install_picks_its_account(self):
         first, second = self.both()
-        self.app.install_as("apple", first)
-        self.assertEqual(state.account, first, "the picked one works for the install")
+        self.assertEqual(self.app.install_account("apple", first), first, "the picked one works for the install")
+        self.assertEqual(self.app.install_account("apple", second), second)
         self.assertNotIn("account", state.settings(), "and none becomes current")
-        self.app.install_as("some-serial", second)
-        self.assertEqual(state.account, first, "a certificate install picks no account")
+        self.assertEqual(self.app.install_account("some-serial", second), "", "a certificate install picks no account")
         with self.assertRaises(app_mod.TaskError):
-            self.app.install_as("apple", "0" * 16)
+            self.app.install_account("apple", "0" * 16)
 
     def test_none_of_them_is_in_the_log(self):
         self.both()

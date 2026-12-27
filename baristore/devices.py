@@ -356,7 +356,7 @@ def put(app, job, d, entry, opts, new):
             pass
 
 
-def install_on(app, d, entry, opts, signer="", plan=None):
+def install_on(app, d, entry, opts, signer="", plan=None, account=""):
     """Installs the IPA of `entry` on `d`, over the copy BariStore put there before."""
     from . import modules
     install.fits(entry.ipa_path, {}, d.tv)
@@ -367,7 +367,7 @@ def install_on(app, d, entry, opts, signer="", plan=None):
     s = connect(app, d)
     job = None
     try:
-        job = app.job("none" if opts.keep_signature else signer, d, s)
+        job = app.job("none" if opts.keep_signature else signer, account, d, s)
         put(app, job, d, entry, opts, copy is None)
     finally:
         (job.session if job else s).close()
@@ -415,7 +415,7 @@ def refresh(app, d, only=""):
             try:
                 if not os.path.isfile(e.ipa_path):
                     raise DeviceError("The IPA this app was installed from is gone. Add it again with Add IPA.")
-                job = app.job(e.cert_serial, d, s)
+                job = app.job(e.cert_serial, "", d, s)
                 jobs.append(job)
                 put(app, job, d, e, e.signing_options(), False)
                 report.done(e, install.PROFILE_RENEWED)
@@ -433,8 +433,7 @@ def refresh(app, d, only=""):
             if report.cancelled:
                 break
             try:
-                app.work_as(account)
-                job = app.job("apple", d, s)
+                job = app.job("apple", account, d, s)
                 jobs.append(job)
                 app.ensure_shared(job)
                 fetched = install.fetch_profiles(app.portal(job), job.team.id, mine, job.shared[0], app.step)
@@ -551,18 +550,18 @@ def asked_by(app, mid):
 
 def install_file(app, d, path, opts=None, signer="", review=None, url="", account=""):
     from . import icons, modules
-    app.install_as(signer, account)
+    account = app.install_account(signer, account)
     info = bundle.peek(path)
     plan = modules.approved(app.modules, review, info.id)
     e = install.Installed(original_id=info.id, name=info.name, version=info.version, ipa_path=path,
                           icon_url=icons.ipa_icon_url(path), source_url=url)
-    return install_on(app, d, e, opts or install.Options(main_profile=True), signer, plan)
+    return install_on(app, d, e, opts or install.Options(main_profile=True), signer, plan, account)
 
 
 def install_version(app, d, key, index, expected, opts, signer="", review=None, account=""):
     """A store's app on `d`: what App.install_version does here."""
     from . import modules
-    app.install_as(signer, account)
+    account = app.install_account(signer, account)
     entry, v = app.selected(key, index, expected)
     origin = key if entry.get("module") else ""
     plan = modules.approved(app.modules, review, entry["bundle_id"], origin)
@@ -578,4 +577,4 @@ def install_version(app, d, key, index, expected, opts, signer="", review=None, 
     e = install.Installed(original_id=info.id, name=v.get("app_name") or entry["name"], version=v["version"],
                           ipa_path=path, icon_url=entry["icon"], store_key=entry["key"], origin=v["source_url"],
                           channel=v["channel"], source_url=v["url"], version_date=v.get("date", ""))
-    return install_on(app, d, e, opts, signer, plan)
+    return install_on(app, d, e, opts, signer, plan, account)

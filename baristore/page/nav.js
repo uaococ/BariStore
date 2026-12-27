@@ -705,7 +705,6 @@ function render() {
   document.body.classList.toggle("deep", !blocked && stack().length > 1);
   makeChrome();
   renderOverlay();
-  loadAppIds();
   checkTyping();
   watchExpiry();
   checkLink();

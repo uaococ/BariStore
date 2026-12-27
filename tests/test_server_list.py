@@ -52,16 +52,16 @@ class Availability(unittest.TestCase):
             get = client.return_value.get
             get.side_effect = [down, ok, down, down]
             adv = {"client_info": "test", "user_agent": "test"}
-            self.assertEqual(gsa.GrandSlam(self.servers[0], adv, ani.ADVERTISED).url("test"), "ok")
+            self.assertEqual(gsa.GrandSlam(self.servers[0], adv, ani.ADVERTISED, "a" * 16).url("test"), "ok")
             pause.assert_called_once_with(2)
             with self.assertRaisesRegex(gsa.UrlBagFailed, "gsa.apple.com: HTTP 503"):
-                gsa.GrandSlam(self.servers[0], adv, ani.ADVERTISED)
+                gsa.GrandSlam(self.servers[0], adv, ani.ADVERTISED, "a" * 16)
             self.assertEqual(get.call_count, 4)
             client.return_value.post.assert_not_called()
 
     def test_refresh_404_preserves_identity_and_remembers_fallback(self):
         self.cache_list()
-        a = ani.Anisette(self.servers[0], {"client_info": "test"})
+        a = ani.Anisette(self.servers[0], {"client_info": "test"}, "a" * 16)
         a.adi_pb = b"existing"
         client = Mock()
         down, ok = Mock(status=404, ok=False), Mock(status=200, ok=True)
@@ -69,7 +69,7 @@ class Availability(unittest.TestCase):
         client.post.side_effect = [down, ok, ok]
         with patch.object(ani, "_download", return_value=self.data):
             self.assertEqual(a.headers(client, None).machine_id, "machine")
-            restored = ani.Anisette(a.server, a.info)
+            restored = ani.Anisette(a.server, a.info, "a" * 16)
             restored.headers(client, None)
         self.assertEqual(restored.adi_pb, b"existing")
         self.assertEqual([c.args[0] for c in client.post.call_args_list],
@@ -80,13 +80,13 @@ class Availability(unittest.TestCase):
         self.data["servers"] = self.servers[:1]
         self.cache_list()
         adv = {"client_info":"test","user_agent":"test"}
-        a = ani.Anisette(self.servers[0], adv)
+        a = ani.Anisette(self.servers[0], adv, "a" * 16)
         a.adi_pb = b"existing"
         a._save()
         new = dict(self.data, servers=self.servers[1:], checked_at=self.now)
         with patch.object(ani, "_download", return_value=new), patch.object(
                 ani, "advertised", side_effect=[RuntimeError("HTTP 404"), adv]) as query:
-            self.assertEqual(ani.advertised_for(None, a.server, ani.ADVERTISED), adv)
+            self.assertEqual(ani.advertised_for(None, a.server, ani.ADVERTISED, "a" * 16), adv)
             self.assertEqual([c.args[1] for c in query.call_args_list], self.servers)
 
     def test_cache_rollback_and_expiry(self):
@@ -125,7 +125,7 @@ class Availability(unittest.TestCase):
 
     def test_new_origin_in_same_operation(self):
         self.cache_list()
-        identity = ani.Anisette(self.servers[0], {"client_info": "test"})
+        identity = ani.Anisette(self.servers[0], {"client_info": "test"}, "a" * 16)
         identity.adi_pb = b"existing"
         new = "https://replacement.example"
         with patch.object(ani, "_download", return_value=dict(self.data, checked_at=self.now, servers=[new])), \
@@ -138,7 +138,7 @@ class Availability(unittest.TestCase):
 
     def test_manual_overrides_saved_server(self):
         self.cache_list()
-        identity = ani.Anisette(self.servers[0], {"client_info": "test"})
+        identity = ani.Anisette(self.servers[0], {"client_info": "test"}, "a" * 16)
         state.save_settings({"anisette": "https://manual.example"})
         with patch.object(ani, "_download") as get, patch.object(
                 identity, "_get_headers", side_effect=RuntimeError("offline")) as ask:
@@ -170,7 +170,7 @@ class Availability(unittest.TestCase):
         gs = object.__new__(gsa.GrandSlam)
         gs.recent = gs.failed_headers = None
         gs.http = Mock()
-        gs.anisette = ani.Anisette(urls[0], {"client_info": "test"})
+        gs.anisette = ani.Anisette(urls[0], {"client_info": "test"}, "a" * 16)
         gs.anisette.adi_pb = b"existing"
         entered = threading.Barrier(3, timeout=5)
         lock = threading.Lock()
@@ -211,7 +211,7 @@ class Availability(unittest.TestCase):
         others answer and refuse it. No answer at all says nothing of it."""
         self.cache_list()
         own, other = self.servers
-        a = ani.Anisette(own, {"client_info": "test"})
+        a = ani.Anisette(own, {"client_info": "test"}, "a" * 16)
         a.adi_pb = b"existing"
         gone, refused = RuntimeError("HTTP 404"), {"result": "GetHeadersError", "message": "-45054"}
         cases = (([gone, refused], ani.IdentityLost, False), ([refused, refused], ani.IdentityLost, True),
@@ -241,16 +241,16 @@ class Availability(unittest.TestCase):
                     raise gsa.IdentityLost("refused", own)
                 return "account"
 
-            def grand_slam(server, adv, claim):
+            def grand_slam(server, adv, claim, ident):
                 made.append(Mock(claim=claim, info=adv, anisette_lock=threading.Lock()))
                 return made[-1]
             with patch.object(ani, "advertised", return_value=adv), patch.object(ani, "refresh"), \
                     patch.object(gsa, "GrandSlam", grand_slam), patch.object(gsa, "login_on", on):
                 if refusals == 1:
-                    self.assertEqual(gsa.login("a@example.com", "p", None, lambda s: None)[1], "account")
+                    self.assertEqual(gsa.login("a" * 16, "a@example.com", "p", None, lambda s: None)[1], "account")
                 else:
                     with self.assertRaisesRegex(gsa.Other, "^refused$"):
-                        gsa.login("a@example.com", "p", None, lambda s: None)
+                        gsa.login("a" * 16, "a@example.com", "p", None, lambda s: None)
             self.assertEqual(len(made), tries)
             self.assertEqual(sum(g.anisette.forget.call_count for g in made), forgotten)
 
@@ -269,13 +269,13 @@ class Availability(unittest.TestCase):
                 patch.object(gsa, "http_client") as client, patch.object(gsa.time, "sleep"):
             client.return_value.get.return_value = Mock(status=503, ok=False)
             with self.assertRaisesRegex(gsa.Other, "503"):
-                gsa.login("test@example.invalid", "", Mock(), Mock())
+                gsa.login("a" * 16, "test@example.invalid", "", Mock(), Mock())
             self.assertEqual(client.return_value.get.call_count, 2)
             client.return_value.post.assert_not_called()
 
     def test_pinned_404_never_retries_and_503_recovers_once(self):
         state.save_settings({"anisette": self.servers[0]})
-        a = ani.Anisette(self.servers[0], {"client_info": "test"})
+        a = ani.Anisette(self.servers[0], {"client_info": "test"}, "a" * 16)
         client = Mock()
         good = Mock(status=200, ok=True)
         good.json.return_value = {"result": "Headers", "X-Apple-I-MD": "otp", "X-Apple-I-MD-M": "m"}
@@ -294,7 +294,7 @@ class Availability(unittest.TestCase):
         response.status = 200
         response.json.return_value = {"result": "Headers"}
         with self.assertRaisesRegex(RuntimeError, "incomplete headers"):
-            ani.Anisette(self.servers[0], {})._get_headers(client, self.servers[0], {})
+            ani.Anisette(self.servers[0], {}, "a" * 16)._get_headers(client, self.servers[0], {})
         self.assertEqual(client.post.call_args.kwargs["redirects"], 0)
 
     def test_team_403_is_not_a_login_retry(self):
@@ -316,7 +316,7 @@ class Availability(unittest.TestCase):
                 patch.object(portal.Portal, "teams", side_effect=portal.PortalError("HTTP 403")), \
                 patch.object(gsa, "_save_route") as route:
             with self.assertRaises(portal.PortalError):
-                instance.login("test@example.invalid", "")
+                instance.login("a" * 16, "test@example.invalid", "")
             user.save.assert_not_called()
             login.assert_called_once()
             route.assert_not_called()

@@ -25,13 +25,13 @@ def path(name):
     return os.path.join(home(), name)
 
 
-account = ""        # the Apple ID at work (accounts.py)
-
-
-def mine(name, ident=None):
-    """A file of the Apple ID `ident` (the one at work by default): every
-    account lives in accounts/<id>/ (ucoooa, 2026-12-27: no old format)."""
-    ident = account if ident is None else ident
+def mine(name, ident):
+    """A file of the Apple ID `ident`: every account lives in
+    accounts/<id>/ (ucoooa, 2026-12-27: no old format). Accounts are
+    equals and none is current (ucoooa, 2026-12-27), so the caller
+    always names the one whose file it wants."""
+    if not ident:
+        raise ValueError("an account file needs its account")
     return path(os.path.join("accounts", ident, name))
 
 

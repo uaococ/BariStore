@@ -504,17 +504,18 @@ OPEN.appids = (p) => {
   // account's page asks afresh and never shows the first one's error.
   if (appIdsSignIn && appIdsErrorFor === p.account) return;
   appIdsError = ""; appIdsErrorFor = ""; appIdsSignIn = false;
-  loadAppIds(true, p.account);
+  loadAppIds(p.account);
 };
-/** Apple ID › App IDs: each app's and extension's, what it is under, until when. Only
- *  this account's answer is drawn: another account's, still held while this one is
- *  asked, would flash on the way in (ucoooa, 2026-12-27). */
+/** Apple ID › App IDs: each app's and extension's, what it is under, until when.
+ *  Each account has its own place in the table (ucoooa, 2026-12-27): this
+ *  account's last answer is drawn at once while Apple is asked again, and
+ *  another account's is never shown in its place. */
 VIEWS.appids = (p) => {
-  const ids = !p.account || S.app_ids?.account === p.account ? S.app_ids : null;
-  const error = !p.account || appIdsErrorFor === p.account ? appIdsError : "";
+  const ids = S.app_ids?.[p.account] || null;
+  const error = appIdsErrorFor === p.account ? appIdsError : "";
   if (!ids || !ids.list) {
     return pageHtml(t("App IDs"), `<div class="card"><div class="empty">${error
-      ? `${esc(tr(error))}<br>${appIdsSignIn ? SIGN_IN_AGAIN() : `<button class="textbtn" onclick="appIdsError='';loadAppIds(true,cur().account)">${t("Try again")}</button>`}` : t("Loading your App IDs…")}</div></div>`);
+      ? `${esc(tr(error))}<br>${appIdsSignIn ? SIGN_IN_AGAIN() : `<button class="textbtn" onclick="appIdsError='';loadAppIds(cur().account)">${t("Try again")}</button>`}` : t("Loading your App IDs…")}</div></div>`);
   }
   const rows = batched(ids.list.slice().sort((a, b) => a.expires - b.expires), p, (a) => `<button class="li tap" data-id="${esc(a.identifier)}" onclick="showIdentifiers([this.dataset.id])"><div class="grow">
       <div class="ell">${esc(a.title || a.name)}${a.note ? `<span class="tag" dir="auto">${esc(tr(a.note))}</span>` : ""}</div><div class="ell muted small" dir="auto">${esc(a.identifier)}</div></div>
@@ -529,24 +530,23 @@ const signInError = (r) => r.signin ? "The saved sign-in no longer works." : r.m
 const SIGN_IN_AGAIN = () => `<button class="textbtn" onclick="actShown('reauthenticate',{id:cur().account||''})">${t("Sign in again")}</button>`;
 /** A task ended, and may have signed in again: what failed for the saved sign-in is asked for again. */
 function retrySignIn() {
-  if (appIdsError && appIdsSignIn) { const account = appIdsErrorFor; appIdsError = ""; loadAppIds(true, account); }
+  if (appIdsError && appIdsSignIn) { const account = appIdsErrorFor; appIdsError = ""; loadAppIds(account); }
   const p = cur();
   if (p?.kind === "certs" && p.signin) OPEN.certs(p);
 }
-/** The App IDs (Apple ID page, install pages): asked for when shown and not known yet,
- *  and asked again whenever their own page is entered (`asked`). */
-async function loadAppIds(asked, account) {
-  if (appIdsLoading || !(S.accounts || []).length) return;
-  if (!asked && (appIdsError || S.app_ids || (tab !== "apps" && !["account", "appids"].includes(cur().kind)))) return;
+/** The App IDs of `account`, asked of Apple whenever its page is entered:
+ *  the answer lands in that account's own place in the table. */
+async function loadAppIds(account) {
+  if (appIdsLoading || !account) return;
   appIdsLoading = true;
-  const r = await act("app_ids", { id: account || "" });
+  const r = await act("app_ids", { id: account });
   appIdsLoading = false;
   if (r.ok) { appIdsError = ""; appIdsErrorFor = ""; appIdsSignIn = false; }
   else {
     appIdsError = signInError(r) || "Could not load the App IDs.";
-    appIdsErrorFor = account || ""; appIdsSignIn = !!r.signin; render();
+    appIdsErrorFor = account; appIdsSignIn = !!r.signin; render();
   }
   // The page moved to another account while this was asked: ask for that one now.
   const p = cur();
-  if (p.kind === "appids" && p.account && p.account !== account) loadAppIds(true, p.account);
+  if (p.kind === "appids" && p.account && p.account !== account) loadAppIds(p.account);
 }

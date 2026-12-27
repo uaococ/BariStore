@@ -121,21 +121,21 @@ def spki_matches(spki, pkcs1_public):
     return pkcs1_public in spki
 
 
-def load_key():
+def load_key(ident):
     try:
-        with open(state.mine("signing-key.der"), "rb") as f:
+        with open(state.mine("signing-key.der", ident), "rb") as f:
             return crypto.rsa_from_der(f.read())
     except (OSError, ValueError, TypeError):
         return None
 
 
-def load_or_create_key():
-    key = load_key()
+def load_or_create_key(ident):
+    key = load_key(ident)
     if key is not None:
         return key
     log("portal: generating a 2048-bit signing key")
     key = crypto.rsa_generate(2048)
-    state.write_private(state.mine("signing-key.der"), crypto.rsa_to_der(key))
+    state.write_private(state.mine("signing-key.der", ident), crypto.rsa_to_der(key))
     return key
 
 
@@ -170,13 +170,19 @@ class Portal:
         self.gs, self.account = gs, account
         self.tv = tv            # for an Apple TV: its devices and profiles are tvOS's
 
+    def _ended(self, message, code=0):
+        """The session Apple refused, named for run_job to sign in again."""
+        self.account.ended = True
+        e = SessionEnded(message, code)
+        e.ident = self.account.ident
+        return e
+
     def _headers(self):
         try:
             a = self.gs.portal_headers()
         except anisette.IdentityLost as e:
             log("portal: %s" % e)
-            self.account.ended = True
-            raise SessionEnded(gsa.SIGN_IN_LOST) from e
+            raise self._ended(gsa.SIGN_IN_LOST) from e
         except (RuntimeError, ValueError, KeyError, TypeError, OSError, http.HttpError) as e:
             raise HeadersUnavailable(str(e)) from e
         h = self.gs.base_headers(False)
@@ -223,16 +229,14 @@ class Portal:
                     raise PortalError("Apple denied access to the team list (HTTP 403).")
                 message = "developer services answered HTTP %d: %s" % (r.status, text[:160].decode("utf-8", "replace"))
                 if r.status == 401:
-                    self.account.ended = True
-                    raise SessionEnded(message)
+                    raise self._ended(message)
                 raise PortalError(message)
         code = reply.get("resultCode", 0)
         if isinstance(code, int) and code != 0:
             message = _s(reply, "userString") or _s(reply, "resultString") or "refused"
             log("portal: %s -> %d %s" % (endpoint, code, message))
             if code == SESSION_EXPIRED:
-                self.account.ended = True
-                raise SessionEnded(message, code)
+                raise self._ended(message, code)
             raise PortalError(message, code)
         return reply
 
@@ -252,7 +256,7 @@ class Portal:
 
     def certificate_list(self, team):
         """The team's development certificates, newest expiry last."""
-        key = load_key()
+        key = load_key(self.account.ident)
         modulus = crypto.rsa_public_pkcs1(key) if key is not None else None
         out = []
         for c in self.certificates(team):
@@ -277,7 +281,7 @@ class Portal:
         nothing is revoked here: a certificate BariStore cannot sign with is
         another tool's, or BariStore's on another device with this Apple ID,
         and revoking it stops that one's apps; the caller asks (CERTS_FULL)."""
-        key = load_or_create_key()
+        key = load_or_create_key(self.account.ident)
         modulus = crypto.rsa_public_pkcs1(key)
         for c in self.certificates(team):
             content = _content(c)
@@ -319,7 +323,7 @@ class Portal:
         if listed is None:
             raise PortalError("This Apple ID does not list that certificate: it belongs to another Apple ID, or it "
                               "was revoked. Export it again where BariStore signs with it.")
-        state.write_private(state.mine("signing-key.der"), crypto.rsa_to_der(key))
+        state.write_private(state.mine("signing-key.der", self.account.ident), crypto.rsa_to_der(key))
         return DevCert.listed(listed, cert_der, key).serial
 
     def app_ids(self, team):

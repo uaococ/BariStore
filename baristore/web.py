@@ -741,7 +741,7 @@ def action(app, r, web):
         if name == "pair":
             return started("Pairing", lambda a: a.pair())
         if name == "reauthenticate":
-            return started("Signing in", lambda a: a.reauthenticate(_s(r, "id") or None), retry={"action": name, "id": _s(r, "id")}, renew=False)
+            return started("Signing in", lambda a: a.reauthenticate(_s(r, "id")), retry={"action": name, "id": _s(r, "id")}, renew=False)
         if name == "login":
             email, password = _s(r, "email"), _s(r, "password")
             if not email or not password:
@@ -767,7 +767,7 @@ def action(app, r, web):
             app.remove_certificate(_s(r, "serial"))
             return ok("stopped")
         if name == "sign_out":
-            app.sign_out(_s(r, "id") or None)
+            app.sign_out(_s(r, "id"))
             return ok("signed out")
         if name == "answer":
             value = r.get("value")

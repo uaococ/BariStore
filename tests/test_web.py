@@ -369,15 +369,21 @@ class Web(unittest.TestCase):
         self.addCleanup(lambda: (setattr(portal, "Portal", saved[0]), setattr(self.app, "apple", saved[1]),
                                  setattr(self.app, "team", saved[2])))
         portal.Portal = FakePortal
-        self.app.apple = lambda: (None, None)
-        self.app.team = lambda: type("Team", (), {"id": "TEAM"})()
-        self.assertEqual(self.action(action="kept_certificates"), {"ok": True})
-        self.assertEqual(self.action(action="certificates")["list"], listed)
-        kept = self.action(action="kept_certificates")
+        from baristore import accounts
+        from baristore.apple import gsa
+        ident = accounts.new("")
+        gsa.Account(email="me@example.com", ident=ident).save()
+        state.write_private(state.mine("team", ident), "TEAM\nMe\nfree")
+        self.app.apple = lambda ident: (None, None)
+        self.app.team = lambda ident: type("Team", (), {"id": "TEAM"})()
+        self.assertEqual(self.action(action="kept_certificates", id=ident), {"ok": True})
+        self.assertEqual(self.action(action="certificates", id=ident)["list"], listed)
+        kept = self.action(action="kept_certificates", id=ident)
         self.assertEqual(kept["list"], listed)
         self.assertLessEqual(abs(kept["at"] - time.time()), 5)
-        self.app.sign_out()
-        self.assertEqual(self.app.kept_certificates(), {})
+        self.app.sign_out(ident)
+        with self.assertRaises(app_mod.TaskError):
+            self.app.kept_certificates(ident)
 
     def test_ios_version(self):
         # Setup refuses below iOS 27: SystemVersion.plist, else the Darwin version.
@@ -446,9 +452,8 @@ class Web(unittest.TestCase):
         from baristore.apple import gsa
         from baristore import accounts as accounts_mod
         ident = accounts_mod.new("")
-        state.account = ident
-        gsa.Account(email="Jane.Doe@Example.com", first_name="Jane", last_name="Doe").save()
-        state.write_private(state.mine("team"), "ABCDE12345\nAcme Studio\nfree")
+        gsa.Account(email="Jane.Doe@Example.com", first_name="Jane", last_name="Doe", ident=ident).save()
+        state.write_private(state.mine("team", ident), "ABCDE12345\nAcme Studio\nfree")
         udid = "00008110-001A2B3C4D5E6F78"
         saved = doctor.flow.load_record, doctor.certificates.load_all
         doctor.flow.load_record = lambda: SimpleNamespace(peer=SimpleNamespace(name="Kitchen Phone", model="iPhone14,5",
@@ -480,7 +485,6 @@ class Web(unittest.TestCase):
             doctor.flow.load_record, doctor.certificates.load_all = saved
             from baristore import accounts as accounts_mod
             accounts_mod.forget(ident)
-            state.account = ""
             os.remove(state.path("baristore.log"))
 
     def test_languages(self):
@@ -530,16 +534,22 @@ class Web(unittest.TestCase):
         import base64
         from baristore.apple import portal as portal_mod
         from baristore.sign import p12
-        ident, _, _ = helpers.identity()
-        self.app.signing_cert = lambda serial="": portal_mod.DevCert(ident.leaf, ident.key, "1A2B", "")
+        identity, _, _ = helpers.identity()
+        from baristore import accounts
+        from baristore.apple import gsa
+        acct = accounts.new("")
+        gsa.Account(email="me@example.com", ident=acct).save()
+        state.write_private(state.mine("team", acct), "TEAM\nMe\nfree")
+        self.addCleanup(accounts.forget, acct)
+        self.app.signing_cert = lambda serial="", ident="": portal_mod.DevCert(identity.leaf, identity.key, "1A2B", "")
         try:
-            f = self.app.export_certificate(True)
-            plain = self.app.export_certificate()
+            f = self.app.export_certificate(True, acct)
+            plain = self.app.export_certificate(False, acct)
         finally:
             del self.app.signing_cert
         self.assertEqual((f["name"], f["type"]), ("BariStore-Certificate.bscert", "application/octet-stream"))
         self.assertEqual((plain["name"], plain["type"]), ("BariStore-Certificate.p12", "application/x-pkcs12"))
-        self.assertEqual(p12.open_p12(base64.b64decode(f["base64"]), f["password"])[0], ident.leaf)
+        self.assertEqual(p12.open_p12(base64.b64decode(f["base64"]), f["password"])[0], identity.leaf)
         got = self.action(action="save_export", name=f["name"], base64=f["base64"])
         self.assertTrue(got["ok"])
         self.assertEqual(got["message"], "Saved.")

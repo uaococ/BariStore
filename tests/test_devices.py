@@ -267,7 +267,7 @@ class Devices(unittest.TestCase):
                                                              {"label": "Off", "changes": {"info": {"LSSupportsGameMode": False}}}]}]))["token"])
         lc, got = "com.kdt.livecontainer", []
         self.app.fetch = lambda v: ipa("lc.ipa", lc)
-        self.app.job, self.app.finish = lambda signer: None, lambda job: ""
+        self.app.job, self.app.finish = lambda signer="", account="": None, lambda job: ""
         self.app.sign_and_install = lambda job, path, opts, reuse, e: got.append((path, opts, e)) or "Done."
         for shown, copy in ((lc, ""), ("com.kdt.LiveContainer2", "LiveContainer2"), ("com.kdt.LiveContainer3", "LiveContainer3")):
             for index in (1, 2):
@@ -472,7 +472,7 @@ class Devices(unittest.TestCase):
             put.append(e.name)
             e.expires = later
         said = {}
-        with patch.object(self.app, "job", lambda signer, other, s: Is(session=s, team=Is(id="T"), shared=[Is()])), \
+        with patch.object(self.app, "job", lambda signer, account, other, s: Is(session=s, team=Is(id="T"), shared=[Is()])), \
                 patch.object(self.app, "ensure_shared", lambda job: None), patch.object(self.app, "portal", lambda job: None), \
                 patch.object(install, "fetch_profiles", lambda *a: None), patch.object(devices, "put", sent), \
                 patch.object(install, "install_profiles", lambda device, fetched, step: [

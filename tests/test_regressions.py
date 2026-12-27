@@ -35,7 +35,11 @@ class Changes(unittest.TestCase):
 
     def test_missing_apps_are_visible_without_becoming_refresh_targets(self):
         team = "TESTTEAM01"
-        self.app.i["setup"].update(signed_in=True, team=team)
+        from baristore import accounts
+        from baristore.apple import gsa
+        ident = accounts.new("")
+        gsa.Account(email="me@example.com", ident=ident).save()
+        state.write_private(state.mine("team", ident), team + "\nMe\nfree")
         lc = install.Installed(bundle_id="com.kdt.livecontainer." + team, name="LiveContainer")
         install.save_installed([lc])
         games = [dict(bundle_id="org.nxnative.%s.%s" % (n, team), name="Pokémon Legends: " + name)
@@ -47,10 +51,10 @@ class Changes(unittest.TestCase):
         snap = self.app.snapshot()
         self.assertEqual(snap.get("other_apps", []), games)
         self.assertEqual([e["bundle_id"] for e in snap["installed"]], [lc.bundle_id])
-        self.app.i["app_ids"] = {"list": [dict(identifier="other.app", app="Other"),
-                                          dict(identifier="not.installed", app="")]}
+        self.app.i["app_ids"] = {"a" * 16: {"list": [dict(identifier="other.app", app="Other"),
+                                                     dict(identifier="not.installed", app="")]}}
         self.assertEqual(self.app.snapshot()["other_apps"], games + apps[-1:])
-        self.app.i["app_ids"] = None
+        self.app.i["app_ids"] = {}
         self.app.device_apps_seen(apps[2:], self.app.quiet())
         self.assertEqual(self.app.snapshot()["other_apps"], [])
 
@@ -361,12 +365,14 @@ class Changes(unittest.TestCase):
 
         def update_one(job, bundle_id, expected=None, later=False):
             if bundle_id == "b" and not asked:
-                raise app.gsa.SessionEnded("Apple ended the saved sign-in.")
+                ended = app.gsa.SessionEnded("Apple ended the saved sign-in.")
+                ended.ident = "a" * 16       # as App.apple/Portal mark whose sign-in ended
+                raise ended
             updated.append(bundle_id)
             listed[:] = [u for u in listed if u["bundle_id"] != bundle_id]
         self.app.updates = lambda *a: list(listed)
         self.app.jobs = lambda: ((lambda e: Mock(cellular=False)), {})
-        self.app.update_one, self.app.sign_in_again = update_one, lambda renew: asked.append(1)
+        self.app.update_one, self.app.sign_in_again = update_one, lambda ident, renew: asked.append(1)
         self.app.i["task"] = {"done": False, "title": ""}
         self.assertEqual(self.app.run_job(lambda a: a.update_all({"a": "oa", "b": "ob"})), "1 app updated.")
         self.assertEqual((asked, updated), ([1], ["a", "b"]))
@@ -406,12 +412,11 @@ class Changes(unittest.TestCase):
         from baristore import accounts as accounts_mod
         from baristore.apple import gsa as gsa_mod
         ident = accounts_mod.new("")
-        state.account = ident
-        gsa_mod.Account(email="jane@example.com", first_name="Jane", last_name="Doe").save()
-        state.write_private(state.mine("team"), "SECRETTEAM\nJane Doe\nfree")
+        gsa_mod.Account(email="jane@example.com", first_name="Jane", last_name="Doe", ident=ident).save()
+        state.write_private(state.mine("team", ident), "SECRETTEAM\nJane Doe\nfree")
         log.rewrite(str)        # the file another test's folder had is let go of
         log.line("signed com.a.SECRETTEAM for Jane Doe on Jane's phone")
-        self.app.sign_out()
+        self.app.sign_out(ident)
         log.line("after")
         text = state.read_text("baristore.log")
         self.assertIn("signed com.a.[hidden] for [hidden] on [hidden]", text)

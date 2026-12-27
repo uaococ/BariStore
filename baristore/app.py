@@ -406,8 +406,10 @@ class Job:
     user trusts the Apple ID); `signed`: the apps it signed and installed;
     `moved`: those installed anew beside their copy signed by another team."""
 
-    def __init__(self, session, apple, team, udid, device_name, certificate=None, reach=None, other=None):
+    def __init__(self, session, apple, team, udid, device_name, certificate=None, reach=None, other=None,
+                 ident=""):
         self.other = other          # one of a module's devices (devices.Device), not this one
+        self.ident = ident          # the Apple ID signing it, by folder id; "" for a certificate
         self._session, self.apple, self.team, self.udid, self.device_name = session, apple, team, udid, device_name
         self.certificate = certificate        # signing with the user's own certificate: no Apple ID
         # On mobile data (S27): no device yet; `reach` opens it at the task's first step on it (App.airplane).
@@ -488,7 +490,6 @@ class App:
         self.task_hold = False                  # the running task's end says more than that it worked
         self.pending_records = {}
         self.program = None             # the module's program at work (programs.run)
-        state.account = accounts.first()
         self.i = self._fresh_inner()
         if not reading:
             task = stopped_task()
@@ -496,72 +497,40 @@ class App:
                 self.i["task"] = task
             prune_files()
 
-    @property
-    def apple_pair(self):
-        return self.apple_pairs.get(state.account)
-
-    @apple_pair.setter
-    def apple_pair(self, pair):
-        self.apple_pairs[state.account] = pair
-
     @staticmethod
-    def _account():
-        """What the page's state says of the Apple ID at work."""
-        out = {"signed_in": False, "email": "", "name": "", "team": "", "team_name": "", "free": None}
-        account = gsa.Account.load()
-        lines = [x.strip() for x in state.read_text(state.mine("team")).splitlines()]
-        if account and lines and lines[0]:
-            out.update(signed_in=True, email=account.email, name=account.name())
-        if lines:
-            kind = lines[2] if len(lines) > 2 else ""
-            out.update(team=lines[0], team_name=lines[1] if len(lines) > 1 else "",
-                       free=True if kind == "free" else False if kind == "paid" else None)
-        return out
-
-    def work_as(self, ident, shown=True):
-        """The Apple ID `ident` is the one at work, for the task or page that named it; no account
-        is current or shown as chosen. One being added is not shown until it is in: its folder is
-        still empty, and the page would say nobody is signed in while it signs in."""
-        if ident == state.account:
-            return
-        with self.apple_lock:
-            state.account = ident
-        if shown:
-            with self.lock:
-                self.i["setup"].update(self._account())
-                self.i["app_ids"] = None
+    def require_account(ident):
+        """The signed-in Apple ID `ident` a page or task named. Accounts are
+        equals and none is current (ucoooa, 2026-12-27): work names its
+        account by folder id, and an unknown one is said, never replaced
+        by another."""
+        known = accounts.known(ident)
+        if known is None:
+            raise TaskError("Not signed in.")
+        return known
 
     @staticmethod
     def account_of(entry):
-        """The Apple ID whose team signed `entry`, while it is here; else the first one
-        (an entry with no team: refresh_check has already said when its account is gone)."""
-        ours = [k.id for k in accounts.listed() if k.team[0] == entry.team]
-        return ours[0] if ours else accounts.first()
+        """The folder id of the Apple ID whose team signed `entry`, or ""
+        when that account is no longer here: refresh_check has already
+        said so, and no other account takes its place."""
+        ours = [k.id for k in accounts.listed() if entry.team and k.team[0] == entry.team]
+        return ours[0] if ours else ""
 
-    def work_account(self, ident):
-        """Work with the Apple ID a page names (its App IDs, its certificates): it must
-        still be signed in. Nothing is kept as current."""
-        if ident and ident not in [k.id for k in accounts.listed()]:
-            raise TaskError("Not signed in.")
-        if ident:
-            self.work_as(ident)
-
-    def install_as(self, signer, account):
-        """An install signed with the Apple ID picked for it (ucoooa,
-        2026-12-27: chosen at install time; there is no current account).
-        It works for this task alone; the task ends back where it started."""
-        if signer != "apple" or not account:
-            return
-        if account not in [k.id for k in accounts.listed()]:
-            raise TaskError("Not signed in.")
-        self.work_as(account)
+    @staticmethod
+    def install_account(signer, account):
+        """The Apple ID an install is signed with, picked at install time
+        (ucoooa, 2026-12-27): its folder id for "apple", "" for a
+        certificate, which picks no account."""
+        if signer != "apple":
+            return ""
+        App.require_account(account)
+        return account
 
     def _fresh_inner(self):
-        i = {"setup": {"vpn": None, "paired": False, "devmode": None, "signed_in": False, "email": "", "name": "",
-                       "team": "", "team_name": "", "free": None, "udid": "", "device_name": "", "classic_paired": False},
+        i = {"setup": {"vpn": None, "paired": False, "devmode": None, "signed_in": False, "udid": "", "device_name": "", "classic_paired": False},
              "task": None, "dismissed": None, "question": None, "next_id": 0, "pairing_code": "", "pairing_waiting": False,
              "catalog": store.cached_catalog(), "sources": store.sources(), "refreshing": False,
-             "device_apps": saved_device_apps(), "device_checked": False, "app_ids": None,
+             "device_apps": saved_device_apps(), "device_checked": False, "app_ids": {},
              # BariStore's own update, in one place (ucoooa, 2026-12-27): state unknown, checking,
              # latest, available, updating, updated or error; version the newer or updated build;
              # kind check or update when state is error. The page only draws it.
@@ -578,7 +547,7 @@ class App:
             i["setup"].update(classic_paired=True)
         if classic and classic.udid and not i["setup"]["udid"]:
             i["setup"]["udid"] = classic.udid
-        i["setup"].update(self._account())
+        i["setup"]["signed_in"] = bool(accounts.listed())
         i["setup"]["certificates"] = [e.json() for e in certificates.load_all()]
         self.index_catalog(i["catalog"])
         return i
@@ -620,7 +589,7 @@ class App:
             teams = [k.team[0] for k in known]
             if i["device_checked"] and teams:
                 seen = {e.bundle_id for e in installed}
-                ids = {a["identifier"] for a in (i["app_ids"] or {}).get("list", []) if a.get("app")}
+                ids = {a["identifier"] for kept in i["app_ids"].values() for a in kept.get("list", []) if a.get("app")}
                 for d in i["device_apps"]:
                     bid = d["bundle_id"]
                     if bid and bid not in seen and (any(bid.endswith("." + team) for team in teams) or bid in ids):
@@ -628,7 +597,7 @@ class App:
                         seen.add(bid)
             return {"version": VERSION, "app_name": ashell.app_name(),
                     "ios": ashell.ios_version(),
-                    "boot": boot_id(), "modules_rev": self.modules.rev, "setup": {k: v for k, v in i["setup"].items() if k != "udid"},
+                    "boot": boot_id(), "modules_rev": self.modules.rev, "setup": {**{k: v for k, v in i["setup"].items() if k != "udid"}, "signed_in": bool(known)},
                     "task": self._shown_task(i), "dismissed": i["dismissed"],
                     "question": i["question"], "pairing_code": i["pairing_code"],
                     "pairing_waiting": i["pairing_waiting"], "settings": settings, "installed": entries, "other_apps": other,
@@ -744,7 +713,6 @@ class App:
         self.tasks += 1
 
         def run():
-            before = state.account   # the account at work when the task started: it ends back there
             owner = object()        # this task's page in the ledger
             self._session_owner.page = owner
             started = time.time()
@@ -837,9 +805,6 @@ class App:
                 # a page session open beside it stays open.
                 self._close_open_sessions(owner=owner)
                 self._session_owner.page = None
-                # Back to the account this task started with (the first one, if that
-                # one signed out meanwhile): no account stays current after a task.
-                self.work_as(before if before in [k.id for k in accounts.listed()] else accounts.first())
                 self.busy_lock.release()
 
         threading.Thread(target=run, daemon=True, name="task").start()
@@ -851,46 +816,53 @@ class App:
         have taken in) or no anisette server takes its identity (issues 82,
         83, 86; one that takes it may just not have answered: they are asked
         again before the password is), once more after `sign_in_again`
-        (owner, 1.4.4: when Apple refuses in the end, sign-in is asked for)."""
+        (owner, 1.4.4: when Apple refuses in the end, sign-in is asked for).
+        The account that ended is the one whose session Apple refused,
+        named by its folder id; no account is current."""
         before = self._ended()
         try:
             return job(self)
         except Exception as e:
-            now = self._ended()
-            if not isinstance(e, (gsa.SessionEnded, portal_mod.SessionEnded)) and (now is None or now is before):
+            ended = self._ended() - before
+            if not isinstance(e, (gsa.SessionEnded, portal_mod.SessionEnded)) and not ended:
+                raise
+            ident = next(iter(ended), "") or getattr(e, "ident", "")
+            if not ident:
                 raise
             log("apple: the saved sign-in ended: %s" % e)
             self._close_open_sessions(owner=self._owner_page())
-            self.sign_in_again(renew=isinstance(e, gsa.SignInLost) or not isinstance(e, gsa.SessionEnded))
+            self.sign_in_again(ident, renew=isinstance(e, gsa.SignInLost) or not isinstance(e, gsa.SessionEnded))
         return job(self)
 
     def _ended(self):
-        """The account at work when the developer services refused its token."""
-        pair = self.apple_pair
-        return pair[1] if pair and pair[1].ended else None
+        """The folder ids whose saved session the developer services have
+        refused, of the accounts with a session here."""
+        return {ident for ident, pair in self.apple_pairs.items() if pair and pair[1].ended}
 
-    def sign_in_again(self, renew):
-        """A new Xcode token from Apple with the saved session (`renew`: the
-        developer services refused the old one), else the Apple ID's
-        password asked on the page and a sign-in again, the team kept.
-        A command's question is cancelled: it says to open BariStore."""
+    def sign_in_again(self, ident, renew):
+        """A new Xcode token from Apple with the saved session of `ident`
+        (`renew`: the developer services refused the old one), else that
+        Apple ID's password asked on the page and a sign-in again, the team
+        kept. A command's question is cancelled: it says to open BariStore."""
         why, end = "Apple ended the saved sign-in of %s. Enter its password to sign in again.", \
             "Apple ended the saved sign-in. Sign in again in Setting."
         if renew:
             try:
-                self.apple()
+                self.apple(ident)
                 log("apple: Apple gave a new token for the saved sign-in")
                 return
             except gsa.SessionEnded as e:
                 log("apple: %s" % e)
                 if isinstance(e, gsa.SignInLost):
                     why, end = "The saved sign-in of %s no longer works. Enter its password to sign in again.", str(e)
-        with self.lock:
-            email = self.i["setup"]["email"]
+        known = accounts.known(ident)
+        email = known.account.email if known else ""
+        if not email:
+            raise TaskError(end)
         password = self.ask("password", "Apple ID password", why % email)
         if not password:
             raise TaskError(end)
-        self.login(email, password, again=True)
+        self.login(ident, email, password, again=True)
 
     def cancel_task(self, wait=0.0):
         """Asks the running task to stop at its next step (a question it
@@ -1473,15 +1445,16 @@ class App:
 
     # --- Apple ----------------------------------------------------------------------------------
 
-    def apple(self):
-        """The Apple ID's session: the one at work while its token is fresh,
-        else the saved one with a new token (one the developer services
-        refused is renewed). gsa.SessionEnded when Apple refuses it
-        (`run_job` asks for a sign-in then). A task that went on off Wi-Fi
-        waits for the internet first (`online`)."""
+    def apple(self, ident):
+        """The session of the Apple ID `ident`: the one here while its token
+        is fresh, else the saved one with a new token (one the developer
+        services refused is renewed). gsa.SessionEnded when Apple refuses
+        it (`run_job` asks for a sign-in then). A task that went on off
+        Wi-Fi waits for the internet first (`online`)."""
+        self.require_account(ident)
         self.online()
         with self.apple_lock:
-            pair = self.apple_pair
+            pair = self.apple_pairs.get(ident)
             if pair and pair[1].token_fresh() and not pair[1].ended:
                 return pair
             if pair and pair[1].ended:
@@ -1491,10 +1464,12 @@ class App:
                 except OSError:
                     pass
             try:
-                self.apple_pair = gsa.resume()
-                return self.apple_pair
-            except gsa.SessionEnded:
-                self.apple_pair = None
+                pair = gsa.resume(ident)
+                self.apple_pairs[ident] = pair
+                return pair
+            except gsa.SessionEnded as e:
+                self.apple_pairs[ident] = None
+                e.ident = ident     # whose sign-in ended, for run_job
                 raise
             except Exception as e:
                 # A network failure must not sign anyone out: the page keeps
@@ -1502,40 +1477,35 @@ class App:
                 log("apple: saved session unusable: %s" % e)
                 raise TaskError("Couldn't check the saved sign-in (%s). Try again." % e)
 
-    def reauthenticate(self, ident=None):
-        self.work_account(ident)
-        with self.lock:
-            setup = self.i["setup"]
-            email = setup["email"] if setup["signed_in"] else ""
-        if not email:
-            raise TaskError("Not signed in.")
-        password = self.ask("password", "Apple ID password", email)
+    def reauthenticate(self, ident):
+        """The Apple ID `ident` signed in again, its team kept."""
+        known = self.require_account(ident)
+        password = self.ask("password", "Apple ID password", known.account.email)
         if not password:
             raise Cancelled()
-        return self.login(email, password, again=True, keep_team=True)
+        return self.login(ident, known.account.email, password, again=True, keep_team=True)
 
     def add_account(self, email, password):
-        """One more Apple ID beside those here. One that is here already is signed in again, as
-        itself. A sign-in that does not end well leaves everything as it was; a task that
-        signed it in ends back with the account it started with (spawn)."""
+        """One more Apple ID beside those here. One that is here already is
+        signed in again, as itself. A new one's folder is made first and
+        the sign-in names it throughout; a sign-in that does not end well
+        forgets that folder and leaves every other account as it was."""
         email = email.strip()
-        before = state.account
         here = next((k for k in accounts.listed() if k.account.email.lower() == email.lower()), None)
-        ident = here.id if here else accounts.new(before if before in [k.id for k in accounts.listed()] else accounts.first())
-        # A new one is not shown until it is in; one here already is shown as itself,
-        # so its own team is the one kept.
-        self.work_as(ident, shown=bool(here))
+        if here:
+            return self.login(here.id, email, password, again=True)
+        # Its anisette identities start as a copy of an account already
+        # here: Apple took those already, and a new identity is often
+        # refused (accounts.new).
+        known = accounts.listed()
+        ident = accounts.new(known[0].id if known else "")
         try:
-            done = self.login(email, password, again=bool(here))
+            return self.login(ident, email, password)
         except BaseException:
-            if not here:
-                accounts.forget(ident)
-            self.work_as(before if before in [k.id for k in accounts.listed()] else accounts.first())
+            accounts.forget(ident)
             raise
-        self.work_as(ident)
-        return done
 
-    def login(self, email, password, again=False, keep_team=False):
+    def login(self, ident, email, password, again=False, keep_team=False):
         """Renewals prefer the existing team. Manual renewal must keep it."""
         def ask(prompt):
             # Each other way as "answer<TAB>label" (the page shows a button for each).
@@ -1547,13 +1517,15 @@ class App:
         else:
             self.online()
         self.step("Signing in to Apple")
-        gs, account = gsa.login(email.strip(), password, ask, self.step)
+        gs, account = gsa.login(ident, email.strip(), password, ask, self.step)
         self.step("Loading your team")
         teams = portal_mod.Portal(gs, account).teams()
         if not teams:
             raise TaskError("This Apple ID has no developer team")
-        with self.lock:
-            kept = self.i["setup"]["team"] if again else ""
+        kept = ""
+        if again:
+            known = accounts.known(ident)
+            kept = known.team[0] if known else ""
         team = next((t for t in teams if t.id == kept), None)
         if keep_team and kept and team is None:
             raise TaskError("Apple did not return the current developer team. Your session was not replaced.")
@@ -1572,14 +1544,13 @@ class App:
         except OSError as e:
             log("apple: the session could not be saved: %s" % e)
             raise TaskError("Signed in, but the session could not be saved (is the device full?).")
-        gsa._save_route(*gs.route)
-        save_team(team)
+        gsa._save_route(ident, *gs.route)
+        save_team(ident, team)
         with self.lock:
-            self.i["app_ids"] = None
-            self.i["setup"].update(signed_in=True, email=account.email, name=account.name(), team=team.id,
-                                   team_name=team.name, free=team.free)
+            self.i["app_ids"].pop(ident, None)
+            self.i["setup"]["signed_in"] = True
         with self.apple_lock:
-            self.apple_pair = (gs, account)
+            self.apple_pairs[ident] = (gs, account)
         return "Signed in."
 
     # --- store ------------------------------------------------------------------------------------
@@ -2079,27 +2050,25 @@ class App:
             if self.i["link"] and self.i["link"]["id"] == n:
                 self.i["link"] = None
 
-    def team(self):
-        with self.lock:
-            s = self.i["setup"]
-            if not s["team"]:
-                raise TaskError("Sign in to Apple first (Setting › Apple ID).")
-            return portal_mod.Team(s["team"], s["team_name"], "", s["free"] if s["free"] is not None else True)
+    def team(self, ident):
+        """The team of the Apple ID `ident`, as its folder keeps it."""
+        known = self.require_account(ident)
+        lines = known.team
+        return portal_mod.Team(lines[0], lines[1] if len(lines) > 1 else "", "",
+                               lines[2] == "free" if len(lines) > 2 else None)
 
-    def team_checked(self, apple):
-        """The team, with whether it is a free one: asked from Apple once for a
-        sign-in from before BariStore kept it (free when Apple does not say)."""
-        team = self.team()
-        with self.lock:
-            if self.i["setup"]["free"] is not None:
-                return team
+    def team_checked(self, ident, apple):
+        """The team of `ident`, with whether it is a free one: asked from
+        Apple once for a sign-in from before BariStore kept it (free when
+        Apple does not say)."""
+        team = self.team(ident)
+        if team.free is not None:
+            return team
         try:
             teams = portal_mod.Portal(apple[0], apple[1]).teams()
             found = next((t for t in teams if t.id == team.id), None)
             team.free = found.free if found else True
-            save_team(team)
-            with self.lock:
-                self.i["setup"]["free"] = team.free
+            save_team(ident, team)
             log("apple: the team is %s" % ("a free one" if team.free else "a paid one"))
         except (portal_mod.HeadersUnavailable, portal_mod.SessionEnded):
             raise
@@ -2107,26 +2076,28 @@ class App:
             log("apple: whether the team is free is unknown (%s)" % e)
         return team
 
-    def job(self, signer="", other=None, session=None):
+    def job(self, signer="", account="", other=None, session=None):
         """The start of an install, update or refresh: the device (with
         Developer Mode on) and what signs: the added certificate whose
-        serial `signer` is, or the Apple ID and its team ("apple"; when none
-        is named, the Apple ID if signed in, else the first certificate).
-        `other`: one of a module's devices, and its open `session`."""
+        serial `signer` is, or the Apple ID `account` picked for it
+        ("apple"; accounts are equals, so an Apple ID install always
+        names its account). With neither named, the first added
+        certificate. `other`: one of a module's devices, and its open
+        `session`."""
+        ident = self.install_account(signer, account)
         if other is not None:
             if signer == "none":
                 return Job(session, None, portal_mod.Team("", "", "", False), session.udid, other.name, other=other)
-            signer = signer or ("apple" if self.signed_in() else "")
-            ent = None if signer == "apple" else next(
-                (c for c in certificates.load_all() if signer in ("", c.serial)), None)
-            if ent is not None:
-                return Job(session, None, portal_mod.Team(ent.team, ent.team_name, "certificate", False), session.udid,
-                           other.name, ent, other=other)
-            if signer != "apple":
+            if ident:
+                self.step("Checking your Apple ID")
+                apple = self.apple(ident)
+                return Job(session, apple, self.team_checked(ident, apple), session.udid, other.name,
+                           other=other, ident=ident)
+            ent = next((c for c in certificates.load_all() if signer in ("", c.serial)), None)
+            if ent is None:
                 raise TaskError("Sign in to Apple first (Setting › Apple ID).")
-            self.step("Checking your Apple ID")
-            apple = self.apple()
-            return Job(session, apple, self.team_checked(apple), session.udid, other.name, other=other)
+            return Job(session, None, portal_mod.Team(ent.team, ent.team_name, "certificate", False), session.udid,
+                       other.name, ent, other=other)
         self.step("Connecting")
         # A module's app that is installed as it is signed ("none") needs the device alone.
         # Off Wi-Fi on mobile data (S27): the device only at its step, in Airplane Mode.
@@ -2138,21 +2109,22 @@ class App:
         if signer == "none":
             udid, name = self.device_ids(s)
             return Job(s, None, portal_mod.Team("", "", "", False), udid, name or "iOS device", reach=reach)
-        if signer != "apple":
+        if not ident:
             certs = certificates.load_all()
             ent = next((c for c in certs if c.serial == signer), None) if signer else \
-                certs[0] if certs and not self.signed_in() else None
+                certs[0] if certs else None
             if signer and ent is None:
                 raise TaskError("That certificate is no longer in BariStore.")
             if ent is not None:
                 return self.certificate_job(s, ent, reach)
+            raise TaskError("Sign in to Apple first (Setting › Apple ID).")
         self.step("Checking your Apple ID")
-        apple = self.apple()
-        team = self.team_checked(apple)
+        apple = self.apple(ident)
+        team = self.team_checked(ident, apple)
         udid, name = self.device_ids(s)
         if not udid:
             raise TaskError("This device's UDID is unknown. Pair again (Setting › Pairing).")
-        return Job(s, apple, team, udid, name or "iOS device", reach=reach)
+        return Job(s, apple, team, udid, name or "iOS device", reach=reach, ident=ident)
 
     def device_ids(self, s):
         """The device's (UDID, name): the live session `s`'s, else what was kept."""
@@ -2160,8 +2132,8 @@ class App:
             return (s.udid if s else "") or self.i["setup"]["udid"], self.i["setup"]["device_name"]
 
     def signed_in(self):
-        with self.lock:
-            return self.i["setup"]["signed_in"]
+        """Whether any Apple ID is signed in here."""
+        return bool(accounts.listed())
 
     def signer_of(self, entry):
         """What signs an installed app again (install.signer): its own
@@ -2181,11 +2153,10 @@ class App:
             if why:
                 raise TaskError(why)
             signer = self.signer_of(entry)
-            if signer == "apple":
-                self.work_as(self.account_of(entry))
-            key = signer, state.account
+            account = self.account_of(entry) if signer == "apple" else ""
+            key = signer, account
             if key not in made:
-                made[key] = self.job(signer)
+                made[key] = self.job(signer, account)
             return made[key]
         return of, made
 
@@ -2241,14 +2212,14 @@ class App:
 
     def install_version(self, key, index, opts, signer="", expected=None, review=None, account=""):
         from . import modules
-        self.install_as(signer, account)
+        account = self.install_account(signer, account)
         entry, v = self.selected(key, index, expected)
         if v.get("platform") == "tv":
             raise TaskError(install.FOR_TV)
         origin = entry["key"] if entry.get("module") else ""
         plan = modules.approved(self.modules, review, entry["bundle_id"], origin)
         v = modules.release_of(plan, v)
-        job = self.job("none" if plan and plan["changes"].get("keep_signature") else signer)
+        job = self.job("none" if plan and plan["changes"].get("keep_signature") else signer, account)
         started = time.monotonic()
         if entry.get("module") and v.get("account"):
             self.online()
@@ -2346,12 +2317,12 @@ class App:
         downloaded from `url` (kept: a refresh after its file was cleared
         downloads it again)."""
         from . import icons
-        self.install_as(signer, account)
+        account = self.install_account(signer, account)
         self._received(path)
         from . import modules
         info = bundle.peek(path)
         plan = modules.approved(self.modules, review, info.id)
-        job = self.job("none" if plan and plan["changes"].get("keep_signature") else signer)
+        job = self.job("none" if plan and plan["changes"].get("keep_signature") else signer, account)
         e = Installed(original_id=info.id, name=info.name, version=info.version, ipa_path=path,
                       icon_url=icons.ipa_icon_url(path), source_url=url)
         opts = self.with_modules(plan, e, opts)
@@ -2641,7 +2612,7 @@ class App:
                 except Exception as e:
                     log("install: pairing file not placed: %s" % e)
             with self.lock:
-                self.i["app_ids"] = None
+                self.i["app_ids"] = {}
             # A new app and no other: the user has not trusted the Apple ID yet (one that replaced another
             # under its App ID keeps that one's trust).
             first = new and len(install.installed()) <= 1
@@ -2671,7 +2642,7 @@ class App:
         install.save_installed(kept + [entry for entry, _ in self.pending_records.values()])
         self.pending_records.clear()
         with self.lock:
-            self.i["app_ids"] = None
+            self.i["app_ids"] = {}
         return "Done"
 
     def finish(self, job):
@@ -2806,9 +2777,7 @@ class App:
                 continue        # as they came signed: nothing of BariStore's to renew
             self.refresh_mark(group[:1], "busy")   # connecting counts as its turn, not waiting
             try:
-                if signer == "apple":
-                    self.work_as(account)
-                job = self.job(signer)
+                job = self.job(signer, account or "")
                 report.jobs.append(job)
                 if job.certificate is not None:
                     self.refresh_certificate(job, group, report)
@@ -3021,7 +2990,7 @@ class App:
                 log("apps: %s (%s) is no longer on the device; BariStore forgets it" % (g.name, g.bundle_id))
             install.save_installed(kept)
             with self.lock:
-                self.i["app_ids"] = None
+                self.i["app_ids"] = {}
         return gone
 
     def versions_there(self, job):
@@ -3508,9 +3477,7 @@ class App:
                 raise TaskError("Certificate deleted.")
             cert = portal_mod.DevCert(ent.cert_der, ent.key, ent.serial, "")
         else:
-            if lc is not None:
-                self.work_as(self.account_of(lc))
-            cert = self.signing_cert()
+            cert = self.signing_cert(ident=self.account_of(lc) if lc is not None else "")
         self.step("Opening LiveContainer")
         if not self.give_certificate(cert):
             raise TaskError("LiveContainer did not open. Is it installed and trusted (Settings › General › VPN & Device "
@@ -3547,12 +3514,13 @@ class App:
                 if self_state["state"] not in ("latest", "updated"):
                     self_state.update(state="unknown", message="", kind="")
 
-    def load_app_ids(self, ident=""):
-        """The team's App IDs for Apps: each one's app, expiry, and how
-        many a free team has left."""
-        self.work_account(ident)
-        apple = self.apple()
-        team = self.team_checked(apple)
+    def load_app_ids(self, ident):
+        """The App IDs of the Apple ID `ident`: each one's app, expiry, and
+        how many a free team has left. Kept in that account's own place in
+        the table, beside the other accounts' (ucoooa, 2026-12-27)."""
+        self.require_account(ident)
+        apple = self.apple(ident)
+        team = self.team_checked(ident, apple)
         ids = portal_mod.Portal(apple[0], apple[1]).app_ids(team.id)
         # Which app holds each App ID: the apps on the device (any tool's),
         # else BariStore's own list when the device cannot be reached.
@@ -3570,94 +3538,94 @@ class App:
         left = max(portal_mod.FREE_APP_IDS - len(ids), 0)
         # Kept in this account's folder, over the last answer: its card and
         # the install-time choice show it without asking Apple again.
-        accounts.keep_app_ids(state.account, left, portal_mod.FREE_APP_IDS, team.free)
+        accounts.keep_app_ids(ident, left, portal_mod.FREE_APP_IDS, team.free)
         with self.lock:
-            # Named for its account: the page draws it only for that account, never
-            # the previous account's while this one is being asked (ucoooa, 2026-12-27).
-            self.i["app_ids"] = {"account": state.account,
-                                 "list": label_app_ids(ids, apps, install.installed(), team.id),
-                                 "left": left, "max": portal_mod.FREE_APP_IDS, "free": team.free}
+            self.i["app_ids"][ident] = {"list": label_app_ids(ids, apps, install.installed(), team.id),
+                                        "left": left, "max": portal_mod.FREE_APP_IDS, "free": team.free}
 
-    def certificates(self, ident=""):
-        """The Apple ID's development certificates, as Apple lists them now;
-        kept for `kept_certificates`."""
-        self.work_account(ident)
-        apple = self.apple()
-        found = [c.json() for c in portal_mod.Portal(apple[0], apple[1]).certificate_list(self.team().id)]
+    def certificates(self, ident):
+        """The development certificates of the Apple ID `ident`, as Apple
+        lists them now; kept for `kept_certificates`."""
+        self.require_account(ident)
+        apple = self.apple(ident)
+        found = [c.json() for c in portal_mod.Portal(apple[0], apple[1]).certificate_list(self.team(ident).id)]
         try:
-            state.write_private(state.mine("certificates.json"), json.dumps({"at": int(time.time()), "list": found}))
+            state.write_private(state.mine("certificates.json", ident),
+                                json.dumps({"at": int(time.time()), "list": found}))
         except OSError:
             pass
         return found
 
-    def kept_certificates(self, ident=""):
-        """The list Apple gave last, and when ({"at", "list"}), shown at once
-        while Apple is asked again and when it cannot be (owner, 1.4.0-alpha.4:
-        the certificates could not be seen off Wi-Fi)."""
-        self.work_account(ident)
+    def kept_certificates(self, ident):
+        """The list Apple gave `ident` last, and when ({"at", "list"}),
+        shown at once while Apple is asked again and when it cannot be
+        (owner, 1.4.0-alpha.4: the certificates could not be seen off
+        Wi-Fi)."""
+        self.require_account(ident)
         try:
-            kept = json.loads(state.read_text(state.mine("certificates.json")) or "{}")
+            kept = json.loads(state.read_text(state.mine("certificates.json", ident)) or "{}")
             return kept if isinstance(kept, dict) and isinstance(kept.get("list"), list) else {}
         except ValueError:
             return {}
 
-    def revoke_certificate(self, serial, ident=""):
-        self.work_account(ident)
-        apple = self.apple()
+    def revoke_certificate(self, serial, ident):
+        self.require_account(ident)
+        apple = self.apple(ident)
         self.cert_kept = None
         self.step("Revoking the certificate")
-        portal_mod.Portal(apple[0], apple[1]).revoke(self.team().id, serial)
+        portal_mod.Portal(apple[0], apple[1]).revoke(self.team(ident).id, serial)
         log("certificates: revoked …%s" % serial[-6:])
         return "Certificate revoked."
 
-    def signing_cert(self, serial=""):
-        """The certificate BariStore signs with: the added certificate
-        with this serial, else the Apple ID's (made when there is none), else
-        the first added certificate when no one is signed in."""
+    def signing_cert(self, serial="", ident=""):
+        """The certificate BariStore signs with: the added certificate with
+        this serial, else the Apple ID `ident`'s (made when there is
+        none), else the first added certificate when no account is named
+        and no one is signed in."""
         certs = certificates.load_all()
         ent = next((c for c in certs if c.serial == serial), None) or \
-            (certs[0] if certs and not self.signed_in() else None)
+            (certs[0] if certs and not ident and not self.signed_in() else None)
         if ent is not None:
             return portal_mod.DevCert(ent.cert_der, ent.key, ent.serial, "")
-        team = self.team()
+        team = self.team(ident)
         kept = self.cert_kept
-        if kept and kept[0] == team.id and self.signed_in():
+        if kept and kept[0] == team.id:
             log("certificate: the one the last install verified is used, no Apple")
             return kept[1]
-        apple = self.apple()
+        apple = self.apple(ident)
         self.step("Loading the signing certificate")
         cert = install.certificate(portal_mod.Portal(apple[0], apple[1]), team.id, self.asker())
         self.cert_kept = (team.id, cert)
         return cert
 
-    def export_certificate(self, bscert=False, ident=""):
+    def export_certificate(self, bscert, ident):
         """Setting › Apple ID › Certificates › Export: a .p12 with a new
         password (for LiveContainer's own import, or any other tool), shared
         from the page. `bscert`: the same file named .bscert, for BariStore on
         another device (owner, 1.4.3: a .p12 sent by AirDrop opens in
         Settings as a profile to install, not in BariStore)."""
-        self.work_account(ident)
-        cert = self.signing_cert()
+        self.require_account(ident)
+        cert = self.signing_cert(ident=ident)
         password = install.p12_password()
         data = p12.pkcs12(cert.der, cert.key, password, "BariStore")
         name, kind = (EXPORTS[1], "application/octet-stream") if bscert else (EXPORTS[0], "application/x-pkcs12")
         return {"name": name, "type": kind, "base64": base64.b64encode(data).decode(), "password": password}
 
-    def import_certificate(self, p12_base64, password, ident=""):
+    def import_certificate(self, p12_base64, password, ident):
         """Setting › Apple ID › Certificates › Import: a .p12 (or .bscert, the
         same file) exported where BariStore signs with it (another device with
         this Apple ID). Both sign with the same certificate then, and neither
         revokes the other's."""
-        self.work_account(ident)
+        self.require_account(ident)
         try:
             data = base64.b64decode(p12_base64.strip(), validate=True)
         except ValueError:
             raise TaskError("That file is not a .p12.")
         cert, key = p12.open_p12(data, password)
-        apple = self.apple()
+        apple = self.apple(ident)
         self.cert_kept = None
         self.step("Checking the certificate with Apple")
-        serial = portal_mod.Portal(apple[0], apple[1]).adopt(self.team().id, cert, key)
+        serial = portal_mod.Portal(apple[0], apple[1]).adopt(self.team(ident).id, cert, key)
         log("certificates: imported …%s; BariStore signs with it now" % serial[-6:])
         return ("BariStore signs with this certificate now, as the device it came from does, so neither revokes the "
                 "other's. Apps installed here with another certificate are signed again at their next refresh.")
@@ -3860,7 +3828,7 @@ class App:
         finally:
             self._close_session(s)
         with self.lock:
-            self.i["app_ids"] = None
+            self.i["app_ids"] = {}
         return "Deleted."
 
     def quiet(self):
@@ -4060,13 +4028,13 @@ class App:
         from . import doctor
         doctor.hide_names(self)
 
-    def sign_out(self, ident=None):
-        """The Apple ID `ident`, else the one at work, with its whole folder."""
-        ident = state.account if ident is None else ident
+    def sign_out(self, ident):
+        """The Apple ID `ident`, with its whole folder and its place in the
+        App ID table; the other accounts stay as they are."""
         self.hide_names()
         if ident in [k.id for k in accounts.listed()]:
             accounts.forget(ident)
-        else:
+        elif ident:
             for name in ("account.plist", "certificates.json", "team"):
                 try:
                     os.remove(state.mine(name, ident))
@@ -4074,11 +4042,10 @@ class App:
                     pass
         with self.apple_lock:
             self.apple_pairs.pop(ident, None)
-            state.account = accounts.first()
         self.cert_kept = None
         with self.lock:
-            self.i["setup"].update(self._account())
-            self.i["app_ids"] = None
+            self.i["setup"]["signed_in"] = bool(accounts.listed())
+            self.i["app_ids"].pop(ident, None)
 
     def clear_offline(self):
         with self.lock:
@@ -4244,10 +4211,11 @@ def label_app_ids(ids, apps, entries, team=""):
     return out
 
 
-def save_team(team):
-    """The team file: id, name, and whether it is free ("free"/"paid")."""
+def save_team(ident, team):
+    """The team file of `ident`: id, name, and whether it is free
+    ("free"/"paid")."""
     try:
-        state.write_private(state.mine("team"), "%s\n%s\n%s" % (team.id, team.name, "free" if team.free else "paid"))
+        state.write_private(state.mine("team", ident), "%s\n%s\n%s" % (team.id, team.name, "free" if team.free else "paid"))
     except OSError:
         pass
 

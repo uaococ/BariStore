@@ -1123,13 +1123,13 @@ class Anisette(unittest.TestCase):
         self.assertEqual(anisette.claim_info(anisette.CURRENT_MAC, adv)["client_info"],
                          anisette.CURRENT_MAC_CLIENT_INFO)
         for c in anisette.CLAIMS:
-            self.assertIsNotNone(anisette.Anisette.for_claim("https://example.invalid", adv, c))
+            self.assertIsNotNone(anisette.Anisette.for_claim("https://example.invalid", adv, c, "a" * 16))
 
     def test_a_windows_server_is_only_itself(self):
         adv = self.info("<PC> <Windows;6.2(0,0);9200> <com.apple.AuthKit/1 (com.apple.iTunes/12.12.4.1)>",
                         "akd/1.0 CFNetwork/808.1.4")
-        self.assertIsNotNone(anisette.Anisette.for_claim("https://example.invalid", adv, anisette.ADVERTISED))
-        self.assertIsNone(anisette.Anisette.for_claim("https://example.invalid", adv, anisette.CURRENT_MAC))
+        self.assertIsNotNone(anisette.Anisette.for_claim("https://example.invalid", adv, anisette.ADVERTISED, "a" * 16))
+        self.assertIsNone(anisette.Anisette.for_claim("https://example.invalid", adv, anisette.CURRENT_MAC, "a" * 16))
 
     def test_android_library_is_recognised(self):
         self.assertTrue(anisette.android_adi(self.info(
@@ -1564,14 +1564,13 @@ class Refreshes(unittest.TestCase):
         cert = type("Cert", (), {"serial": "C1"})()
         self.job = app_mod.Job(None, (None, None), portal.Team("TEAM", "Me", "free", True), "udid", "iPhone")
         self.job.shared[0] = install.Shared(cert, [], ["a.TEAM", "b.TEAM", "c.TEAM"])
-        a.job = lambda signer="": self.job
+        a.job = lambda signer="", account="": self.job
         a.finish = lambda job: ""
         a.signer_of = lambda e: "apple"
         self.ident = accounts.new("")
-        state.account = self.ident
-        gsa.Account(email="me@example.com").save()
-        state.write_private(state.mine("team"), "TEAM\nMe\nfree")
-        a.i["setup"].update(signed_in=True, team="TEAM")
+        gsa.Account(email="me@example.com", ident=self.ident).save()
+        state.write_private(state.mine("team", self.ident), "TEAM\nMe\nfree")
+        a.i["setup"]["signed_in"] = True
         install.save_installed([install.Installed(bundle_id=i, original_id=i[:1], name=i[:1].upper(), version="1",
                                                   signed_by_id=True, team="TEAM",
                                                   expires=now + self.DAY // 2) for i in ("a.TEAM", "b.TEAM", "c.TEAM")])
@@ -1587,7 +1586,6 @@ class Refreshes(unittest.TestCase):
             install.fetch_profiles, install.install_profiles, store.download, portal.Portal = saved
             install.save_installed([])
             accounts.forget(self.ident)
-            state.account = ""
         self.addCleanup(restore)
 
     def resigned(self, fail=None):
@@ -1623,14 +1621,12 @@ class Refreshes(unittest.TestCase):
         ent.until = lambda main, ids: int(time.time()) + 86400
         self.assertEqual(a.refresh_check([cert_app, id_app], certs=[ent]), {})   # both stand
         accounts.forget(self.ident)
-        state.account = ""
         a.i["setup"].update(signed_in=False)
         self.assertEqual(a.refresh_check([id_app], certs=[ent]), {"y": "Not signed in to Apple ID."})
         self.ident = accounts.new("")
-        state.account = self.ident
-        gsa.Account(email="me@example.com").save()
-        state.write_private(state.mine("team"), "OTHER\nMe\nfree")
-        a.i["setup"].update(signed_in=True, team="OTHER")
+        gsa.Account(email="me@example.com", ident=self.ident).save()
+        state.write_private(state.mine("team", self.ident), "OTHER\nMe\nfree")
+        a.i["setup"]["signed_in"] = True
         self.assertEqual(a.refresh_check([id_app], certs=[ent]), {"y": "Apple ID changed."})
 
     def test_free_profile_full_said_short(self):
@@ -1722,7 +1718,7 @@ class Refreshes(unittest.TestCase):
         self.addCleanup(setattr, app_mod.certificates, "load_all", saved_load)
         app_mod.certificates.load_all = lambda: [ent]
         jobs = {"E1": app_mod.Job(None, (None, None), None, "udid", "iPhone", certificate=ent)}
-        self.app.job = lambda signer="": jobs.get(signer, self.job)
+        self.app.job = lambda signer="", account="": jobs.get(signer, self.job)
         task = self.run_task(lambda a: a.refresh_all())
         self.assertEqual(task["step"], "已刷新。")
         self.assertEqual(set(task.get("apps") or {}), {"a.TEAM"}, "no certificate pill is touched")
@@ -2164,8 +2160,9 @@ class MobileData(NetCase):
     def test_apple_and_downloads_wait_for_the_internet(self):
         a, events = self.app, []
         a.online = lambda need=False: events.append("online")
-        a.apple_pair = (None, type("Account", (), {"token_fresh": lambda s: True, "ended": False})())
-        a.apple()
+        a.require_account = lambda ident: None
+        a.apple_pairs["a" * 16] = (None, type("Account", (), {"token_fresh": lambda s: True, "ended": False})())
+        a.apple("a" * 16)
         saved = store.download
         self.addCleanup(setattr, store, "download", saved)
         store.download = lambda v, show: events.append("download") or "path"
@@ -2297,18 +2294,18 @@ class MobileData(NetCase):
         portal.Portal = lambda *args: None
         a.i["setup"]["signed_in"] = True
         a.ensure_shared(job)
-        a.team = lambda: portal.Team("TEAM", "Me", "free", True)
-        a.apple = lambda: self.fail("no Apple for the certificate the install verified")
-        self.assertIs(a.signing_cert(), cert)
+        a.team = lambda ident: portal.Team("TEAM", "Me", "free", True)
+        a.apple = lambda ident: self.fail("no Apple for the certificate the install verified")
+        self.assertIs(a.signing_cert(ident="a" * 16), cert)
         # Another team: asked from Apple.
-        a.team = lambda: portal.Team("OTHER", "Me", "free", True)
-        a.apple = lambda: (None, None)
+        a.team = lambda ident: portal.Team("OTHER", "Me", "free", True)
+        a.apple = lambda ident: (None, None)
         saved_cert = install.certificate
         self.addCleanup(setattr, install, "certificate", saved_cert)
         other = type("Cert", (), {"serial": "C2"})()
         install.certificate = lambda p, team, ask: other
         a.step = lambda text: None
-        self.assertIs(a.signing_cert(), other)
+        self.assertIs(a.signing_cert(ident="a" * 16), other)
 
     def test_pairing_needs_wi_fi(self):
         a = self.app

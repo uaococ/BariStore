@@ -12,7 +12,7 @@ import re
 import time
 import urllib.parse
 
-from . import VERSION, ashell, devices, certificates, install, state, store
+from . import VERSION, accounts, ashell, devices, certificates, install, state, store
 from . import log as log_mod
 from .apple import anisette, gsa
 from .device import services, session
@@ -104,11 +104,12 @@ def _report(app, checks):
                 app._close_session(s)
     else:
         add("pairing", "none yet")
-    account = gsa.Account.load()
-    add("Apple ID", "signed in (token fresh: %s)" % account.token_fresh() if account
-        else "not signed in")
-    team = state.read_text(state.mine("team")).splitlines()
-    add("team", "%s%s" % (team[0] if team else "-", " (%s)" % team[2] if len(team) > 2 else ""))
+    known = accounts.listed()
+    if not known:
+        add("Apple ID", "not signed in")
+    for k in known:
+        add("Apple ID", "signed in (token fresh: %s)" % k.account.token_fresh())
+        add("team", "%s%s" % (k.team[0], " (%s)" % k.team[2] if len(k.team) > 2 else ""))
     if checks:
         chosen = anisette.chosen()
         if not chosen:

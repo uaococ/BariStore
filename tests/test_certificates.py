@@ -103,15 +103,14 @@ class Enterprise(unittest.TestCase):
         ent = certificates.save(self.p12, "secret", profile(self.cert), UDID)
         store = app_mod.App()
         called = []
-        store.job = lambda signer="": called.append(signer)
+        store.job = lambda signer="", account="": called.append(signer)
         cert_app = install.Installed(bundle_id="com.a", name="A", cert_serial=ent.serial)
         apple_app = install.Installed(bundle_id="com.b", name="B", cert_serial="0a0b", signed_by_id=True, team="TEAM1")
         unmarked = install.Installed(bundle_id="com.c", name="C", cert_serial="0c0d")
         ident = accounts.new("")
-        state.account = ident
-        gsa.Account(email="one@example.com").save()
-        state.write_private(state.mine("team"), "TEAM2\nTwo\nfree")
-        store.i["setup"].update(signed_in=True, team="TEAM2")
+        gsa.Account(email="one@example.com", ident=ident).save()
+        state.write_private(state.mine("team", ident), "TEAM2\nTwo\nfree")
+        store.i["setup"]["signed_in"] = True
         # Unmarked is a certificate app; its certificate is not kept.
         with self.assertRaisesRegex(app_mod.TaskError, "Certificate deleted"):
             store.refresh([unmarked])
@@ -119,7 +118,6 @@ class Enterprise(unittest.TestCase):
         with self.assertRaisesRegex(app_mod.TaskError, "Apple ID changed"):
             store.refresh([apple_app])
         accounts.forget(ident)
-        state.account = ""
         store.i["setup"]["signed_in"] = False
         with self.assertRaisesRegex(app_mod.TaskError, "Not signed in to Apple ID"):
             store.refresh([apple_app])
@@ -139,14 +137,12 @@ class Enterprise(unittest.TestCase):
         with self.assertRaisesRegex(app_mod.TaskError, "Not signed in to Apple ID"):
             store.refresh_all()
         ident = accounts.new("")
-        state.account = ident
-        gsa.Account(email="one@example.com").save()
-        state.write_private(state.mine("team"), "TEAM2\nTwo\nfree")
-        store.i["setup"].update(signed_in=True, team="TEAM2")
+        gsa.Account(email="one@example.com", ident=ident).save()
+        state.write_private(state.mine("team", ident), "TEAM2\nTwo\nfree")
+        store.i["setup"]["signed_in"] = True
         with self.assertRaisesRegex(app_mod.TaskError, "Apple ID changed"):
             store.refresh_all()
         accounts.forget(ident)
-        state.account = ""
         install.save_installed([])
         self.assertEqual(called, [], "no signer is ever called in another's place")
         # Opening writes nothing: a snapshot leaves the records file as it was.
