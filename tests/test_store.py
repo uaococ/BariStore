@@ -3385,6 +3385,70 @@ for (const [last, want] of cases) if (kept(last) !== want) process.exit(1);
         self.assertEqual(task["show"], "toast")
         self.assertEqual(task["title"], "Stored IPAs cleared")
 
+    def test_a_task_exists_from_the_tap_and_hears_an_early_cancel(self):
+        # 1.7.1.8 (ucoooa, 2026-12-27): Delete and Clear stored IPAs
+        # still froze at the tap. The task was only made inside its
+        # thread, so the first polls after the sheet closed could
+        # bring a plain page with nothing moving, and a Cancel tapped
+        # before the thread ran was cleared away by it starting. The
+        # task now exists from spawn itself.
+        import threading
+        a = app_mod.App()
+        gate = threading.Event()
+        def job(app):
+            gate.wait(5)
+            app.check_cancel()
+            return "done"
+        self.assertTrue(a.spawn("Deleting X", {"action": "delete", "bundle_id": "x"}, job))
+        task = a.snapshot()["task"]
+        self.assertEqual(task["action"], "delete")
+        self.assertEqual(task["show"], "capsule")
+        self.assertFalse(task["done"])
+        a.cancel_task()
+        gate.set()
+        for _ in range(100):
+            task = a.snapshot()["task"]
+            if task and task["done"]:
+                break
+            time.sleep(0.05)
+        self.assertTrue(task["done"])
+        self.assertTrue(task["silent"])     # cancelled, not done
+        # A closed connection read as silence must not spin the read
+        # at full speed until its deadline, starving the page.
+        class Closed:
+            def write_all(self, data, timeout=120):
+                pass
+            def read_some(self, n, timeout=60):
+                return b""
+            def close(self):
+                pass
+        started = time.monotonic()
+        with self.assertRaises(services.TcpError):
+            services.ServiceConn(Closed()).recv(timeout=60)
+        self.assertLess(time.monotonic() - started, 2)
+        # The tap itself shows its capsule, and drawing never leaves
+        # the page locked behind nothing.
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
+        page = {}
+        for name in ("core.js", "dialogs.js", "mine.js", "setting.js", "nav.js"):
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                page[name] = f.read()
+        self.assertIn('actShown("delete", { bundle_id: id, name }, true, 20000, t("Deleting"))', page["mine.js"])
+        self.assertIn('actShown(action, {}, true, 20000, t("Clearing"))', page["setting.js"])
+        self.assertIn("function showAsked(label)", page["dialogs.js"])
+        self.assertIn('document.getElementById("app").inert = false;', page["dialogs.js"])
+        self.assertIn('document.getElementById("app").inert = false;', page["nav.js"])
+        # The confirmation itself, before any task: it is never kept
+        # behind a task's square, its entrance animation holds no
+        # invisible first frame, and ask() checks it was drawn.
+        dialogs = page["dialogs.js"]
+        self.assertLess(dialogs.index("if (alertBox)"), dialogs.index('task?.show === "square"'))
+        self.assertIn('document.querySelector("#ovl .alert")', dialogs)
+        with open(os.path.join(root, "screens.css"), encoding="utf-8") as f:
+            screens = f.read()
+        self.assertNotIn("sheetup .38s var(--spring) both", screens)
+        self.assertNotIn("fade .25s ease-out both", screens)
+
     def test_an_imported_ipa_install_names_its_app(self):
         # 1.7.1.5 (ucoooa, 2026-12-27): an imported IPA has no key, and
         # its install sent no bundle id either, so the task named no app

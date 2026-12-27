@@ -437,7 +437,7 @@ function changeApp(id, change, what) {
 function changeIcon(id) { pickIcon((r) => changeApp(id, { icon: r.icon }, "the new icon")); }
 function deleteApp(id, name) {
   ask({ title: t("Delete {0}?", name), message: "It is removed from this device with its data.", ok: "Delete", danger: true,
-    run: () => actShown("delete", { bundle_id: id, name }) });
+    run: () => actShown("delete", { bundle_id: id, name }, true, 20000, t("Deleting")) });
 }
 /** Entering App IDs again retries a load that failed (a sign-in failure waits for Sign in again). */
 OPEN.appids = () => { if (appIdsError && !appIdsSignIn) { appIdsError = ""; loadAppIds(true); } };

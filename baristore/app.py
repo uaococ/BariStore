@@ -696,29 +696,36 @@ class App:
             log("task: %s refused: another task is running" % title)
             return False
         self.tasks += 1
+        # The task exists from this moment, before its thread runs
+        # (ucoooa, 2026-12-27): the tap that asked for it is answered
+        # with its capsule at the first poll, never a plain page that
+        # looks frozen while the thread is still being scheduled, and
+        # a Cancel tapped in that moment is not cleared away by the
+        # thread starting.
+        asked = retry if isinstance(retry, dict) else {}
+        self.cancelled.clear()
+        with self.lock:
+            # "action": what the page asked for (its Picture in Picture follows pair and lc_install_local);
+            # "app": the app it is about, whose icon the page shows with the task.
+            self.task_request = dict(asked)     # what a follow-up sends again; not shown
+            self.checked.clear()
+            self.task_hold = False
+            self.i["task"] = {"title": title, "step": "", "progress": None, "pct": 4, "error": "", "done": False,
+                              "started_ms": int(time.time() * 1000), "toast": False,
+                              "retry": None, "next": None, "action": _text(asked.get("action")),
+                              "signer": _text(asked.get("signer")),
+                              "app": _text(asked.get("bundle_id")) or _text(asked.get("key"))}
 
         def run():
             owner = object()        # this task's page in the ledger
             self._session_owner.page = owner
             started = time.time()
-            self.cancelled.clear()
             remembered = time.monotonic() < self.mobile_until and self.page_task(retry) and \
                 netinfo.wifi_joined() is False and \
                 not (flow.load_classic_record() and netinfo.direct_candidates())
             try:
                 with self.lock:
-                    # "action": what the page asked for (its Picture in Picture follows pair and lc_install_local);
-                    # "app": the app it is about, whose icon the page shows with the task.
-                    asked = retry if isinstance(retry, dict) else {}
-                    self.task_request = dict(asked)     # what a follow-up sends again; not shown
                     self.on_mobile_data = True if remembered else None
-                    self.checked.clear()
-                    self.task_hold = False
-                    self.i["task"] = {"title": title, "step": "", "progress": None, "pct": 4, "error": "", "done": False,
-                                      "started_ms": int(time.time() * 1000), "toast": False,
-                                      "retry": None, "next": None, "action": _text(asked.get("action")),
-                                      "signer": _text(asked.get("signer")),
-                                      "app": _text(asked.get("bundle_id")) or _text(asked.get("key"))}
                 mark_task(title, retry)
                 log("task: start %s" % title)
                 summary = False
@@ -4283,7 +4290,7 @@ def remove_ipas(which, busy, check=None):
         p = os.path.join(d, name)
         try:
             st = os.stat(p)
-            if not which(p) or (busy and st.st_mtime > hour_ago):
+            if not os.path.isfile(p) or not which(p) or (busy and st.st_mtime > hour_ago):
                 continue
             os.remove(p)
             freed += st.st_size

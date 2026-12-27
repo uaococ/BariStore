@@ -80,8 +80,11 @@ class ServiceConn:
                 chunk = self.conn.read_some(65536, min(left, 0.5))
             except TimeoutError:
                 continue        # a silent slice: check and the deadline decide
-            if chunk:
-                self.buf += chunk
+            if not chunk:
+                # A closed connection read as silence would spin here
+                # at full speed until the deadline, starving the page.
+                raise TcpError("connection closed")
+            self.buf += chunk
         out = bytes(self.buf[:n])
         del self.buf[:n]
         return out

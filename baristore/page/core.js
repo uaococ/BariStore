@@ -68,6 +68,7 @@ async function api(path, ms = 5000) { const r = await timed(T + path, {}, ms); r
 /** One of BariStore's actions; the state asked again after it, unless `after` is false (what changes no state). `ms`:
  *  how long its answer is waited for. */
 async function act(action, extra = {}, after = true, ms = 120000) {
+  if (!(ms > 0)) ms = 120000;
   try {
     // Some answers wait for the device or Apple (connection check, App IDs).
     const r = await timed(T + "/api/action", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -80,11 +81,20 @@ async function act(action, extra = {}, after = true, ms = 120000) {
     return { ok: false, message: notAnswering() };
   }
 }
-/** An action whose refusal (BariStore busy, not answering) is shown at the top; the answer comes back. */
-async function actShown(action, extra, after) {
-  const r = await act(action, extra, after);
-  if (!r.ok) toast(r.message, true);
-  return r;
+/** An action whose refusal (BariStore busy, not answering) is shown at the top; the answer comes back.
+ *  `label`: a capsule with these words from the tap itself, until BariStore's own task shows or the
+ *  answer is in -- a tap that closes its sheet and then shows nothing until the next poll reads as a
+ *  frozen page (ucoooa, 2026-12-27: Delete and Clear stored IPAs). Such an action is only ever
+ *  answered "started" or refused, so it is not waited for two minutes either (`ms`). */
+async function actShown(action, extra, after, ms, label) {
+  if (label) showAsked(label);
+  try {
+    const r = await act(action, extra, after, ms);
+    if (!r.ok) toast(r.message, true);
+    return r;
+  } finally {
+    if (label) clearAsked(label);
+  }
 }
 /** A word at the top: `bad` for what went wrong. Text only, no button in it
  *  (ucoooa, 2026-12-26: the failure toast's Try again is gone). */
