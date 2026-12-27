@@ -499,13 +499,22 @@ function deleteApp(id, name) {
 }
 /** Entering App IDs asks Apple again every time (ucoooa, 2026-12-27): the answer
  *  overwrites the count kept in that account's folder. A sign-in failure waits for Sign in again. */
-OPEN.appids = (p) => { if (!appIdsSignIn) { appIdsError = ""; loadAppIds(true, p.account); } };
-/** Apple ID › App IDs: each app's and extension's, what it is under, until when. */
+OPEN.appids = (p) => {
+  // A sign-in failure waits for Sign in again, for its own account alone: another
+  // account's page asks afresh and never shows the first one's error.
+  if (appIdsSignIn && appIdsErrorFor === p.account) return;
+  appIdsError = ""; appIdsErrorFor = ""; appIdsSignIn = false;
+  loadAppIds(true, p.account);
+};
+/** Apple ID › App IDs: each app's and extension's, what it is under, until when. Only
+ *  this account's answer is drawn: another account's, still held while this one is
+ *  asked, would flash on the way in (ucoooa, 2026-12-27). */
 VIEWS.appids = (p) => {
-  const ids = S.app_ids;
+  const ids = !p.account || S.app_ids?.account === p.account ? S.app_ids : null;
+  const error = !p.account || appIdsErrorFor === p.account ? appIdsError : "";
   if (!ids || !ids.list) {
-    return pageHtml(t("App IDs"), `<div class="card"><div class="empty">${appIdsError
-      ? `${esc(tr(appIdsError))}<br>${appIdsSignIn ? SIGN_IN_AGAIN() : `<button class="textbtn" onclick="appIdsError='';loadAppIds(true,cur().account)">${t("Try again")}</button>`}` : t("Loading your App IDs…")}</div></div>`);
+    return pageHtml(t("App IDs"), `<div class="card"><div class="empty">${error
+      ? `${esc(tr(error))}<br>${appIdsSignIn ? SIGN_IN_AGAIN() : `<button class="textbtn" onclick="appIdsError='';loadAppIds(true,cur().account)">${t("Try again")}</button>`}` : t("Loading your App IDs…")}</div></div>`);
   }
   const rows = batched(ids.list.slice().sort((a, b) => a.expires - b.expires), p, (a) => `<button class="li tap" data-id="${esc(a.identifier)}" onclick="showIdentifiers([this.dataset.id])"><div class="grow">
       <div class="ell">${esc(a.title || a.name)}${a.note ? `<span class="tag" dir="auto">${esc(tr(a.note))}</span>` : ""}</div><div class="ell muted small" dir="auto">${esc(a.identifier)}</div></div>
@@ -514,13 +523,13 @@ VIEWS.appids = (p) => {
     <div class="card" style="margin-top:12px">${rows || `<div class="empty">${t("No App IDs yet.")}</div>`}</div>
     ${foot(t("Each app and each of its extensions needs one.") + (ids.free ? " " + t("They free up 7 days after they were made.") : ""))}`);
 };
-let appIdsError = "", appIdsSignIn = false, appIdsLoading = false;
+let appIdsError = "", appIdsErrorFor = "", appIdsSignIn = false, appIdsLoading = false;
 /** An error only a new sign-in helps (`signin`), as the pages with its button say it. */
 const signInError = (r) => r.signin ? "The saved sign-in no longer works." : r.message;
 const SIGN_IN_AGAIN = () => `<button class="textbtn" onclick="actShown('reauthenticate',{id:cur().account||''})">${t("Sign in again")}</button>`;
 /** A task ended, and may have signed in again: what failed for the saved sign-in is asked for again. */
 function retrySignIn() {
-  if (appIdsError && appIdsSignIn) { appIdsError = ""; loadAppIds(true, cur()?.account); }
+  if (appIdsError && appIdsSignIn) { const account = appIdsErrorFor; appIdsError = ""; loadAppIds(true, account); }
   const p = cur();
   if (p?.kind === "certs" && p.signin) OPEN.certs(p);
 }
@@ -532,6 +541,12 @@ async function loadAppIds(asked, account) {
   appIdsLoading = true;
   const r = await act("app_ids", { id: account || "" });
   appIdsLoading = false;
-  if (r.ok) appIdsError = "";
-  else { appIdsError = signInError(r) || "Could not load the App IDs."; appIdsSignIn = !!r.signin; render(); }
+  if (r.ok) { appIdsError = ""; appIdsErrorFor = ""; appIdsSignIn = false; }
+  else {
+    appIdsError = signInError(r) || "Could not load the App IDs.";
+    appIdsErrorFor = account || ""; appIdsSignIn = !!r.signin; render();
+  }
+  // The page moved to another account while this was asked: ask for that one now.
+  const p = cur();
+  if (p.kind === "appids" && p.account && p.account !== account) loadAppIds(true, p.account);
 }

@@ -39,8 +39,15 @@ async function poll() {
     if (s.app_name) APP = s.app_name;
     if (!LANG_LOADED) await loadLanguage();
     const was = before?.task;
-    if (s.task?.done && !s.task.error && s.task.action === "login" && !(was?.done && was.started_ms === s.task.started_ms)
-        && cur().kind === "account" && cur().adding) goBack();
+    // Add account: the page that asked for the login goes back to the accounts when it
+    // succeeds, whenever that is seen (not only the poll it finishes in: a reload or a
+    // spell in the background must not strand the form). A failure stays on the form.
+    const page = cur();
+    if (s.task?.done && s.task.action === "login" && page.kind === "account" && page.adding
+        && page.loginAsked !== undefined && s.task.started_ms !== page.loginAsked) {
+      delete page.loginAsked;
+      if (s.task.error) saveNav(); else goBack();
+    }
     if (s.task?.done && ["revoke_certificate", "import_certificate"].includes(s.task.action)
         && !(was?.done && was.started_ms === s.task.started_ms) && cur().kind === "certs")
       OPEN.certs(cur());

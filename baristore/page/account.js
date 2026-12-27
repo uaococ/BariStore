@@ -25,10 +25,18 @@ async function login() {
   const email = $("#email").value.trim(), password = $("#password").value;
   if (!email || !password) { toast("Enter your Apple ID email and password.", true); return; }
   signingIn = true;
+  // This page asked for the login (the task before it, by its start, so that one's
+  // success is not this page's): boot.js goes back to the accounts when it succeeds,
+  // whenever the page next sees it done -- a reload meanwhile keeps the mark (nav.js KEPT).
+  const page = cur();
+  if (page.kind === "account" && page.adding) { page.loginAsked = S?.task?.started_ms || 0; saveNav(); }
   letFocusGo();
   render();
-  try { await actShown("login", { email, password }); } finally { signingIn = false; render(); }
-  // The task runs on: the form stays as typed until it ends, and boot.js goes back to the accounts then.
+  try {
+    const r = await actShown("login", { email, password });
+    if (!r.ok && page.loginAsked !== undefined) { delete page.loginAsked; saveNav(); }
+  } finally { signingIn = false; render(); }
+  // The task runs on: the form stays as typed until it ends.
 }
 /** The Anisette server row, the one way it is shown (ucoooa, 2026-12-26): the
  *  chosen server's own address, or Automatic when none is chosen. */

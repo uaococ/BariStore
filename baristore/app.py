@@ -3572,7 +3572,10 @@ class App:
         # the install-time choice show it without asking Apple again.
         accounts.keep_app_ids(state.account, left, portal_mod.FREE_APP_IDS, team.free)
         with self.lock:
-            self.i["app_ids"] = {"list": label_app_ids(ids, apps, install.installed(), team.id),
+            # Named for its account: the page draws it only for that account, never
+            # the previous account's while this one is being asked (ucoooa, 2026-12-27).
+            self.i["app_ids"] = {"account": state.account,
+                                 "list": label_app_ids(ids, apps, install.installed(), team.id),
                                  "left": left, "max": portal_mod.FREE_APP_IDS, "free": team.free}
 
     def certificates(self, ident=""):

@@ -565,7 +565,7 @@ addEventListener("popstate", async (e) => {
  *  typed password are not). */
 const KEPT = { app: ["key", "v", "offer"], sources: ["q"], source: ["url"],
 addipa: ["url"], local: ["ipa"], certificates: [], certificate_add: [],
-  appids: [], account: [], pairing: [], install: [], appearance: [],
+  appids: ["account"], account: ["adding", "loginAsked"], pairing: [], install: [], appearance: [],
   shortcuts: [], storage: [], certs: [], anisette: [], home: [], lcapps: [],
   lcapp: ["id"], scripts: [], modules: [], module: ["id"], modfolder: ["id"],
   moddevice: ["module", "id"], devices: [], repositories: [], catalogue: ["url"],
