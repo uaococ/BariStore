@@ -2081,9 +2081,9 @@ class App:
         Developer Mode on) and what signs: the added certificate whose
         serial `signer` is, or the Apple ID `account` picked for it
         ("apple"; accounts are equals, so an Apple ID install always
-        names its account). With neither named, the first added
-        certificate. `other`: one of a module's devices, and its open
-        `session`."""
+        names its account). With neither named there is no signer to
+        guess at, and it is said so. `other`: one of a module's
+        devices, and its open `session`."""
         ident = self.install_account(signer, account)
         if other is not None:
             if signer == "none":
@@ -2093,9 +2093,10 @@ class App:
                 apple = self.apple(ident)
                 return Job(session, apple, self.team_checked(ident, apple), session.udid, other.name,
                            other=other, ident=ident)
-            ent = next((c for c in certificates.load_all() if signer in ("", c.serial)), None)
+            ent = next((c for c in certificates.load_all() if c.serial == signer), None) if signer else None
             if ent is None:
-                raise TaskError("Sign in to Apple first (Setting › Apple ID).")
+                raise TaskError("That certificate is no longer in BariStore." if signer
+                                else certificates.NO_SIGNER)
             return Job(session, None, portal_mod.Team(ent.team, ent.team_name, "certificate", False), session.udid,
                        other.name, ent, other=other)
         self.step("Connecting")
@@ -2110,14 +2111,11 @@ class App:
             udid, name = self.device_ids(s)
             return Job(s, None, portal_mod.Team("", "", "", False), udid, name or "iOS device", reach=reach)
         if not ident:
-            certs = certificates.load_all()
-            ent = next((c for c in certs if c.serial == signer), None) if signer else \
-                certs[0] if certs else None
-            if signer and ent is None:
-                raise TaskError("That certificate is no longer in BariStore.")
+            ent = next((c for c in certificates.load_all() if c.serial == signer), None) if signer else None
             if ent is not None:
                 return self.certificate_job(s, ent, reach)
-            raise TaskError("Sign in to Apple first (Setting › Apple ID).")
+            raise TaskError("That certificate is no longer in BariStore." if signer
+                            else certificates.NO_SIGNER)
         self.step("Checking your Apple ID")
         apple = self.apple(ident)
         team = self.team_checked(ident, apple)
@@ -3580,13 +3578,14 @@ class App:
     def signing_cert(self, serial="", ident=""):
         """The certificate BariStore signs with: the added certificate with
         this serial, else the Apple ID `ident`'s (made when there is
-        none), else the first added certificate when no account is named
-        and no one is signed in."""
-        certs = certificates.load_all()
-        ent = next((c for c in certs if c.serial == serial), None) or \
-            (certs[0] if certs and not ident and not self.signed_in() else None)
+        none). With neither named there is no signer to guess at."""
+        ent = next((c for c in certificates.load_all() if c.serial == serial), None) if serial else None
         if ent is not None:
             return portal_mod.DevCert(ent.cert_der, ent.key, ent.serial, "")
+        if serial:
+            raise TaskError("That certificate is no longer in BariStore.")
+        if not ident:
+            raise TaskError(certificates.NO_SIGNER)
         team = self.team(ident)
         kept = self.cert_kept
         if kept and kept[0] == team.id:

@@ -700,6 +700,60 @@ class Devices(unittest.TestCase):
         self.assertNotIn("127.0.0", json.dumps(got["devices"]))
         self.assertIn(NOTES + ".ENTTEAM123", self.tv.installed)
 
+    def test_a_module_install_asks_who_signs(self):
+        # No signer is guessed at (ucoooa, 2026-12-28): the question lists
+        # every Apple ID and every certificate, as the install page does.
+        d = Is(id="d" * 16, name="Living Room")
+        asked, got, fetched = [], [], []
+        self.app.ask = lambda kind, title, message, options=(): asked.append(options) or self.replies.get("answer")
+        self.app.fetch = lambda v: fetched.append(v["url"]) or ipa()
+        known = [Is(id="a" * 16, account=Is(email="a@example.com")),
+                 Is(id="b" * 16, account=Is(email="b@example.com"))]
+        certs = [Is(serial="S1", team_name="Team One", team="TEAMONE123"),
+                 Is(serial="S2", team_name="Team Two", team="TEAMTWO123")]
+        with patch.object(devices, "find", lambda mid, ident: d), \
+                patch.object(devices, "permit", lambda app, mid: None), \
+                patch.object(devices.accounts, "listed", lambda: known), \
+                patch.object(devices.certificates, "load_all", lambda: certs), \
+                patch.object(devices, "install_file",
+                             lambda app, d, path, signer="", account="": got.append((signer, account)) or "done"):
+            ops = devices.asked_by(self.app, MID)
+            ask_install = lambda: ops["device_install"]({"device": d.id, "ipa": "https://example.org/a.ipa"}, b"")
+            self.replies["answer"] = "apple:" + "b" * 16
+            self.assertEqual(ask_install(), {"message": "done"})
+            self.replies["answer"] = "cert:S2"
+            self.assertEqual(ask_install(), {"message": "done"})
+            self.assertEqual(got, [("apple", "b" * 16), ("S2", "")])
+            self.assertEqual([o.split("\t")[-1] for o in asked[-1]],
+                             ["a@example.com", "b@example.com", "Team One · TEAMONE123",
+                              "Team Two · TEAMTWO123", "Cancel"])
+            # Cancel installs nothing and downloads nothing.
+            self.replies["answer"] = "Cancel"
+            with self.assertRaises(ValueError):
+                ask_install()
+            self.assertEqual((len(got), len(fetched)), (2, 2))
+            # One signer alone: named in the question, Continue installs.
+            with patch.object(devices.accounts, "listed", lambda: known[:1]), \
+                    patch.object(devices.certificates, "load_all", lambda: []):
+                self.replies["answer"] = "Continue"
+                self.assertEqual(ask_install(), {"message": "done"})
+                self.assertEqual(got[-1], ("apple", "a" * 16))
+            # No signer at all: said so, and nothing is downloaded.
+            with patch.object(devices.accounts, "listed", lambda: []), \
+                    patch.object(devices.certificates, "load_all", lambda: []):
+                with self.assertRaises(ValueError) as e:
+                    ask_install()
+                self.assertEqual(str(e.exception), certificates.NO_SIGNER)
+                self.assertEqual(len(fetched), 3)
+        # Unnamed, a job and a signing certificate guess at no one either,
+        # though a certificate is added here.
+        with self.assertRaises(app_mod.TaskError) as e:
+            self.app.job("", "", other=Is(name="Living Room"), session=Is(udid=TV_UDID))
+        self.assertEqual(str(e.exception), certificates.NO_SIGNER)
+        with self.assertRaises(app_mod.TaskError) as e:
+            self.app.signing_cert()
+        self.assertEqual(str(e.exception), certificates.NO_SIGNER)
+
     def test_it_is_not_asked_twice_when_refused(self):
         self.replies[devices.DEVICES_WHY] = "Don't allow"
         said = []

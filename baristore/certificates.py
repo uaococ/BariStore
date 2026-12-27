@@ -20,6 +20,7 @@ from .sign import bundle, codesign, p12
 DIR = "enterprise"     # where certificates are kept: the folder keeps its old name, so none is lost
 FILES = ("cert.der", "key.der", "profile.mobileprovision")
 CERT = FILES[0]
+NO_SIGNER = "Sign in to Apple ID or add a certificate first."
 
 
 class CertificateError(Exception):

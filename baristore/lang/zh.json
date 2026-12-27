@@ -319,7 +319,7 @@
  "Enter the server's address, starting with https://": "输入服务器地址，以 https:// 开头",
  "The address must start with https://": "地址必须以 https:// 开头",
  "You have this source already: {0}.": "你已经有这个源了：{0}。",
- "Sign in to Apple first (Setting › Apple ID).": "请先登录 Apple（Setting › Apple ID）。",
+ "Sign in to Apple ID or add a certificate first.": "请先登录 Apple ID 或添加证书。",
  "This device's UDID is unknown. Pair again (Setting › Pairing).": "这台设备的 UDID 未知。请重新配对（Setting › 配对）。",
  "That file is not one BariStore received.": "该文件不是 BariStore 收到的文件。",
  "The IPA this app was installed from is gone. Add it again with Add IPA.": "安装此 App 所用的 IPA 已不存在。请用“添加 IPA”重新添加。",

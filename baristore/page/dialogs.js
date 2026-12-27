@@ -237,7 +237,8 @@ function questionHtml(q) {
   const code = q.kind === "code", ways = code && waysOf === q.id && !!q.options?.length;
   const way = (o) => { const [v, l] = o.split("\t"); return `<button data-v="${esc(v)}" onclick="answer(${q.id}, this.dataset.v)">${esc(tr(l || v))}</button>`; };
   const buttons = q.kind === "choice"
-    ? q.options.map((o) => `<button class="${o === "Cancel" || o === "Try again" ? "" : "main"}" data-v="${esc(o)}" onclick="answer(${q.id}, this.dataset.v)">${esc(tr(o))}</button>`).join("")
+    ? q.options.map((o) => { const [v, l] = o.split("\t");
+        return `<button class="${v === "Cancel" || v === "Try again" ? "" : "main"}" data-v="${esc(v)}" onclick="answer(${q.id}, this.dataset.v)">${esc(tr(l || v))}</button>`; }).join("")
     : ways ? `${q.options.map(way).join("")}<button class="main" onclick="hideWays()">${t("Back")}</button>`
     : `<button class="main" onclick="answer(${q.id}, $('#answer').value)">${t("Continue")}</button>
        ${code && q.options?.length ? `<button onclick="showWays(${q.id})">${t("Didn't get a verification code?")}</button>` : ""}

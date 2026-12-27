@@ -22,7 +22,7 @@ import re
 import threading
 import time
 
-from . import certificates, install, state
+from . import accounts, certificates, install, state
 from .apple import gsa, portal as portal_mod
 from .device import rppairing, services, session
 from .log import line as log
@@ -501,6 +501,33 @@ def asked_by(app, mid):
             app.check_cancel()
             raise ValueError("Cancelled.")
 
+    def pick_signer(d, url):
+        """Who signs a module's install on `d`, picked by the user as on the
+        install page (ucoooa, 2026-12-28): every signed-in Apple ID and
+        every added certificate is a row of its own, and the one tapped
+        signs -- accounts are equals, so none is guessed at. With one
+        signer alone the question names it and Continue installs; with
+        none it is said so before anything is downloaded. Returns
+        (signer, account) for install_file."""
+        signers = [("apple", k.id, k.account.email) for k in accounts.listed()] + \
+            [(c.serial, "", c.team_name if c.team_name == c.team else "%s · %s" % (c.team_name, c.team))
+             for c in certificates.load_all()]
+        if not signers:
+            raise ValueError(certificates.NO_SIGNER)
+        if len(signers) == 1:
+            signer, account, label = signers[0]
+            sure(d, "Install this app?", "%s\n%s" % (url, label))
+            return signer, account
+        options = ["%s\t%s" % ("apple:" + account if signer == "apple" else "cert:" + signer, label)
+                   for signer, account, label in signers]
+        answer = app.ask("choice", d.name, "Install this app?\n%s" % url, options + ["Cancel"])
+        picked = next(((signer, account) for signer, account, label in signers
+                       if answer == ("apple:" + account if signer == "apple" else "cert:" + signer)), None)
+        if picked is None:
+            app.check_cancel()
+            raise ValueError("Cancelled.")
+        return picked
+
     def told(f):
         def do(r, data):
             if refused:
@@ -539,10 +566,10 @@ def asked_by(app, mid):
     def device_install(r, _):
         d = find(mid, r.get("device"))
         url = modules.address(r.get("ipa"))
-        sure(d, "Install this app?", url)
+        signer, account = pick_signer(d, url)
         path = app.fetch({"url": url, "version": "", "date": str(time.time()), "sha256": "", "source": "", "source_url": "",
                           "public": True, "channel": "", "size": 0, "min_os": "", "notes": "", "warning": ""})
-        return {"message": install_file(app, d, path)}
+        return {"message": install_file(app, d, path, signer=signer, account=account)}
     ops = {"devices": devices, "device_refresh": device_refresh, "device_remove": device_remove,
            "device_install": device_install}
     return {k: told(f) for k, f in ops.items()}
