@@ -388,21 +388,32 @@ function menuItems(i) {
     ...(PAIRING_KINDS.includes(i.kind) ? [["pairing", t("Give it the pairing file again"), "link"]] : []),
     ...own, "gap", ["delete", t("Delete app"), "trash"]];
 }
-/** The row lifted where it was, its menu under it (above it near the bottom of the screen). */
+/** The row lifted where it was, its menu under it (above it near the bottom of the screen).
+ *  An account row held (account.js) is the same menu: its own row lifted, Sign in again
+ *  and Sign out in red under it at the left. */
 function menuHtml(m) {
-  const i = installedOf(m.id);
-  if (!i) return "";
-  const items = menuItems(i), r = m.rect;
+  const acct = m.kind === "account" ? (S.accounts || []).find((a) => a.id === m.id) : null;
+  const i = acct ? null : installedOf(m.id);
+  if (!acct && !i) return "";
+  const items = acct ? [["reauth", t("Sign in again"), "refresh"], "gap", ["signout", t("Sign out"), "x"]] : menuItems(i), r = m.rect;
   const height = items.reduce((h, x) => h + (x === "gap" ? 8 : 47), 0);
   const room = innerHeight - 24;
   let top = r.top + r.height + 8;
   if (top + height > room) top = Math.max(16, r.top - height - 8);
   const left = Math.min(Math.max(12, r.left + 8), innerWidth - 262);
-  return `<div class="lift li" inert style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;display:flex">${mineRow(i)}</div>
+  const row = acct ? `${sq("person")}<span class="grow t ell b" dir="auto">${esc(acct.email)}</span><span class="val acctval">${plural(acct.apps, "app")}</span>` : mineRow(i);
+  return `<div class="lift li" inert style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;display:flex">${row}</div>
     <div class="menu" style="left:${left}px;top:${top}px">${items.map((x) => x === "gap" ? '<div class="gap"></div>'
-      : `<button class="${x[0] === "delete" ? "bad" : ""}" onclick="menuDo('${x[0]}')">${esc(x[1])}${ic(x[2])}</button>`).join("")}</div>`;
+      : `<button class="${x[0] === "delete" || x[0] === "signout" ? "bad" : ""}" onclick="menuDo('${x[0]}')">${esc(x[1])}${ic(x[2])}</button>`).join("")}</div>`;
 }
 function menuDo(what) {
+  if (menu?.kind === "account") {
+    const id = menu.id;
+    closeMenu();
+    if (what === "reauth") signInAgain(id);
+    else if (what === "signout") confirmSignOut(id);
+    return;
+  }
   const i = installedOf(menu?.id);
   closeMenu();
   if (!i) return;

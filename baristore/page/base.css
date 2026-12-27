@@ -211,6 +211,9 @@ h1.ptitle { margin-inline: 20px; padding: 2px 0 6px; }
 .get.loading::after { background: var(--acc); }
 .li .t { font-size: 16px; }
 .li .val { color: var(--muted); font-size: 14.5px; text-align: end; max-width: 55%; }
+/* The account row's app count ends where the rows below end theirs: their value sits
+   a chevron (24px, -4px margins) and the 12px gap in from the row's padding. */
+.li .val.acctval { margin-inline-end: 28px; }
 /* A row's words go to a second line before they are cut, and its value leaves the label its room. */
 .li.tap > .t, .li.tap > .val:not(.ell) { line-height: 1.25; overflow-wrap: break-word; }
 .li.tap > .t:has(+ .val) { min-width: 40%; }

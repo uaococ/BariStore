@@ -42,15 +42,16 @@ function confirmSignOut(id) {
     run: () => actShown("sign_out", { id }) });
 }
 function signInAgain(id) { actShown("reauthenticate", { id }); }
-/** A held account row (ucoooa, 2026-12-27): its menu dropped into the card under the row,
- *  Sign in again and Sign out in red. A plain tap does nothing: no account is current. */
+/** A held account row (ucoooa, 2026-12-27): the installed apps' own long-press menu
+ *  (mine.js menuHtml: held as long, the page dimmed, the row lifted, the menu under it
+ *  at the left, icons at the right), Sign in again and Sign out in red. A plain tap
+ *  does nothing: no account is current. */
 let acctHold = null, acctHoldTimer = 0;
 function openAccountMenu(row) {
   haptic();
-  openDropMenu(row, row.dataset.email, [
-    { name: t("Sign in again"), icon: "refresh", run: () => signInAgain(row.dataset.id) },
-    { name: t("Sign out"), icon: "x", danger: true, run: () => confirmSignOut(row.dataset.id) },
-  ]);
+  const r = row.getBoundingClientRect();
+  menu = { kind: "account", id: row.dataset.id, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
+  renderOverlay();
 }
 document.addEventListener("pointerdown", (e) => {
   const row = e.target.closest?.(".acctrow");
@@ -74,13 +75,13 @@ document.addEventListener("contextmenu", (e) => {
   const row = e.target.closest?.(".acctrow");
   if (!row) return;
   e.preventDefault();
-  if (!dropMenu) openAccountMenu(row);
+  if (!menu) openAccountMenu(row);
 });
 /** Setting › Apple ID (ucoooa, 2026-12-27: several Apple IDs, each in
  *  accounts/<id>/): one large card per account, four rows -- the account by
  *  email, its app count at the row's right as the rows below show theirs,
- *  and a person icon in line with them (held, Sign in again and Sign out
- *  dropped into the card; a tap does nothing, no account is current),
+ *  and a person icon in line with them (held, the apps' long-press menu
+ *  with Sign in again and Sign out; a tap does nothing, no account is current),
  *  then its App IDs with its own count left, its Apple certificates and
  *  the Anisette server, each opened for that account by its id. The + at
  *  the top right is Add account, the sign-in form. Both
@@ -109,7 +110,7 @@ VIEWS.account = (p) => {
   const st = S.setup, known = S.accounts || [], busy = signingIn || (S.task?.action === "login" && !S.task.done);
   if (known.length && !p.adding) {
     const card = (a) => `<div class="card ics" style="margin-top:16px">
-      <div class="li acctrow" data-id="${esc(a.id)}" data-email="${esc(a.email)}">${sq("person")}<span class="grow t ell b" dir="auto">${esc(a.email)}</span><span class="val">${plural(a.apps, "app")}</span></div>
+      <div class="li acctrow" data-id="${esc(a.id)}">${sq("person")}<span class="grow t ell b" dir="auto">${esc(a.email)}</span><span class="val acctval">${plural(a.apps, "app")}</span></div>
       ${navRow(`push({kind:'appids',account:'${esc(a.id)}'})`, sq("idc"), t("App IDs"),
         appIdsLeft(a))}${navRow(`push({kind:'certs',account:'${esc(a.id)}'})`, sq("cert"), t("Apple certificates"))}${anisetteRow()}</div>`;
     const plus = `<button class="circ addplus" onclick="push({kind:'account', adding:true})" aria-label="${t("Add account")}">${ic("plus")}</button>`;

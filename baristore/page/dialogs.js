@@ -250,9 +250,8 @@ function questionHtml(q) {
     <div class="acts col">${buttons}</div></div>`;
 }
 function answer(id, value) { act("answer", { id, value }); }
-/** A menu dropped under the button that opened it, as iOS drops one from a + (owner, 2026-12-24;
- *  an account row held drops it into its card, ucoooa, 2026-12-27): no dim behind it, a tap outside
- *  closes it, each row an icon then its name. `items`: {name, icon, run, danger}. */
+/** A menu dropped under the button that opened it, as iOS drops one from a + (owner, 2026-12-24):
+ *  no dim behind it, a tap outside closes it, each row an icon then its name. `items`: {name, icon, run, danger}. */
 function openDropMenu(button, label, items) {
   const r = button.getBoundingClientRect();
   dropMenu = { label, items, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
