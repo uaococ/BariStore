@@ -2599,12 +2599,33 @@ class SelfUpdate(unittest.TestCase):
         with open(os.path.join(root, "baristore", "page", "setting.js"), encoding="utf-8") as f:
             options = f.read()
         row = options[options.index("function selfUpdateRow"):options.index("VIEWS.home_setting")]
-        self.assertIn('<span class="get upd busy"><span class="fillbar" style="width:${pct || 0}%"></span>'
-                      '<span class="capspin"></span></span>', row)
+        self.assertIn('<span class="get upd busy"><span class="fillbar" data-key="fill" '
+                      'style="width:${pct || 0}%"></span><span class="capspin"></span></span>', row)
         self.assertNotIn("${pct}%", row)
         self.assertNotIn("selfprog", row)
         with open(os.path.join(root, "baristore", "page", "base.css"), encoding="utf-8") as f:
             self.assertNotIn("selfprog", f.read())
+
+    def test_every_fill_is_keyed_and_the_update_pill_is_spinner_only(self):
+        # ucoooa, 2026-12-27: tapping Update, the pill's fill ran backwards
+        # from the middle before rising again — morph had reused another
+        # span for the fill, and its width transition animated from that
+        # span's width. Every fill is keyed, so morph only reuses a fill
+        # for a fill: first drawn at its percent, then sliding forward.
+        # The asked update pill is the spinner alone, no "Updating…" words;
+        # the refreshing pill keeps its words.
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        page = {}
+        for name in ("mine.js", "store.js", "setting.js"):
+            with open(os.path.join(root, "baristore", "page", name), encoding="utf-8") as f:
+                page[name] = f.read()
+        for name, text in page.items():
+            self.assertEqual(text.count('class="fillbar"'), text.count('class="fillbar" data-key="fill"'), name)
+            self.assertGreater(text.count('class="fillbar"'), 0, name)
+        self.assertIn('<button class="get upd busy" aria-label="${t("Updating apps")}" disabled>'
+                      '<span class="capspin"></span></button>', page["mine.js"])
+        self.assertNotIn('t(update ? "Updating…"', page["mine.js"])
+        self.assertIn('<span>${t("Refreshing…")}</span>', page["mine.js"])
 
 
 class TaskPresentation(unittest.TestCase):

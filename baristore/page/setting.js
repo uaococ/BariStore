@@ -66,7 +66,7 @@ function selfUpdateRow() {
   if (self.state === "updating" || selfAsked === "updating") {
     const pct = S.task?.action === "update" && !S.task.done ? S.task.pct : 0;
     return `<button class="li tap" disabled>${icon}
-      <span class="grow t ell">${t("Updating BariStore")}</span><span class="get upd busy"><span class="fillbar" style="width:${pct || 0}%"></span><span class="capspin"></span></span></button>`;
+      <span class="grow t ell">${t("Updating BariStore")}</span><span class="get upd busy"><span class="fillbar" data-key="fill" style="width:${pct || 0}%"></span><span class="capspin"></span></span></button>`;
   }
   if (self.state === "checking" || selfAsked === "checking")
     return `<button class="li tap" disabled>${icon}${title}<span class="val selfval selfupdline"><span class="capspin"></span><span>${t("Checking…")}</span></span></button>`;

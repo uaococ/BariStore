@@ -46,10 +46,12 @@ function mineRow(i) {
   const busy = pillState(i);
   const updating = busy?.task.action === "update_app";
   const pill = pillAsked.has(i.bundle_id) && !busy
-    ? `<button class="get ${update ? "upd" : `days ${left ? left.cls : ""}`} busy" disabled><span class="capspin"></span><span>${t(update ? "Updating…" : "Refreshing…")}</span></button>`
+    ? update
+      ? `<button class="get upd busy" aria-label="${t("Updating apps")}" disabled><span class="capspin"></span></button>`
+      : `<button class="get days ${left ? left.cls : ""} busy" disabled><span class="capspin"></span><span>${t("Refreshing…")}</span></button>`
     : busy?.state === "busy"
     ? `<button class="get ${updating ? "upd" : `days ${left ? left.cls : ""}`} busy" aria-label="${t(updating ? "Updating apps" : "Refreshing…")}" disabled>
-        <span class="fillbar" style="width:${busy.task.pct || 0}%"></span><span class="capspin"></span></button>`
+        <span class="fillbar" data-key="fill" style="width:${busy.task.pct || 0}%"></span><span class="capspin"></span></button>`
     : busy?.state === "waiting"
     ? `<button class="get days waiting ${left ? left.cls : ""}" aria-label="${t("Refreshing…")}" disabled>${left ? esc(left.pill) : t("Refresh")}</button>`
     : update

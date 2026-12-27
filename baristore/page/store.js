@@ -324,7 +324,7 @@ function installButtons(app, lc) {
     if (task && kind === active) {
       const pct = task.pct || 0;
       return `<button class="btn instbtn busy" aria-label="${t("Cancel")}" onclick="cancelInstall()">
-        <span class="fillbar" style="width:${pct}%"></span>
+        <span class="fillbar" data-key="fill" style="width:${pct}%"></span>
         <span class="busyline"><span class="capspin"></span><bdi>${pct}%</bdi></span>
         <span class="busystep ell">${esc(tr(task.short))}</span></button>`;
     }

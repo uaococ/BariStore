@@ -395,6 +395,9 @@ body.typing #tabs { visibility: hidden; }
    pill sits 6 px from the words (was the list's 12). */
 .updline { color: var(--good); font-weight: 700; }
 .card.apps .li:has(> .rowopen) { gap: 6px; }
+/* Keyed (data-key="fill") wherever it is drawn: morph then only ever reuses a fill for a fill, so a fill
+   first drawn sits at its percent at once and later percents slide forward from it — never animated
+   from some other span's width, which read as the fill running backwards (ucoooa, 2026-12-27). */
 .fillbar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--btn);
   transition: width .35s linear; }
 .busyline { position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; font-weight: 700; }
