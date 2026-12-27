@@ -49,7 +49,7 @@ function mineRow(i) {
     ? `<button class="get ${update ? "upd" : `days ${left ? left.cls : ""}`} busy" disabled><span class="capspin"></span><span>${t(update ? "Updating…" : "Refreshing…")}</span></button>`
     : busy?.state === "busy"
     ? `<button class="get ${updating ? "upd" : `days ${left ? left.cls : ""}`} busy" aria-label="${t(updating ? "Updating apps" : "Refreshing…")}" disabled>
-        <span class="fillbar" style="width:${taskPct(busy.task)}%"></span><span class="capspin"></span></button>`
+        <span class="fillbar" style="width:${busy.task.pct || 0}%"></span><span class="capspin"></span></button>`
     : busy?.state === "waiting"
     ? `<button class="get days waiting ${left ? left.cls : ""}" aria-label="${t("Refreshing…")}" disabled>${left ? esc(left.pill) : t("Refresh")}</button>`
     : update
@@ -192,7 +192,7 @@ async function checkUpdates() {
   if (mods.enabled) await moduleCall("check");
   await loadCatalog();
   if (!r.ok) { toast(r.message, true); return; }
-  if (S.self_update) toast(t("BariStore update available."));
+  if (S.self?.state === "available") toast(t("BariStore update available."));
   else {
     const n = (S.updates || []).length + moduleUpdates().length;
     toast(n ? plural(n, "update available", "updates available") : t("No updates."));

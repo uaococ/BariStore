@@ -150,7 +150,7 @@ setInterval(keepPlaying, 1000);
 /** The kind of Picture in Picture the running task wants (a page opened again knows it from the task's request). */
 function pipKind() {
   const task = S?.task;
-  return task && !task.done ? pipWanted || PIP_ACTIONS[task.action] || "" : "";
+  return task && !task.done ? pipWanted || task.pip || "" : "";
 }
 /** After each answer: the Picture in Picture ends a few seconds after its task (once its end was seen). */
 function pipFollow() {
@@ -307,63 +307,6 @@ function elapsedTime(start) {
   const seconds = Math.max(0, Math.floor((Date.now() - start) / 1000));
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
-/** A task's whole progress, 0-100, from its step and that step's own percent (the download's,
- *  the signing's, iOS's): each stage owns a stretch, so a pill's or a button's fill only ever
- *  moves forward (owner, 2026-12-23). A step with no percent of its own sits at its stretch's
- *  start; the fill's CSS transition smooths between polls. */
-let pctSeen = { key: "", pct: 0 };
-function taskPct(task) {
-  const step = task.step || "", p = task.progress;
-  const inStage = (lo, hi) => p == null ? lo : lo + (hi - lo) * Math.min(100, Math.max(0, p)) / 100;
-  let raw;
-  if (task.action === "update") {
-    // BariStore's own update (ucoooa, 2026-12-25): the download is nearly the
-    // whole job, so its real percent owns 8-90 and unpacking/replacing sits
-    // at 95. The install stages below never matched "Downloading BariStore
-    // …" and pinned Setting's pill at 8 until success.
-    if (step.startsWith("Downloading BariStore")) raw = inStage(8, 90);
-    else if (step.startsWith("Installing BariStore")) raw = 95;
-    else raw = 4;   // Asking for the newest build
-  }
-  else if (/^Downloading .* of .* MB|^Downloaded /.test(step)) raw = inStage(8, 50);
-  else if (step.startsWith("Downloading")) raw = 8;
-  else if (step.startsWith("Reading the app")) raw = inStage(52, 58);
-  else if (step.startsWith("Signing")) raw = inStage(60, 72);
-  else if (step.startsWith("Packing")) raw = 74;
-  else if (step.startsWith("Sending")) raw = inStage(76, 88);
-  else if (/^(Preparing|Unpacking|Verifying|Registering|Finishing)/.test(step)) raw = 90;
-  else if (step.startsWith("Installing") && p != null) raw = inStage(90, 97);
-  else if (/^(Waiting for iOS|Checking installation|Giving)/.test(step)) raw = 97;
-  else if (/^(Connecting|Checking)/.test(step)) raw = 5;
-  else if (p != null) raw = inStage(10, 95);
-  else raw = pctSeen.key === taskKey(task) ? pctSeen.pct : 4;
-  // A quick refresh reports its stage percent from the backend (ucoooa,
-  // 2026-12-25): checking 25, getting profiles 50, installing them 75,
-  // done 100 -- four even stages, no clock creep. A full refresh's own
-  // stages above keep their real percents.
-  if (task.action?.startsWith("refresh") && p != null &&
-      /^(Checking the certificate|Getting \d+ new profiles?|Installing the new profiles)/.test(step))
-    raw = p;
-  const key = taskKey(task);
-  if (pctSeen.key !== key) pctSeen = { key, pct: 0 };
-  pctSeen.pct = Math.max(pctSeen.pct, Math.min(99, Math.round(raw)));
-  return pctSeen.pct;
-}
-const taskKey = (task) => [task.action, task.started_ms, task.current || ""].join("|");
-/** The step in few words, for inside an install button: the stage, no numbers. */
-function shortStep(task) {
-  const step = task.step || "";
-  const known = [[/^Downloading|^Downloaded/, "Downloading the IPA"], [/^Reading the app/, "Reading the app"],
-    [/^Signing/, "Signing"], [/^Packing/, "Packing the app"], [/^Sending/, "Sending"],
-    [/^Waiting for iOS/, "Waiting for iOS to install the app"], [/^Checking installation/, "Checking installation"],
-    [/^Connecting/, "Connecting"], [/^Checking/, "Checking…"]];
-  for (const [re, text] of known) if (re.test(step)) return t(text);
-  return tr(step || "Working…");
-}
-/** Whether a running task shows in place (a pill, an install button) or in the top capsule,
- *  never in the big square: pairing keeps its page (the code is read there). */
-const IN_PLACE = new Set(["refresh", "refresh_all", "install", "install_local", "update_app",
-  "lc_install", "lc_install_local", "update"]);   // update: in Setting's row (owner, 2026-12-24)
 function taskCapsule(task) {
   const offerPip = pipKind() && !inPip() && (!pipWanted || pipSeen || Date.now() - pipSince > 4000);
   return `<div class="taskcap" role="status"><span class="capspin"></span>
@@ -438,12 +381,14 @@ function addingCapsule(a) {
 function overlayParts() {
   const q = S?.question, task = S?.task;
   if (q) return { key: "q" + q.id, cls: "ov", html: questionHtml(q) };
-  if (task && !task.done && (task.action === "pair" || S.pairing_waiting)) return { key: "pair", cls: "ov", html: pairingHtml(task) };
-  if (task && task.done && !task.silent && !(task.toast)) return { key: "tdone", cls: "ov", html: hudHtml(task) };
+  // How the task shows is BariStore's decision alone (`task.show`, app.py):
+  // the page only draws it (ucoooa, 2026-12-27).
+  if (task?.show === "pairing") return { key: "pair", cls: "ov", html: pairingHtml(task) };
+  if (task?.show === "square") return { key: "tdone", cls: "ov", html: hudHtml(task) };
   if (alertBox) return { key: "a:" + alertBox.title, cls: sheetAlert(alertBox) ? "ov sheetwrap" : "ov", html: alertHtml(alertBox) };
   if (menu) return { key: "m:" + menu.id, cls: "ctx", html: menuHtml(menu) };
   if (dropMenu) return { key: "drop", cls: "dropwrap", label: dropMenu.label, html: dropMenuHtml() };
-  if (task && !task.done && !IN_PLACE.has(task.action))
+  if (task?.show === "capsule")
     return { key: "cap", cls: "capwrap", html: taskCapsule(task) };
   if (adding?.kind === "upload") return { key: "capadd", cls: "capwrap", html: addingCapsule(adding) };
   return null;
@@ -466,27 +411,15 @@ document.addEventListener("keydown", (event) => {
 let toastedKey = "";
 function followToast(p) {
   const task = S?.task;
-  if (!task?.done || !task.toast || document.hidden || exitOpen || closed || S?.question) return;
+  if (!task || !["toast", "dismiss"].includes(task.show) || document.hidden || exitOpen || closed || S?.question) return;
   const key = [task.action, task.started_ms, task.title].join("|");
   if (key === toastedKey) return;
   toastedKey = key;
-  if (task.silent) { act("dismiss"); return; }   // the user's own Cancel: no square, no toast
-  if (task.action === "update") {
-    // BariStore's own update ends in Setting's row (up to date there) and
-    // says so at the top too: silent success read as no feedback at all
-    // (owner, 2026-12-24).
-    selfCheck = task.error ? { state: "error", kind: "update", message: task.error }
-      : { state: "done", message: task.step || task.title };
-    if (!task.error && S) S.self_update = null;
-    act("dismiss");
-    render();
-    if (task.error) toast(task.error, true);
-    else toast(task.step || task.title);
-    return;
-  }
-  // A failed install or update too: the reason alone at the top, no Try again
-  // in the toast (ucoooa, 2026-12-26); the task is dismissed as it goes up.
-  toast(task.error || task.step || task.title, !!task.error);
+  // A plain end at the top, its reason alone when it failed: no Try again
+  // in a toast (ucoooa, 2026-12-26); the task is dismissed as it goes up.
+  // The user's own Cancel (`dismiss`) says nothing. BariStore's own update
+  // ends the same way; Setting's row reads its state from BariStore.
+  if (task.show === "toast") toast(task.error || task.step || task.title, !!task.error);
   act("dismiss");
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) renderOverlay(); });

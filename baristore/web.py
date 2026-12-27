@@ -918,7 +918,7 @@ def action(app, r, web):
             app.load_app_ids()
             return ok()
         if name == "check_self_update":
-            app.check_self_update()
+            app.check_self_update(shown=r.get("show") is True)
             return ok()
         if name == "check_updates":
             app.check_updates()

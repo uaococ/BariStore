@@ -728,7 +728,7 @@ function makeChrome() {
   const n = updatesCount();
   const mark = (b, cls) => {
     if (b.dataset.t === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
-    const want = b.dataset.t === "apps" && n ? String(n) : b.dataset.t === "setting" && S.self_update ? "1" : null;
+    const want = b.dataset.t === "apps" && n ? String(n) : b.dataset.t === "setting" && S.self?.version && S.self.state !== "updated" ? "1" : null;
     let m = b.querySelector("." + cls);
     if (want === null) { m?.remove(); return; }
     if (!m) { m = document.createElement("span"); m.className = cls; b.appendChild(m); }

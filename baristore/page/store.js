@@ -295,7 +295,7 @@ function tooOld(minOs) {
  *  tapped (owner, 2026-12-23), the others greyed; no square over the page. */
 function installTask(app) {
   const task = S?.task;
-  if (!task || task.done || !IN_PLACE.has(task.action) || task.action.startsWith("refresh")) return null;
+  if (!task || task.done || task.show !== "place" || task.action.startsWith("refresh")) return null;
   const mine = task.app === app.key || task.app === app.bundle_id || task.app === app.name;
   return mine ? task : null;
 }
@@ -322,11 +322,11 @@ function installButtons(app, lc) {
     if (asked && kind === asked)
       return `<button class="btn instbtn busy" disabled><span class="busyline"><span class="capspin"></span><span>${t("Installing…")}</span></span></button>`;
     if (task && kind === active) {
-      const pct = taskPct(task);
+      const pct = task.pct || 0;
       return `<button class="btn instbtn busy" aria-label="${t("Cancel")}" onclick="cancelInstall()">
         <span class="fillbar" style="width:${pct}%"></span>
         <span class="busyline"><span class="capspin"></span><bdi>${pct}%</bdi></span>
-        <span class="busystep ell">${esc(shortStep(task))}</span></button>`;
+        <span class="busystep ell">${esc(tr(task.short))}</span></button>`;
     }
     const inner = kind === "other" ? moduleInstallInner(targets, lcLink) : `<span>${label}</span>`;
     return `<button class="btn instbtn" onclick="${onclick}"${task || asked ? " disabled" : ""}>${inner}</button>`;

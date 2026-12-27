@@ -6,6 +6,7 @@ check and each operation opens its own and closes it when done
 import base64
 import json
 import os
+import re
 import threading
 import time
 import traceback
@@ -296,6 +297,107 @@ TOAST_OK = frozenset(("install", "install_local", "update_app", "update_all", "r
 TOAST_FAIL = frozenset(("refresh", "refresh_all", "delete", "install", "install_local",
                         "update_app", "update_all", "update"))
 
+# How a task shows is decided here alone (ucoooa, 2026-12-27): the page only
+# draws what `show` says. Running: in place (a pill, an install button,
+# Setting's update row), the top capsule, or the pairing square. Done: a
+# toast at the top, the done square, or nothing (the user's own Cancel,
+# dismissed as it ends). A task that leaves its page shows nowhere else
+# (ucoooa, 2026-12-27: no capsule for it).
+PLACE_ACTIONS = frozenset(("refresh", "refresh_all", "install", "install_local", "update_app",
+                           "lc_install", "lc_install_local", "update"))
+
+
+def presentation(task, pairing_waiting=False):
+    """How `task` shows now: "place", "capsule", "pairing", "toast",
+    "square" or "dismiss"."""
+    if not task:
+        return ""
+    if task.get("done"):
+        if task.get("silent"):
+            return "dismiss"
+        return "toast" if task.get("toast") else "square"
+    if task.get("action") == "pair" or pairing_waiting:
+        return "pairing"
+    return "place" if task.get("action") in PLACE_ACTIONS else "capsule"
+
+
+def overall_pct(action, step, progress, seen=0):
+    """A task's whole progress, 0-99, from its stage and that stage's own
+    percent (the download's, the signing's, iOS's): each stage owns a
+    stretch, so a pill's or a button's fill only ever moves forward within
+    one app (`seen`, reset when refresh all moves to the next app). A stage
+    with no percent of its own sits at its stretch's start. The backend
+    reports it (ucoooa, 2026-12-27); the page does not guess it from the
+    step's words."""
+    step = step or ""
+    p = progress
+
+    def in_stage(lo, hi):
+        return lo if p is None else lo + (hi - lo) * min(100, max(0, p)) / 100
+
+    if action == "update":
+        # BariStore's own update: the download is nearly the whole job, so
+        # its real percent owns 8-90 and unpacking/replacing sits at 95.
+        if step.startswith("Downloading BariStore"):
+            raw = in_stage(8, 90)
+        elif step.startswith("Installing BariStore"):
+            raw = 95
+        else:
+            raw = 4     # Asking for the newest build
+    elif re.match(r"Downloading .* of .* MB|Downloaded ", step):
+        raw = in_stage(8, 50)
+    elif step.startswith("Downloading"):
+        raw = 8
+    elif step.startswith("Reading the app"):
+        raw = in_stage(52, 58)
+    elif step.startswith("Signing"):
+        raw = in_stage(60, 72)
+    elif step.startswith("Packing"):
+        raw = 74
+    elif step.startswith("Sending"):
+        raw = in_stage(76, 88)
+    elif re.match(r"Preparing|Unpacking|Verifying|Registering|Finishing", step):
+        raw = 90
+    elif step.startswith("Installing") and p is not None:
+        raw = in_stage(90, 97)
+    elif re.match(r"Waiting for iOS|Checking installation|Giving", step):
+        raw = 97
+    elif re.match(r"Connecting|Checking", step):
+        raw = 5
+    elif p is not None:
+        raw = in_stage(10, 95)
+    else:
+        raw = seen or 4
+    # A quick refresh reports its stage percent (25/50/75/100, four even
+    # stages): used as it is. A full refresh's own stages above keep theirs.
+    if (action or "").startswith("refresh") and p is not None and re.match(
+            r"Checking the certificate|Getting \d+ new profiles?|Installing the new profiles", step):
+        raw = p
+    return max(seen, min(99, round(raw)))
+
+
+# The step in few words, for inside an install button: the stage, no numbers.
+SHORT_STEPS = (
+    (r"Downloading|Downloaded", "Downloading the IPA"),
+    (r"Reading the app", "Reading the app"),
+    (r"Signing", "Signing"),
+    (r"Packing", "Packing the app"),
+    (r"Sending", "Sending"),
+    (r"Waiting for iOS", "Waiting for iOS to install the app"),
+    (r"Checking installation", "Checking installation"),
+    (r"Connecting", "Connecting"),
+    (r"Checking", "Checking…"),
+)
+
+
+def short_step(step):
+    """The step's short form (an English key the page translates), or the
+    step itself."""
+    for pattern, text in SHORT_STEPS:
+        if re.match(pattern, step or ""):
+            return text
+    return step or "Working…"
+
 
 class Job:
     """One install, update or refresh task: the device, the Apple ID, its
@@ -398,7 +500,11 @@ class App:
                        "team": "", "team_name": "", "free": None, "udid": "", "device_name": "", "classic_paired": False},
              "task": None, "dismissed": None, "question": None, "next_id": 0, "pairing_code": "", "pairing_waiting": False,
              "catalog": store.cached_catalog(), "sources": store.sources(), "refreshing": False,
-             "device_apps": saved_device_apps(), "device_checked": False, "app_ids": None, "self_update": None, "updated": None,
+             "device_apps": saved_device_apps(), "device_checked": False, "app_ids": None,
+             # BariStore's own update, in one place (ucoooa, 2026-12-27): state unknown, checking,
+             # latest, available, updating, updated or error; version the newer or updated build;
+             # kind check or update when state is error. The page only draws it.
+             "self": {"state": "unknown", "version": "", "message": "", "kind": ""},
              "lc_apps": lcapps.saved(), "imported": None, "catalog_rev": 0,
              "link": None, "added": None, "program": None}
         record = flow.load_record()
@@ -465,13 +571,13 @@ class App:
             return {"version": VERSION, "app_name": ashell.app_name(),
                     "ios": ashell.ios_version(),
                     "boot": boot_id(), "modules_rev": self.modules.rev, "setup": {k: v for k, v in i["setup"].items() if k != "udid"},
-                    "task": i["task"], "dismissed": i["dismissed"],
+                    "task": self._shown_task(i), "dismissed": i["dismissed"],
                     "question": i["question"], "pairing_code": i["pairing_code"],
                     "pairing_waiting": i["pairing_waiting"], "settings": settings, "installed": entries, "other_apps": other,
                     "updates": updates, "device_apps": i["device_apps"], "app_ids": i["app_ids"],
                     "lc_links": lcapps.bookmarks(),
                     "lc_apps": lcapps.with_updates(i["lc_apps"], i["catalog"]), "scripts": jsjit.listed(),
-                    "self_update": i["self_update"], "updated": i["updated"],
+                    "self": dict(i["self"]),
                     "anisette_defaults": anisette.servers(),
                     # The catalog's own answer changed (the page asks for it again), or is being read.
                     "catalog_rev": i["catalog_rev"], "refreshing": i["refreshing"],
@@ -489,10 +595,24 @@ class App:
                     "offline": store.offline(),
                     "imported": self.i["imported"], "rev": self.i["catalog_rev"]}
 
+    def _shown_task(self, i):
+        """The task as the page draws it: a copy carrying how it shows
+        (`show`), its whole progress (`pct`) and its step in few words
+        (`short`), all decided here."""
+        task = i["task"]
+        if task is None:
+            return None
+        shown = dict(task)
+        shown["show"] = presentation(task, i["pairing_waiting"])
+        shown["short"] = short_step(task.get("step"))
+        # The Picture in Picture a running task wants, if any.
+        shown["pip"] = {"pair": "pair", "lc_install_local": "lc"}.get(task.get("action"), "")
+        return shown
+
     def _task(self):
         if self.i["task"] is None:
-            self.i["task"] = {"title": "", "step": "", "progress": None, "error": "", "done": False, "retry": None,
-                              "next": None, "toast": False}
+            self.i["task"] = {"title": "", "step": "", "progress": None, "pct": 0, "error": "", "done": False,
+                              "retry": None, "next": None, "toast": False}
         return self.i["task"]
 
     def step(self, text, cancel=True):
@@ -503,12 +623,15 @@ class App:
         with self.lock:
             t = self._task()
             t["step"], t["progress"] = text, None
+            t["pct"] = overall_pct(t.get("action"), text, None, t.get("pct", 0))
 
     def progress(self, text, pct):
         self.check_cancel()
         with self.lock:
             t = self._task()
-            t["step"], t["progress"] = text, max(0, min(int(pct), 100)) if pct is not None else None
+            t["step"] = text
+            t["progress"] = max(0, min(int(pct), 100)) if pct is not None else None
+            t["pct"] = overall_pct(t.get("action"), text, t["progress"], t.get("pct", 0))
 
     def check_cancel(self):
         """Cancel (feature 17) stops a task at its next step or piece, but
@@ -574,7 +697,7 @@ class App:
                     self.on_mobile_data = True if remembered else None
                     self.checked.clear()
                     self.task_hold = False
-                    self.i["task"] = {"title": title, "step": "", "progress": None, "error": "", "done": False,
+                    self.i["task"] = {"title": title, "step": "", "progress": None, "pct": 4, "error": "", "done": False,
                                       "started_ms": int(time.time() * 1000), "toast": False,
                                       "retry": None, "next": None, "action": _text(asked.get("action")),
                                       "signer": _text(asked.get("signer")),
@@ -2507,6 +2630,8 @@ class App:
             for e in entries:
                 apps[e.bundle_id] = state
                 if state == "busy":
+                    if t.get("current") != e.bundle_id:
+                        t["pct"] = 0    # the next app's fill starts again
                     t["current"] = e.bundle_id
                     t["app_started_ms"] = int(time.time() * 1000)
                     t.setdefault("busy_since", {})[e.bundle_id] = time.monotonic()
@@ -3291,14 +3416,33 @@ class App:
 
     # --- Apple ID: App IDs, certificates ---------------------------------------------------------
 
-    def check_self_update(self):
-        """The newer build the branch BariStore updates from holds, if any:
-        Apps › Updates shows BariStore then, with that version and the
-        one it has (E21)."""
+    def check_self_update(self, shown=False):
+        """The newer build the branch BariStore updates from holds, if any,
+        into the one self-update state the page draws. `shown`: the user
+        tapped Setting's row, so checking, latest and a failure show there;
+        the page's own checks (entering Apps, pulling it down) only ever
+        bring a newer build to notice, as before."""
         from . import update
-        newer = update.newer_available()
+        if shown:
+            with self.lock:
+                self.i["self"].update(state="checking", message="", kind="")
+        try:
+            newer = update.newer_available()
+        except Exception as e:
+            if shown:
+                with self.lock:
+                    self.i["self"].update(state="error", kind="check", message=said(e))
+            raise
         with self.lock:
-            self.i["self_update"] = newer
+            self_state = self.i["self"]
+            if newer:
+                self_state.update(state="available", version=newer, message="", kind="")
+            elif shown:
+                self_state.update(state="latest", version="", message="", kind="")
+            else:
+                self_state["version"] = ""
+                if self_state["state"] not in ("latest", "updated"):
+                    self_state.update(state="unknown", message="", kind="")
 
     def load_app_ids(self):
         """The team's App IDs for Apps: each one's app, expiry, and how
@@ -3874,12 +4018,26 @@ class App:
         the store starts again into it at the same address (the page reloads
         by itself)."""
         from . import update
-        version = update.download_and_replace(self.step, self.progress)
+        with self.lock:
+            self.i["self"].update(state="updating", message="", kind="")
+        try:
+            version = update.download_and_replace(self.step, self.progress)
+        except (Cancelled, gsa.Cancelled):
+            with self.lock:
+                self_state = self.i["self"]
+                self_state.update(state="available" if self_state["version"] else "unknown",
+                                  message="", kind="")
+            raise
+        except Exception as e:
+            with self.lock:
+                self.i["self"].update(state="error", kind="update", message=said(e))
+            raise
         if version is None:
+            with self.lock:
+                self.i["self"].update(state="latest", version="", message="", kind="")
             return "Already up to date."
         with self.lock:
-            self.i["updated"] = version
-            self.i["self_update"] = None
+            self.i["self"].update(state="updated", version=version, message="", kind="")
 
         def restart():
             time.sleep(1.5)     # time for the page to see the task's end

@@ -24,58 +24,65 @@ function accountCard() {
 const THEMES = { system: "System", light: "Light", dark: "Dark" };
 /** Setting's check-for-updates row (owner, 2026-12-24): tapping the row only checks
  *  again; a newer build shows an Update pill at its right, and only that pill installs.
- *  Pulling Setting down checks too. Progress shows in the row itself. */
-let selfCheck = null;   // {state: "checking" | "updating" | "latest" | "done" | "error", message}
+ *  Pulling Setting down checks too. Progress shows in the row itself. The state is
+ *  BariStore's alone (`S.self`, app.py; ucoooa, 2026-12-27): the page only draws it.
+ *  `selfAsked` covers the tap's own instant, before BariStore's state comes back,
+ *  as the other asked flags do; it is never a second state. */
+let selfAsked = "";   // "checking" | "updating", only until BariStore's state says so
 async function checkSelf() {
-  if (selfCheck?.state === "checking") return;
+  if (selfAsked || ["checking", "updating"].includes(S.self?.state)) return;
   haptic();
-  selfCheck = { state: "checking" };
+  selfAsked = "checking";
   render();
-  const r = await act("check_self_update");
-  selfCheck = r.ok ? (S.self_update ? null : { state: "latest" }) : { state: "error", message: r.message };
-  if (selfCheck?.state === "latest") toast(t("Already up to date"));
+  const r = await act("check_self_update", { show: true });
+  selfAsked = "";
+  if (r.ok && S.self?.state === "latest") toast(t("Already up to date"));
   render();
 }
 async function updateSelf() {
-  if (selfCheck?.state === "updating") return;
+  if (selfAsked || S.self?.state === "updating") return;
   haptic();
   // At once, in the row: the tap used to change nothing until the restart
   // (owner, 2026-12-24), the task's first poll coming after the download.
-  selfCheck = { state: "updating" };
+  selfAsked = "updating";
   render();
   const r = await act("update");
   if (!r.ok) {
-    // Busy with another task is not a failed update (ucoooa, 2026-12-27).
-    selfCheck = /busy/i.test(r.message || "") ? null
-      : { state: "error", kind: "update", message: r.message };
+    // Busy with another task is not a failed update (ucoooa, 2026-12-27):
+    // BariStore's state never moved, so the row goes back as it was.
+    selfAsked = "";
     toast(r.message, true);
     render();
   }
 }
 function selfUpdateRow() {
-  const task = S?.task;
+  const self = S.self || { state: "unknown", version: "" };
   const icon = sq("refresh");
   const title = `<span class="grow t ell selftitle">${t("Check for updates")}</span>`;
-  if ((task && task.action === "update" && !task.done) || selfCheck?.state === "updating") {
-    const pct = task && task.action === "update" ? taskPct(task) : null;
+  // BariStore's state has caught up with the tap (or the update ended):
+  // the asked flag's work is done.
+  if (selfAsked === "updating" && (self.state === "updating" || ["error", "latest", "updated"].includes(self.state)
+      || (S.task?.done && S.task.action === "update"))) selfAsked = "";
+  if (self.state === "updating" || selfAsked === "updating") {
+    const pct = S.task?.action === "update" && !S.task.done ? S.task.pct : 0;
     return `<button class="li tap" disabled>${icon}
       <span class="grow t ell">${t("Updating BariStore")}</span><span class="get upd busy"><span class="fillbar" style="width:${pct || 0}%"></span><span class="capspin"></span></span></button>`;
   }
-  if (selfCheck?.state === "checking")
+  if (self.state === "checking" || selfAsked === "checking")
     return `<button class="li tap" disabled>${icon}${title}<span class="val selfval selfupdline"><span class="capspin"></span><span>${t("Checking…")}</span></span></button>`;
   const updBtn = `<button class="get upd" onclick="event.stopPropagation();updateSelf()">${t("Update")}</button>`;
-  const newTitle = S.self_update ? `<span class="grow t ell selfnewtitle">${t("New version found: {0}", ver(S.self_update))}</span>` : "";
-  if (selfCheck?.state === "error" && selfCheck.kind === "update")
+  const newTitle = self.version ? `<span class="grow t ell selfnewtitle">${t("New version found: {0}", ver(self.version))}</span>` : "";
+  if (self.state === "error" && self.kind === "update")
     return `<div class="li tap" onclick="checkSelf()">${icon}<span class="grow t ell selfbadtitle">${t("Update failed")}</span>
       <button class="get selfretry" onclick="event.stopPropagation();updateSelf()">${t("Try again")}</button></div>`;
-  if (selfCheck?.state === "error" && S.self_update)
+  if (self.state === "error" && self.version)
     return `<div class="li tap selfnew" onclick="checkSelf()">${icon}${newTitle}${updBtn}</div>`;
-  if (selfCheck?.state === "error")
-    return `<div class="li tap" onclick="checkSelf()">${icon}<span class="grow t ell selfbadtitle">${esc(tr(selfCheck.message || ""))}</span>
+  if (self.state === "error")
+    return `<div class="li tap" onclick="checkSelf()">${icon}<span class="grow t ell selfbadtitle">${esc(tr(self.message || ""))}</span>
       <button class="get selfretry" onclick="event.stopPropagation();checkSelf()">${t("Try again")}</button></div>`;
-  if (S.self_update)
+  if (self.state === "available")
     return `<div class="li tap selfnew" onclick="checkSelf()">${icon}${newTitle}${updBtn}</div>`;
-  if (selfCheck?.state === "latest" || selfCheck?.state === "done")
+  if (self.state === "latest" || self.state === "updated")
     return `<button class="li tap" onclick="checkSelf()">${icon}${title}
       <span class="val selfval goodval">${t("Up to date")}</span></button>`;
   return `<button class="li tap" onclick="checkSelf()">${icon}${title}</button>`;

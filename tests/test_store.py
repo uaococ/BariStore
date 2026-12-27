@@ -2514,10 +2514,10 @@ class SelfUpdate(unittest.TestCase):
         saved = update.published
         self.addCleanup(setattr, update, "published", saved)
         a = app_mod.App()
-        for published, shown in (("99.0.0", "99.0.0"), (update.VERSION, None), ("0.1.0", None)):
+        for published, shown in (("99.0.0", "99.0.0"), (update.VERSION, ""), ("0.1.0", "")):
             update.published = lambda: published
             a.check_self_update()
-            self.assertEqual(a.snapshot()["self_update"], shown)
+            self.assertEqual(a.snapshot()["self"]["version"], shown)
 
     def test_version_ordering(self):
         # ucoooa, 2026-12-25: official three parts plus this fork's
@@ -2543,21 +2543,22 @@ class SelfUpdate(unittest.TestCase):
 
     def test_the_update_pill_moves_with_the_download(self):
         # ucoooa, 2026-12-25: Setting's update pill sat at 8% until success.
-        # update.py reports the download's real percent, but taskPct's install
-        # stages never matched "Downloading BariStore …" and pinned it at 8.
-        # The update task has its own rule now: download 8-90 by the real
-        # percent, unpacking/replacing 95; the install stages are untouched.
+        # The backend reports the whole progress now (ucoooa, 2026-12-27):
+        # the download owns 8-90 by its real percent, unpacking/replacing
+        # sits at 95, and the page holds no guessing table.
+        pct = app_mod.overall_pct
+        self.assertEqual([pct("update", "Downloading BariStore 9.9", p) for p in (0, 50, 100)],
+                         [8, 49, 90])
+        self.assertEqual(pct("update", "Installing BariStore 9.9", None, 90), 95)
+        self.assertEqual(pct("update", "Asking for the newest build", None), 4)
+        # An app install's download still owns 8-50, as before.
+        self.assertEqual([pct("install", "Downloading 5 of 10 MB", p) for p in (0, 50, 100)],
+                         [8, 29, 50])
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "baristore", "page", "dialogs.js"), encoding="utf-8") as f:
             dialogs = f.read()
-        pct = dialogs[dialogs.index("function taskPct"):dialogs.index("const taskKey")]
-        self.assertIn('if (task.action === "update")', pct)
-        self.assertIn('step.startsWith("Downloading BariStore")) raw = inStage(8, 90)', pct)
-        self.assertIn('step.startsWith("Installing BariStore")) raw = 95', pct)
-        # 0/50/100 downloaded read 8/49/90, only ever forward.
-        self.assertEqual([round(8 + (90 - 8) * p / 100) for p in (0, 50, 100)], [8, 49, 90])
-        # An app install's download still owns 8-50, as before.
-        self.assertIn(r"if (/^Downloading .* of .* MB|^Downloaded /.test(step)) raw = inStage(8, 50);", pct)
+        self.assertNotIn("function taskPct", dialogs)
+        self.assertNotIn("pctSeen", dialogs)
         with open(os.path.join(root, "baristore", "update.py"), encoding="utf-8") as f:
             source = f.read()
         # The unpack/replace step is reported, after the download and before
@@ -2570,8 +2571,8 @@ class SelfUpdate(unittest.TestCase):
     def test_quick_refresh_reports_four_even_stages(self):
         # ucoooa, 2026-12-25: the refresh pill's fill was a clock creep to
         # 92, saying nothing about where it waited. The backend reports
-        # four even stages now (25/50/75/100) and the page uses them as
-        # they are; no time formula remains.
+        # four even stages (25/50/75/100) and they are the whole progress
+        # as they are; no time formula remains anywhere.
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "baristore", "app.py"), encoding="utf-8") as f:
             app = f.read()
@@ -2579,17 +2580,21 @@ class SelfUpdate(unittest.TestCase):
         self.assertIn("lambda text: self.progress(text, 50)", app)
         self.assertIn("lambda text: self.progress(text, 75)", app)
         self.assertIn('self.progress("Installing the new profiles", 100)', app)
-        with open(os.path.join(root, "baristore", "page", "dialogs.js"), encoding="utf-8") as f:
-            dialogs = f.read()
-        pct = dialogs[dialogs.index("function taskPct"):dialogs.index("const taskKey")]
-        self.assertNotIn("app_started_ms", pct)
-        self.assertNotIn("Date.now()", pct)
-        self.assertIn("raw = p;", pct)
+        pct = app_mod.overall_pct
+        stages = [("Checking the certificate, App IDs and apps", 25),
+                  ("Getting 2 new profiles", 50),
+                  ("Installing the new profiles", 75),
+                  ("Installing the new profiles", 100)]
+        seen, got = 0, []
+        for step, p in stages:
+            seen = pct("refresh_all", step, p, seen)
+            got.append(seen)
+        self.assertEqual(got, [25, 50, 75, 99])   # capped under 100 while running
 
     def test_the_update_pill_shows_no_percent(self):
         # ucoooa, 2026-12-25: like the App page's busy pill, the self-update
         # pill is the fill and the spinner only, no percent text. The fill
-        # still follows taskPct (the test above); only the number is gone.
+        # still follows the backend's pct (the test above); only the number is gone.
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "baristore", "page", "setting.js"), encoding="utf-8") as f:
             options = f.read()
@@ -2600,6 +2605,125 @@ class SelfUpdate(unittest.TestCase):
         self.assertNotIn("selfprog", row)
         with open(os.path.join(root, "baristore", "page", "base.css"), encoding="utf-8") as f:
             self.assertNotIn("selfprog", f.read())
+
+
+class TaskPresentation(unittest.TestCase):
+    """Item 30 (ucoooa, 2026-12-27): how a task shows, its whole progress
+    and BariStore's own update state are the backend's alone."""
+
+    def test_presentation_is_one_decision(self):
+        show = app_mod.presentation
+        for action in ("refresh", "refresh_all", "install", "install_local", "update_app",
+                       "lc_install", "lc_install_local", "update"):
+            self.assertEqual(show({"done": False, "action": action}), "place", action)
+        for action in ("login", "delete", "jit", "modules", "ipa_fetch", ""):
+            self.assertEqual(show({"done": False, "action": action}), "capsule", action)
+        self.assertEqual(show({"done": False, "action": "pair"}), "pairing")
+        self.assertEqual(show({"done": False, "action": "modules"}, pairing_waiting=True), "pairing")
+        self.assertEqual(show({"done": True, "toast": True}), "toast")
+        self.assertEqual(show({"done": True, "toast": False}), "square")
+        self.assertEqual(show({"done": True, "toast": True, "silent": True}), "dismiss")
+        self.assertEqual(show(None), "")
+
+    def test_overall_pct_stages_and_only_forward(self):
+        pct = app_mod.overall_pct
+        walk = [("Connecting", None), ("Downloading 5 of 10 MB", 0),
+                ("Downloading 5 of 10 MB", 100), ("Reading the app", 50),
+                ("Signing 1 of 2", 50), ("Packing the app", None),
+                ("Sending 50%", 50), ("Preparing installation", None),
+                ("Installing 50%", 50), ("Checking installation", None)]
+        seen, got = 0, []
+        for step, p in walk:
+            seen = pct("install", step, p, seen)
+            got.append(seen)
+        self.assertEqual(got, [5, 8, 50, 55, 66, 74, 82, 90, 94, 97])
+        # A stage reporting less never takes the fill back.
+        self.assertEqual(pct("install", "Downloading 5 of 10 MB", 0, 50), 50)
+        self.assertEqual(pct("install", "Something else", None, 0), 4)
+        self.assertEqual(pct("install", "Something else", 50, 0), 52)
+
+    def test_short_step(self):
+        short = app_mod.short_step
+        self.assertEqual(short("Downloading 5 of 10 MB"), "Downloading the IPA")
+        self.assertEqual(short("Signing 2 of 5"), "Signing")
+        self.assertEqual(short("Sending 50%"), "Sending")
+        self.assertEqual(short("Checking the certificate"), "Checking…")
+        self.assertEqual(short("Opening LiveContainer"), "Opening LiveContainer")
+        self.assertEqual(short(""), "Working…")
+
+    def test_snapshot_carries_show_pct_short_pip(self):
+        a = app_mod.App()
+        with a.lock:
+            a.i["task"] = {"title": "Installing X", "step": "Signing 1 of 2", "progress": 50,
+                           "pct": 66, "error": "", "done": False, "action": "install",
+                           "toast": False}
+        task = a.snapshot()["task"]
+        self.assertEqual((task["show"], task["pct"], task["short"], task["pip"]),
+                         ("place", 66, "Signing", ""))
+        with a.lock:
+            a.i["task"].update(action="pair", step="Waiting for Settings")
+        task = a.snapshot()["task"]
+        self.assertEqual((task["show"], task["pip"]), ("pairing", "pair"))
+
+    def test_self_update_state_one_place(self):
+        from baristore import update
+        saved = update.published
+        self.addCleanup(setattr, update, "published", saved)
+        a = app_mod.App()
+        self.assertEqual(a.snapshot()["self"]["state"], "unknown")
+        # The page's own check brings only a newer build to notice.
+        update.published = lambda: update.VERSION
+        a.check_self_update()
+        self.assertEqual(a.snapshot()["self"]["state"], "unknown")
+        update.published = lambda: "99.0.0"
+        a.check_self_update()
+        self.assertEqual(a.snapshot()["self"],
+                         {"state": "available", "version": "99.0.0", "message": "", "kind": ""})
+        # A tapped check says latest, and a failure, in the row.
+        update.published = lambda: update.VERSION
+        a.check_self_update(shown=True)
+        self.assertEqual(a.snapshot()["self"]["state"], "latest")
+        def boom():
+            raise RuntimeError("GitHub could not be reached.")
+        update.published = boom
+        with self.assertRaises(RuntimeError):
+            a.check_self_update(shown=True)
+        state = a.snapshot()["self"]
+        self.assertEqual((state["state"], state["kind"]), ("error", "check"))
+        # The page's own failing check leaves the state as it was.
+        with self.assertRaises(RuntimeError):
+            a.check_self_update()
+        self.assertEqual(a.snapshot()["self"], state)
+
+    def test_self_update_task_states(self):
+        from baristore import update
+        saved = update.download_and_replace
+        self.addCleanup(setattr, update, "download_and_replace", saved)
+        a = app_mod.App()
+        with a.lock:
+            a.i["self"].update(state="available", version="99.0.0")
+        update.download_and_replace = lambda step, progress=None: "99.0.0"
+        a.on_updated = lambda: None
+        self.assertEqual(a.update(), "Updated to 99.0.0.")
+        self.assertEqual(a.snapshot()["self"],
+                         {"state": "updated", "version": "99.0.0", "message": "", "kind": ""})
+        def fail(step, progress=None):
+            raise RuntimeError("BariStore could not be downloaded.")
+        update.download_and_replace = fail
+        with self.assertRaises(RuntimeError):
+            a.update()
+        state = a.snapshot()["self"]
+        self.assertEqual((state["state"], state["kind"]), ("error", "update"))
+        # Cancel is no failure: back to the newer build waiting.
+        def cancel(step, progress=None):
+            raise app_mod.Cancelled()
+        update.download_and_replace = cancel
+        with self.assertRaises(app_mod.Cancelled):
+            a.update()
+        self.assertEqual(a.snapshot()["self"]["state"], "available")
+        update.download_and_replace = lambda step, progress=None: None
+        self.assertEqual(a.update(), "Already up to date.")
+        self.assertEqual(a.snapshot()["self"]["state"], "latest")
 
 
 class ReadJson(unittest.TestCase):
@@ -2918,7 +3042,7 @@ class PageScripts(unittest.TestCase):
                 with open(os.path.join(root, "page", name)) as f:
                     page[name] = f.read()
         self.assertNotIn("COLOURS", "".join(page.values()))
-        self.assertIn('b.dataset.t === "setting" && S.self_update', page["nav.js"])
+        self.assertIn('b.dataset.t === "setting" && S.self?.version', page["nav.js"])
         self.assertNotIn("self_update ? 1", page["mine.js"])
         # The check row itself has no fill; the self-update progress
         # in the same file legitimately uses one.
@@ -2993,8 +3117,9 @@ class PageScripts(unittest.TestCase):
         self.assertIn(".foot.verfoot { text-align: center;", page["base.css"])
         self.assertIn('t("Check for updates")', page["setting.js"])
         self.assertNotIn('t("Update BariStore")', page["setting.js"])
-        self.assertIn('"update"]', page["dialogs.js"])                  # IN_PLACE: no capsule
-        self.assertIn('task.action === "update"', page["dialogs.js"])   # its end in the row
+        self.assertNotIn("IN_PLACE", page["dialogs.js"])                # presentation is the backend's
+        self.assertIn('task?.show === "capsule"', page["dialogs.js"])
+        self.assertIn("S.self", page["setting.js"])                     # its end in the row, from the backend
         self.assertIn(".refreshall { flex: none; background: none; border: none; padding: 6px 0 6px 12px; color: var(--muted);",
                       page["base.css"])
         self.assertIn("const byName = (a, b) => a.name.localeCompare(b.name);",
@@ -3022,7 +3147,7 @@ class PageScripts(unittest.TestCase):
                 page[name] = f.read()
         self.assertIn('t("Up to date")', page["setting.js"])
         self.assertIn('toast(t("Already up to date"))', page["setting.js"])  # no version in the toast
-        self.assertIn('t("New version found: {0}", ver(S.self_update))', page["setting.js"])  # .33 wording
+        self.assertIn('t("New version found: {0}", ver(self.version))', page["setting.js"])  # .33 wording
         self.assertNotIn("Reset BariStore", page["setting.js"])
         self.assertNotIn("Quit BariStore", page["setting.js"])
         self.assertNotIn("confirmReset", page["setting.js"])

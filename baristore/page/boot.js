@@ -39,9 +39,6 @@ async function poll() {
     if (s.app_name) APP = s.app_name;
     if (!LANG_LOADED) await loadLanguage();
     const was = before?.task;
-    if (selfCheck?.state === "updating" && s.task?.done && s.task.action === "update")
-      selfCheck = /cancel/i.test(s.task.error || "") ? null
-        : s.task.error ? { state: "error", kind: "update", message: s.task.error } : selfCheck;
     if (s.task?.done && ["revoke_certificate", "import_certificate"].includes(s.task.action)
         && !(was?.done && was.started_ms === s.task.started_ms) && cur().kind === "certs")
       OPEN.certs(cur());
@@ -74,7 +71,7 @@ function stopped(on) {
   let el = $("#stopped");
   if (!on) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement("div"); el.id = "stopped"; document.body.appendChild(el); }
-  const long = failures > 15, updated = S?.updated;
+  const long = failures > 15, updated = S?.self?.state === "updated" ? S.self.version : "";
   if (long) stopPip();
   const key = long ? "long" : updated ? "updated" : "short";
   if (el.dataset.key === key) return;
@@ -191,7 +188,7 @@ function readLast() {
       const elapsed = elapsedTime(S.task.started_ms);
       if (timer && timer.textContent !== elapsed) timer.textContent = elapsed;
     }
-    if (active && IN_PLACE.has(S.task.action) && !document.hidden) render();   // a fill creeping
+    if (active && S.task.show === "place" && !document.hidden) render();   // a fill creeping
     if (S || failures || closed) poll();
     setTimeout(tick, active && !document.hidden && !S.task.wait && !failures ? 300 : 900);
   }

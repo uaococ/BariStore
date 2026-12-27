@@ -182,6 +182,12 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
 - **One task at a time**, on a thread named "task" (`App.spawn`); a Shortcut's command takes the running store's
   page only while it is in front (`main.task_store`), else does the task itself. A command run by a Shortcut
   reports progress to Execute Long Command once a second (`main.Progress`).
+- **How a task shows is the backend's alone** (ucoooa, 2026-12-27): `app.presentation` decides
+  place/capsule/pairing/toast/square/dismiss, `app.overall_pct` the whole progress a fill shows,
+  `app.short_step` the step in few words, and BariStore's own update state lives in one backend
+  dict (`self`: unknown/checking/latest/available/updating/updated/error); the page only draws
+  them, its asked flags covering a tap's instant alone. A task that leaves its page shows
+  nowhere else (no capsule for it).
 - **Every task has Cancel** (item 23): cooperative, at the next step (`App.check_cancel` in `step` and
   `progress`); the install itself is not cut (`uncancellable`); a question asked after Cancel answers None.
 - **Refresh** never changes an app's version (issue 56, S23): the quick refresh renews profiles only; an app
