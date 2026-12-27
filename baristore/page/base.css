@@ -246,6 +246,7 @@ h1.ptitle { margin-inline: 20px; padding: 2px 0 6px; }
 .sq-warn svg.i { transform: scale(0.91); stroke-width: 1.54; }
 .sq-trash svg.i { transform: scale(1.01); stroke-width: 1.39; }
 .sq-server svg.i { transform: scale(0.98); stroke-width: 1.43; }
+.sq-person svg.i { transform: scale(1.08); stroke-width: 1.3; }
 .sq-cpu svg.i { transform: scale(0.85); stroke-width: 1.65; }
 .sq-wifi svg.i { transform: scale(1.15); stroke-width: 1.22; }
 .sq-moon svg.i { transform: scale(1.01); stroke-width: 1.39; }

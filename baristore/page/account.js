@@ -38,16 +38,49 @@ function anisetteRow() {
     esc(chosen ? chosen.replace(/^https?:\/\//, "") : t("Automatic")));
 }
 function confirmSignOut(id) {
-  closeSwipe();
   ask({ title: "Sign out?", message: "BariStore forgets this Apple ID session. Installed apps stay.", ok: "Sign out", danger: true,
     run: () => actShown("sign_out", { id }) });
 }
-function signInAgain(id) { closeSwipe(); actShown("reauthenticate", { id }); }
+function signInAgain(id) { actShown("reauthenticate", { id }); }
+/** A held account row (ucoooa, 2026-12-27): its menu above the row, Sign in again and Sign out;
+ *  a plain tap still switches which account signs what is installed next. */
+let acctHold = null, acctHoldTimer = 0;
+function openAccountMenu(row) {
+  haptic();
+  openDropMenu(row, row.dataset.email, [
+    { name: t("Sign in again"), icon: "refresh", run: () => signInAgain(row.dataset.id) },
+    { name: t("Sign out"), icon: "x", run: () => confirmSignOut(row.dataset.id) },
+  ], true);
+}
+document.addEventListener("pointerdown", (e) => {
+  const row = e.target.closest?.(".acctrow");
+  if (!row) return;
+  acctHold = { row, x: e.clientX, y: e.clientY, fired: false };
+  clearTimeout(acctHoldTimer);
+  acctHoldTimer = setTimeout(() => { if (acctHold?.row === row) { acctHold.fired = true; letGo(true); openAccountMenu(row); } }, 300);
+}, { passive: true });
+document.addEventListener("pointermove", (e) => {
+  if (acctHold && !acctHold.fired && Math.hypot(e.clientX - acctHold.x, e.clientY - acctHold.y) > 10) { clearTimeout(acctHoldTimer); acctHold = null; }
+}, { passive: true });
+document.addEventListener("pointercancel", () => { clearTimeout(acctHoldTimer); acctHold = null; }, { passive: true });
+document.addEventListener("click", (e) => {
+  const row = e.target.closest?.(".acctrow");
+  if (!row) return;
+  const fired = acctHold?.fired;
+  clearTimeout(acctHoldTimer); acctHold = null;
+  if (fired) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+document.addEventListener("contextmenu", (e) => {
+  const row = e.target.closest?.(".acctrow");
+  if (!row) return;
+  e.preventDefault();
+  if (!dropMenu) openAccountMenu(row);
+});
 /** Setting › Apple ID (ucoooa, 2026-12-27: several Apple IDs, each in
  *  accounts/<id>/): one large card per account, four rows -- the account by
- *  email with its app count (a tap switches which signs what is installed
- *  next, no mark on the one in use; swiped toward its start, Sign in again
- *  and Sign out for that account), then its App IDs, its Apple
+ *  email with its app count and a person icon in line with the rows below
+ *  (a tap switches which signs what is installed next, no mark on the one
+ *  in use; held, Sign in again and Sign out above the row), then its App IDs, its Apple
  *  certificates and the Anisette server; opening a row of another account
  *  switches to it first. The + at the top right is Add account, the sign-in form. Both
  *  fields are type text with the email keyboard, the password masked by
@@ -63,9 +96,8 @@ async function openAccount(id, kind) {
 VIEWS.account = (p) => {
   const st = S.setup, known = S.accounts || [], busy = signingIn || (S.task?.action === "login" && !S.task.done);
   if (st.signed_in && !p.adding) {
-    const card = (a) => `<div class="card ics" style="margin-top:16px"><div class="swipe${openSwipe === a.id ? " open" : ""}" data-key="acct:${esc(a.id)}" data-url="${esc(a.id)}" style="--aw:176px">
-      <div class="rowacts"><button class="off" tabindex="-1" aria-label="${t("Sign in again")}" onclick="signInAgain('${esc(a.id)}')"><span>${t("Sign in again")}</span></button><button class="del" tabindex="-1" aria-label="${t("Sign out")}" onclick="confirmSignOut('${esc(a.id)}')"><span>${t("Sign out")}</span></button></div>
-      <button class="li tap slide" onclick="switchAccount('${esc(a.id)}')"><div class="grow"><div class="ell b" dir="auto">${esc(a.email)}</div><div class="muted small ell" dir="auto">${plural(a.apps, "app")}</div></div></button></div>
+    const card = (a) => `<div class="card ics" style="margin-top:16px">
+      <button class="li tap acctrow" data-id="${esc(a.id)}" data-email="${esc(a.email)}" onclick="switchAccount('${esc(a.id)}')">${sq("person")}<div class="grow"><div class="ell b" dir="auto">${esc(a.email)}</div><div class="muted small ell" dir="auto">${plural(a.apps, "app")}</div></div></button>
       ${navRow(`openAccount('${esc(a.id)}','appids')`, sq("idc"), t("App IDs"),
         a.used && S.app_ids?.list && S.app_ids.free ? t("{0} of {1} left", S.app_ids.left, S.app_ids.max) : "")}${navRow(`openAccount('${esc(a.id)}','certs')`, sq("cert"), t("Apple certificates"))}${anisetteRow()}</div>`;
     const plus = `<button class="circ addplus" onclick="push({kind:'account', adding:true})" aria-label="${t("Add account")}">${ic("plus")}</button>`;

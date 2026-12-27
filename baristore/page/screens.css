@@ -76,7 +76,7 @@
 /* App rows all share one separator (owner, 2026-12-24: the certificate
    shelf's line looked shorter than the Apple ID shelf's): no thin-row
    exception, every .card.apps line starts under the app name. */
-.mine { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.mine, .acctrow { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
 /* ---------------------------------------------------------------- options */
 .acct { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; text-align: start; }

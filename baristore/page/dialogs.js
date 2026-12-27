@@ -250,11 +250,12 @@ function questionHtml(q) {
     <div class="acts col">${buttons}</div></div>`;
 }
 function answer(id, value) { act("answer", { id, value }); }
-/** A menu dropped under the button that opened it, as iOS drops one from a + (owner, 2026-12-24): no dim
- *  behind it, a tap outside closes it, each row an icon then its name. `items`: {name, icon, run}. */
-function openDropMenu(button, label, items) {
+/** A menu dropped under the button that opened it, as iOS drops one from a + (owner, 2026-12-24), or
+ *  above it (`above`, an account row held, ucoooa, 2026-12-27): no dim behind it, a tap outside closes
+ *  it, each row an icon then its name. `items`: {name, icon, run}. */
+function openDropMenu(button, label, items, above = false) {
   const r = button.getBoundingClientRect();
-  dropMenu = { label, items, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
+  dropMenu = { label, items, above, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
   renderOverlay();
 }
 function closeDropMenu() { dropMenu = null; renderOverlay(); }
@@ -266,7 +267,7 @@ function dropMenuDo(i) {
 function dropMenuHtml() {
   const { items, rect: r } = dropMenu, width = 200;
   const left = Math.min(Math.max(12, r.left + r.width - width), innerWidth - width - 12);
-  const top = r.top + r.height + 8;
+  const top = dropMenu.above ? Math.max(12, r.top - items.length * 52 - 8) : r.top + r.height + 8;
   return `<div class="dropmenu" style="left:${left}px;top:${top}px">${items.map((x, i) =>
     `<button onclick="dropMenuDo(${i})">${ic(x.icon)}<span class="ell">${esc(x.name)}</span></button>`).join("")}</div>`;
 }
