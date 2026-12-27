@@ -180,7 +180,7 @@ h1.ptitle { margin-inline: 20px; padding: 2px 0 6px; }
 .card > .swipe:first-child { border-radius: 20px 20px 0 0; }
 .card > .swipe:last-child { border-radius: 0 0 20px 20px; }
 .card > .swipe:only-child { border-radius: 20px; }
-.swipe + .swipe::before { content: ""; position: absolute; z-index: 2; top: 0; inset-inline-start: var(--sep, 16px); inset-inline-end: 20px; height: calc(2px / 3); background: var(--line); opacity: .5; }
+.swipe + .swipe::before, .card > .swipe + .li::before { content: ""; position: absolute; z-index: 2; top: 0; inset-inline-start: var(--sep, 16px); inset-inline-end: 20px; height: calc(2px / 3); background: var(--line); opacity: .5; }
 .swipe > .slide { position: relative; z-index: 1; height: 100%; background: var(--card); touch-action: pan-y; transition: translate .3s var(--ease), background-color .2s; }
 .swipe.open > .slide { translate: calc(-1 * var(--aw)) 0; }
 .rowacts { position: absolute; inset: -1px 0; display: flex; justify-content: flex-end; visibility: hidden;

@@ -740,7 +740,7 @@ def action(app, r, web):
         if name == "pair":
             return started("Pairing", lambda a: a.pair())
         if name == "reauthenticate":
-            return started("Signing in", lambda a: a.reauthenticate(), retry={"action": name}, renew=False)
+            return started("Signing in", lambda a: a.reauthenticate(_s(r, "id") or None), retry={"action": name, "id": _s(r, "id")}, renew=False)
         if name == "login":
             email, password = _s(r, "email"), _s(r, "password")
             if not email or not password:

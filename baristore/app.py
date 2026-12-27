@@ -1486,7 +1486,9 @@ class App:
                 log("apple: saved session unusable: %s" % e)
                 raise TaskError("Couldn't check the saved sign-in (%s). Try again." % e)
 
-    def reauthenticate(self):
+    def reauthenticate(self, ident=None):
+        if ident:
+            self.use_account(ident)
         with self.lock:
             setup = self.i["setup"]
             email = setup["email"] if setup["signed_in"] else ""

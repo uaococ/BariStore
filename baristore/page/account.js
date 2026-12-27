@@ -37,31 +37,39 @@ function anisetteRow() {
   return navRow("push({kind:'anisette'})", sq("server"), t("Anisette server"),
     esc(chosen ? chosen.replace(/^https?:\/\//, "") : t("Automatic")));
 }
-function confirmSignOut() {
+function confirmSignOut(id) {
+  closeSwipe();
   ask({ title: "Sign out?", message: "BariStore forgets this Apple ID session. Installed apps stay.", ok: "Sign out", danger: true,
-    run: () => actShown("sign_out") });
+    run: () => actShown("sign_out", { id }) });
 }
+function signInAgain(id) { closeSwipe(); actShown("reauthenticate", { id }); }
 /** Setting › Apple ID (ucoooa, 2026-12-27: several Apple IDs, each in
- *  accounts/<id>/): the accounts in one card, the one in use checked, a tap
- *  switches which signs what is installed next (refresh switches by itself
- *  to the account that signed each app); Add account is the sign-in form;
- *  below, the account in use: its App IDs and certificates, sign in again
- *  and sign out. The Anisette server row is there either way. Both fields
- *  are type text with the email keyboard, the password masked by CSS
- *  instead of type password: the secure keyboard differs from the email
- *  one, and switching between two keyboards jumped the page and left the
- *  caret in the wrong place on the device (ucoooa, 2026-12-26). */
+ *  accounts/<id>/): one large card per account, four rows -- the account by
+ *  email with its app count (a tap switches which signs what is installed
+ *  next, no mark on the one in use; swiped toward its start, Sign in again
+ *  and Sign out for that account), then its App IDs, its Apple
+ *  certificates and the Anisette server; opening a row of another account
+ *  switches to it first. The + at the top right is Add account, the sign-in form. Both
+ *  fields are type text with the email keyboard, the password masked by
+ *  CSS instead of type password: the secure keyboard differs from the
+ *  email one, and switching between two keyboards jumped the page and
+ *  left the caret in the wrong place on the device (ucoooa, 2026-12-26). */
 function switchAccount(id) { actShown("use_account", { id }); }
+async function openAccount(id, kind) {
+  const a = (S.accounts || []).find((x) => x.id === id);
+  if (a && !a.used && !(await actShown("use_account", { id })).ok) return;
+  push({ kind });
+}
 VIEWS.account = (p) => {
   const st = S.setup, known = S.accounts || [], busy = signingIn || (S.task?.action === "login" && !S.task.done);
   if (st.signed_in && !p.adding) {
-    const row = (a) => `<button class="li tap" onclick="switchAccount('${esc(a.id)}')"><div class="grow"><div class="ell b" dir="auto">${esc(a.name || a.email)}</div><div class="muted small ell" dir="auto">${a.used ? t("Current account") + " · " : ""}${plural(a.apps, "app")}</div></div>${a.used ? ic("check", "check") : ""}</button>`;
-    return pageHtml(t("Apple ID"), `${lab(t("Accounts"))}<div class="card">${known.map(row).join("")}
-      <button class="li tap" onclick="push({kind:'account', adding:true})"><span class="grow t act">${t("Add account")}</span></button></div>
-    ${lab(t("Current account"))}<div class="card ics">${navRow("push({kind:'appids'})", sq("idc"), t("App IDs"),
-      S.app_ids?.list && S.app_ids.free ? t("{0} of {1} left", S.app_ids.left, S.app_ids.max) : "")}${navRow("push({kind:'certs'})", sq("cert"), t("Apple certificates"))}${anisetteRow()}</div>
-    <div class="card" style="margin-top:22px"><button class="li tap" onclick="actShown('reauthenticate')"><span class="grow t center">${t("Sign in again")}</span></button>
-      <button class="li tap danger" onclick="confirmSignOut()"><span class="grow t center">${t("Sign out")}</span></button></div>`);
+    const card = (a) => `<div class="card ics" style="margin-top:16px"><div class="swipe${openSwipe === a.id ? " open" : ""}" data-key="acct:${esc(a.id)}" data-url="${esc(a.id)}" style="--aw:176px">
+      <div class="rowacts"><button class="off" tabindex="-1" aria-label="${t("Sign in again")}" onclick="signInAgain('${esc(a.id)}')"><span>${t("Sign in again")}</span></button><button class="del" tabindex="-1" aria-label="${t("Sign out")}" onclick="confirmSignOut('${esc(a.id)}')"><span>${t("Sign out")}</span></button></div>
+      <button class="li tap slide" onclick="switchAccount('${esc(a.id)}')"><div class="grow"><div class="ell b" dir="auto">${esc(a.email)}</div><div class="muted small ell" dir="auto">${plural(a.apps, "app")}</div></div></button></div>
+      ${navRow(`openAccount('${esc(a.id)}','appids')`, sq("idc"), t("App IDs"),
+        a.used && S.app_ids?.list && S.app_ids.free ? t("{0} of {1} left", S.app_ids.left, S.app_ids.max) : "")}${navRow(`openAccount('${esc(a.id)}','certs')`, sq("cert"), t("Apple certificates"))}${anisetteRow()}</div>`;
+    const plus = `<button class="circ addplus" onclick="push({kind:'account', adding:true})" aria-label="${t("Add account")}">${ic("plus")}</button>`;
+    return pageHtml(t("Apple ID"), known.map(card).join(""), plus);
   }
   return pageHtml(t(p.adding ? "Add account" : "Apple ID"), `<p class="foot" style="padding-top:0">${t("Sign in with your Apple ID. A free one is enough.")}</p>
     ${st.devmode === false ? `<div class="notice">${t("Developer Mode is off: turn it on in {0} (the device restarts).", t("Settings › Privacy & Security › Developer Mode"))}</div>` : ""}
