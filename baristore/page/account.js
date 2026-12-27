@@ -114,7 +114,7 @@ VIEWS.account = (p) => {
   const st = S.setup, known = S.accounts || [], busy = signingIn || (S.task?.action === "login" && !S.task.done);
   if (known.length && !p.adding) {
     const card = (a) => `<div class="card ics" style="margin-top:16px">
-      <div class="li acctrow" data-id="${esc(a.id)}">${sq("person")}<span class="grow t ell b" dir="auto">${esc(a.email)}</span><span class="val acctval">${plural(a.apps, "app")}</span></div>
+      <div class="li tap acctrow" data-id="${esc(a.id)}">${sq("person")}<span class="grow t ell b" dir="auto">${esc(a.email)}</span></div>
       ${navRow(`push({kind:'appids',account:'${esc(a.id)}'})`, sq("idc"), t("App IDs"),
         appIdsLeft(a))}${navRow(`push({kind:'certs',account:'${esc(a.id)}'})`, sq("cert"), t("Apple certificates"))}${anisetteRow()}</div>`;
     const plus = `<button class="circ addplus" onclick="push({kind:'account', adding:true})" aria-label="${t("Add account")}">${ic("plus")}</button>`;

@@ -119,30 +119,36 @@ function mineResults(p) {
   // One card per Apple ID (ucoooa, 2026-12-27): the title is "Apple ID"
   // and the account's email, the card that account's apps alone, in the
   // accounts' own order; an app whose account is signed out keeps a card
-  // of its own after them, titled "Apple ID" alone.
+  // of its own after them, titled "Apple ID" alone. Each head's right
+  // says how many apps the card holds in all (ucoooa, 2026-12-27): the
+  // whole shelf's count, not the search's matches.
+  const appleAll = list.filter((i) => !i.signer && !i.options.keep_signature);
   const cards = [];
   for (const k of S.accounts || []) {
     const apps = apple.filter((i) => i.team === k.team);
-    if (apps.length) cards.push({ title: `${t("Apple ID")} · ${esc(k.email)}`, apps });
+    if (apps.length) cards.push({ title: `${t("Apple ID")} · ${esc(k.email)}`, apps,
+      total: appleAll.filter((i) => i.team === k.team).length });
   }
   for (const i of apple) {
     if ((S.accounts || []).some((k) => k.team === i.team)) continue;
     let card = cards.find((c) => c.team === i.team);
-    if (!card) cards.push(card = { title: t("Apple ID"), team: i.team, apps: [] });
+    if (!card) cards.push(card = { title: t("Apple ID"), team: i.team, apps: [],
+      total: appleAll.filter((x) => x.team === i.team).length });
     card.apps.push(i);
   }
   const other = q ? [] : S.other_apps || [];
   const row = (i) => `<div class="li tap" data-id="${esc(i.bundle_id)}">${mineRow(i)}</div>`;
-  const shelf = (title, apps) => apps.length
-    ? `<div class="sechead"><span class="ell">${title}</span></div>
+  const shelf = (title, apps, total) => apps.length
+    ? `<div class="sechead"><span class="ell">${title}</span><span class="seccount">${plural(total, "app")}</span></div>
        <div class="card apps mine">${batched(apps, p, row)}</div>` : "";
   const folders = q ? "" : moduleFolders();
   // No LiveContainer row of its own (owner, 2026-12-24): tapping its app
   // row in the Apple ID shelf opens its page; the long press keeps the menu.
   if (q && !shown.length)
     return `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps match.")}</div></div>`;
-  return `${cards.map((c) => shelf(c.title, c.apps)).join("")}
-    ${shelf(t("Certificate"), cert)}${shelf(t("Its own signature"), signed)}
+  return `${cards.map((c) => shelf(c.title, c.apps, c.total)).join("")}
+    ${shelf(t("Certificate"), cert, list.filter((i) => i.signer).length)}${shelf(t("Its own signature"), signed,
+      list.filter((i) => !i.signer && i.options.keep_signature).length)}
     ${folders ? `<div class="card apps mine" style="margin-top:12px">${folders}</div>` : ""}
     ${!list.length && !folders && !other.length ? `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps installed yet")}</div></div>` : ""}
     ${other.length ? otherApps(other, p.otherOpen) : ""}`;
@@ -427,7 +433,7 @@ function menuHtml(m) {
   let top = r.top + r.height + 8;
   if (top + height > room) top = Math.max(16, r.top - height - 8);
   const left = Math.min(Math.max(12, r.left + 8), innerWidth - 262);
-  const row = acct ? `${sq("person")}<span class="grow t ell b" dir="auto">${esc(acct.email)}</span><span class="val acctval">${plural(acct.apps, "app")}</span>` : mineRow(i);
+  const row = acct ? `${sq("person")}<span class="grow t ell b" dir="auto">${esc(acct.email)}</span>` : mineRow(i);
   return `<div class="lift li" inert style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;display:flex">${row}</div>
     <div class="menu" style="left:${left}px;top:${top}px">${items.map((x) => x === "gap" ? '<div class="gap"></div>'
       : `<button class="${x[0] === "delete" || x[0] === "signout" ? "bad" : ""}" onclick="menuDo('${x[0]}')">${esc(x[1])}${ic(x[2])}</button>`).join("")}</div>`;
