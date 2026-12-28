@@ -434,11 +434,12 @@ function menuHtml(m) {
   const room = innerHeight - 24;
   let top = r.top + r.height + 8;
   if (top + height > room) top = Math.max(16, r.top - height - 8);
-  const left = Math.min(Math.max(12, r.left + 8), innerWidth - 262);
+  const width = menuWidth(items.filter((x) => x !== "gap").map((x) => x[1]), MENU_FONT(16.5), 16 + 20 + 16 + 16);
+  const left = Math.min(Math.max(12, r.left + 8), innerWidth - width - 12);
   const row = acct ? `${sq("person")}<span class="grow t ell b" dir="auto">${esc(acct.email)}</span>` : mineRow(i);
   return `<div class="lift li" inert style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;display:flex">${row}</div>
-    <div class="menu" style="left:${left}px;top:${top}px">${items.map((x) => x === "gap" ? '<div class="gap"></div>'
-      : `<button class="${x[0] === "delete" || x[0] === "signout" ? "bad" : ""}" onclick="menuDo('${x[0]}')">${esc(x[1])}${ic(x[2])}</button>`).join("")}</div>`;
+    <div class="menu" style="left:${left}px;top:${top}px;width:${width}px">${items.map((x) => x === "gap" ? '<div class="gap"></div>'
+      : `<button class="${x[0] === "delete" || x[0] === "signout" ? "bad" : ""}" onclick="menuDo('${x[0]}')">${ic(x[2])}<span class="ell">${esc(x[1])}</span></button>`).join("")}</div>`;
 }
 function menuDo(what) {
   if (menu?.kind === "account") {

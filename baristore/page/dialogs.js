@@ -251,10 +251,21 @@ function questionHtml(q) {
     <div class="acts col">${buttons}</div></div>`;
 }
 function answer(id, value) { act("answer", { id, value }); }
+/** A menu's width fits its longest row (owner, 2026-12-28): the name measured in the menu's own
+ *  font, plus `chrome` (both paddings, the icon, and the 16 between icon and name), never wider
+ *  than the screen less a 12 margin each side. */
+const measureCv = document.createElement("canvas").getContext("2d");
+function menuWidth(names, font, chrome) {
+  measureCv.font = font;
+  const text = Math.max(0, ...names.map((n) => measureCv.measureText(n).width));
+  return Math.min(Math.ceil(text) + chrome, innerWidth - 24);
+}
+const MENU_FONT = (px) => `${px}px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif`;
 /** A menu dropped under the button that opened it, as iOS drops one from a + (owner, 2026-12-24):
  *  no dim behind it, a tap outside closes it, each row an icon then its name. `items`: {name, icon, run, danger}. */
-function openDropMenu(button, label, items, width = 200) {
+function openDropMenu(button, label, items) {
   const r = button.getBoundingClientRect();
+  const width = menuWidth(items.map((x) => x.name), MENU_FONT(17), 20 + 24 + 16 + 20);
   dropMenu = { label, items, width, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
   renderOverlay();
 }
