@@ -96,7 +96,7 @@ class Added(Profile):
         if fit:
             return Added(self.cert_der, self.key, fit[0].data)
         if self.other_platform or not self.covers(udid):
-            raise CertificateError("This certificate has no profile for this Apple TV. Add one in Setting › Certificates.")
+            raise CertificateError("This certificate has no profile for this Apple TV.")
         return self
 
     def until(self, main, ids):
@@ -232,7 +232,7 @@ def save(p12_data, password, profile, udid):
         raise CertificateError("The certificate has expired.")
     _fits(ent.plist, cert, ent.expires, udid)
     if ent.tv:
-        raise CertificateError("This profile is for an Apple TV. Add this device's first, then this one on the certificate's page.")
+        raise CertificateError("This profile is for an Apple TV. Add this device's first.")
     if not ent.team:
         raise CertificateError("The profile names no team.")
     folder = os.path.join(state.path(DIR), ent.serial)

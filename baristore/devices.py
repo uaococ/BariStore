@@ -279,7 +279,7 @@ def pair(app, mid, kind):
 
 
 def pair_tv(app):
-    app.step("Looking for an Apple TV")
+    app.step("Looking for an Apple TV. On it, open Settings › Remotes and Devices › Remote App and Devices and leave it open.")
     found = answering(TV_SERVICE, *around())
     if not found:
         raise DeviceError("No Apple TV is ready to pair. On it, open Settings › Remotes and Devices › Remote App and "
@@ -438,7 +438,7 @@ def refresh(app, d, only=""):
                 app.ensure_shared(job)
                 fetched = install.fetch_profiles(app.portal(job), job.team.id, mine, job.shared[0], app.step)
                 again = []
-                for e, r in zip(mine, install.install_profiles(lambda: job.session, fetched, app.step, job.team.id)):
+                for e, r in zip(mine, install.install_profiles(lambda: job.session, fetched, app.step, job.team.id, mine)):
                     if r[0] == "ok":
                         e.expires, e.cert_serial = r[1], r[2]
                         d.save_apps([e if x.bundle_id == e.bundle_id else x for x in d.apps()])

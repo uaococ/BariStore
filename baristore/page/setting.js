@@ -112,20 +112,11 @@ VIEWS.certificates = () => {
       ${(c.tv_profiles || []).map((x) => `<div class="li"><div class="grow"><div class="ell" dir="ltr">${esc(x.app_id)}</div>
         <div class="muted small ell" dir="auto">Apple TV · ${esc(x.name)} · ${esc(t("until {0}", dateText(x.expires, true)))}</div></div>
         <button class="get" data-serial="${esc(c.serial)}" data-id="${esc(x.app_id)}" onclick="removeTvProfile(this.dataset.serial, this.dataset.id)">${t("Remove")}</button></div>`).join("")}
-      <button class="li tap" data-serial="${esc(c.serial)}" onclick="addTvProfile(this.dataset.serial)"><span class="grow t">${t("Add an Apple TV profile")}</span>${chev()}</button>
       </div></div></div>`).join("");
   const plus = `<button class="circ addplus" onclick="push({kind:'certificate_add'})" aria-label="${t("Add a certificate")}">${ic("plus")}</button>`;
   return pageHtml(t("Certificates"), `${cards}
     ${foot(t("Sign apps with a certificate you have, beside or instead of an Apple ID. Install asks which signs."))}`, plus);
 };
-/** A tvOS profile kept with a certificate, for a module's Apple TV (issue 129). */
-function addTvProfile(serial) {
-  pickFile("", async (name, data) => {
-    const r = await act("tv_profile", { serial, profile: data });
-    toast(r.ok ? t("Profile for {0} added.", r.message) : r.message, !r.ok);
-    render();
-  });
-}
 function removeTvProfile(serial, appId) {
   ask({ title: t("Remove the profile for {0}?", appId),
     message: "Apps on an Apple TV cannot be signed with this certificate without one.",
@@ -234,7 +225,7 @@ function removePairing(kind) {
     } });
 }
 function importPairing(kind) {
-  pickFile("", async (name, data) => {
+  pickFile(".plist,.json,application/octet-stream", async (name, data) => {
     const r = await act("import_pairing", { kind, name, data });
     if (!r.ok) { toast(r.message, true); return; }
     toast(r.message);
@@ -409,7 +400,7 @@ VIEWS.certs = (p) => {
 /** Import: a .bscert or .p12 exported by BariStore on another device, and its password. Any file can be picked (iOS
  *  may not offer one whose kind it does not know): the store checks it. */
 function pickP12() {
-  pickFile("", (name, base64) => {
+  pickFile(".p12,.bscert,application/octet-stream", (name, base64) => {
     let password = "";
     ask({ title: t("Import a certificate"), ok: t("Import"),
       html: `<p class="ell b">${esc(name)}</p><p class="muted">${t("The password BariStore showed when it exported the file.")}</p>

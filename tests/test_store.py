@@ -877,6 +877,22 @@ class MainProfile(unittest.TestCase):
         e.options = install.Options()
         self.assertEqual(install.install_profiles(lambda: None, install.fetch_profiles(self.portal, self.TEAM, [e], sh, lambda s: None), lambda s: None, self.TEAM)[0][0], "full")
 
+    def test_refresh_shows_the_apps_own_profile_date(self):
+        # An extension's profile ending sooner does not hold the app back (issue 116),
+        # at the refresh itself as at renewed_elsewhere's check after it.
+        main = "com.a." + self.TEAM
+        e = install.Installed(bundle_id=main, team=self.TEAM, cert_serial=self.cert.serial,
+                              ids={self.MAIN: main, self.WIDGET: main + ".widget"})
+        apps = [portal.AppId("id-main", main, "A", {}, 1),
+                portal.AppId("id-widget", main + ".widget", "W", {}, 1)]
+        fetched = (self.cert, [apps], {"id-main": ((b"main", 2000000000), None),
+                                       "id-widget": ((b"widget", 1000000000), None)})
+        saved = services.install_profile
+        services.install_profile = lambda session, profile: None
+        self.addCleanup(setattr, services, "install_profile", saved)
+        out = install.install_profiles(lambda: None, fetched, lambda s: None, self.TEAM, [e])
+        self.assertEqual(out[0], ("ok", 2000000000, self.cert.serial))
+
     def test_expired_local_app_without_ipa(self):
         from unittest.mock import patch
         main = "com.a." + self.TEAM

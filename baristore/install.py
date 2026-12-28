@@ -774,12 +774,16 @@ def prepare_and_sign(ctx, holder, ipa_path, opts, status, progress):
     with ThreadPoolExecutor(min(len(own), 8)) as pool:
         answers = [f.result() for f in [pool.submit(profile_for, b) for b in own]]
     profiles = {}
-    expires = None
+    expires, soonest = None, None
     for b, (grouped, profile) in zip(own, answers):
         p = bundle.profile_plist(profile)
         until = der.unix(p.get("ExpirationDate"))
         if until:
-            expires = until if expires is None else min(expires, until)
+            soonest = until if soonest is None else min(soonest, until)
+            if b.dir == main.dir:
+                # The app's own profile's date, as renewed_elsewhere shows it: an extension's
+                # earlier one does not hold the app back (issue 116).
+                expires = until
         entitlements = p.get("Entitlements")
         if not isinstance(entitlements, dict):
             raise InstallError("the profile has no entitlements")
@@ -823,7 +827,7 @@ def prepare_and_sign(ctx, holder, ipa_path, opts, status, progress):
     status("Packing the app")
     size = ipa.write(packing)
     log("install: signed and packed in %.1f s" % (time.monotonic() - started))
-    prepared = Prepared(signed_path(), size, ids[main.dir], expires or 0, main.version, ids, increased_memory, kind,
+    prepared = Prepared(signed_path(), size, ids[main.dir], expires or soonest or 0, main.version, ids, increased_memory, kind,
                         cert.serial, packing.requests)
     prepared.profile_groups = {ids[d]: list(p[2].get(bundle.APP_GROUPS) or []) for d, p in profiles.items()}
     return prepared
@@ -1005,7 +1009,7 @@ def install_profiles(device, fetched, status, team, entries=(), again=True):
         if why:
             out.append(("full",) + why)
             continue
-        until, failed = None, None
+        until, own_until, failed = None, None, None
         for app in plan:
             if app.id not in done:
                 got, why = profiles[app.id]
@@ -1041,7 +1045,10 @@ def install_profiles(device, fetched, status, team, entries=(), again=True):
                 failed = why
             elif t:
                 until = t if until is None else min(until, t)
-        out.append(("full", failed, NO_NEW_PROFILE) if failed else ("ok", until or 0, cert.serial))
+                if n < len(entries) and app.identifier == entries[n].bundle_id:
+                    own_until = t
+        # The app's own profile's date, as renewed_elsewhere shows it; without it, the soonest.
+        out.append(("full", failed, NO_NEW_PROFILE) if failed else ("ok", own_until or until or 0, cert.serial))
     if session is not None:
         tidy_profiles(session, team)
     return out

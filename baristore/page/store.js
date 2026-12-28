@@ -203,6 +203,15 @@ function installOptionsHtml(app, p) {
   const modules = installSelection(p), handled = moduleHandles(modules), ours = (k, row) => handled.has(k) ? "" : row;
   if (asSigned(modules)) return `<div class="card ics installcard">${foot(t("Keeps its own signature. No refresh needed."))}${processorRows(p)}</div>`;
   return `<div class="card ics installcard">
+      ${ours("rename", navRow("renameApp()", sq("idc"), t("Rename App"), esc(o.rename || app.name)))}
+      ${!S.setup.signed_in && !S.setup.certificates.length ? "" :
+        `<button class="li tap" onclick="changeBundleId()">${sq("idc")}<div class="grow"><div>${t("Change Bundle ID")}</div>
+          <div class="muted small ell">${ver(o.custom_bundle_id || app.bundle_id)}</div></div>${chev()}</button>`}
+      <button class="li tap" onclick="addLibrary()">${sq("cpu")}<div class="grow"><div>${t("Add .dylib")}</div>
+        <div class="muted small">${t("Loaded as the app opens.")}</div></div>${chev()}</button>
+      ${(o.libraries || []).map((n) => `<div class="li">${sq("cpu")}<div class="grow"><div class="ell" dir="ltr">${esc(libraryName(n))}</div>
+        <div class="muted small">${t("Loaded as the app opens.")}</div></div>
+        <button class="get" data-n="${esc(n)}" onclick="const o = cur().opts; o.libraries = o.libraries.filter((x) => x !== this.dataset.n); render()">${t("Remove")}</button></div>`).join("")}
       ${toggleRow("opt:file_access", t("File access"), t("Shows in Files"),
         o.file_access, false, sq("folder"))}
       ${ours("remove_extensions", toggleRow("opt:remove_extensions", t("Remove extensions"), t("Widgets and share extensions will be removed"),
@@ -214,19 +223,10 @@ function installOptionsHtml(app, p) {
         o.main_profile && !o.remove_extensions, o.remove_extensions || noExt || !S.setup.signed_in || info?.state !== "ok", sq("idc"))}
       ${toggleRow("opt:increased_memory",t("Increased Memory Limit"),t("More memory for emulators and LiveContainer."),
         o.increased_memory, !S.setup.signed_in && !S.setup.certificates.some(c=>c.memory && c.expires*1000>Date.now()) && !o.increased_memory, sq("cpu"))}
-      ${ours("rename", navRow("renameApp()", sq("idc"), t("Rename App"), esc(o.rename || app.name)))}
-      ${!S.setup.signed_in && !S.setup.certificates.length ? "" :
-        `<button class="li tap" onclick="changeBundleId()">${sq("idc")}<div class="grow"><div>${t("Change Bundle ID")}</div>
-          <div class="muted small ell">${ver(o.custom_bundle_id || app.bundle_id)}</div></div>${chev()}</button>`}
       ${ours("icon", `<div class="li">${iconHtml(shown, "i30")}<div class="grow"><div>${t("App icon")}</div>
         <div class="muted small">${o.icon ? t("Your picture") : t("The app's own")}</div></div>
         ${o.icon ? `<button class="get" onclick="const o = cur().opts; o.icon = ''; o.icon_url = ''; render()">${t("Reset")}</button>` : ""}
         <button class="get" onclick="choosePageIcon()">${t("Choose")}</button></div>`)}
-      ${(o.libraries || []).map((n) => `<div class="li">${sq("cpu")}<div class="grow"><div class="ell" dir="ltr">${esc(libraryName(n))}</div>
-        <div class="muted small">${t("Loaded as the app opens. One that is not made for the app can crash it.")}</div></div>
-        <button class="get" data-n="${esc(n)}" onclick="const o = cur().opts; o.libraries = o.libraries.filter((x) => x !== this.dataset.n); render()">${t("Remove")}</button></div>`).join("")}
-      <button class="li tap" onclick="addLibrary()">${sq("cpu")}<div class="grow"><div>${t("Add .dylib")}</div>
-        <div class="muted small">${t("Loaded as the app opens. One that is not made for the app can crash it.")}</div></div>${chev()}</button>
     ${processorRows(p)}</div>`;
 }
 /** Change Bundle ID: one field for either signing. Empty is the app's own identifier; typed, a
@@ -274,7 +274,7 @@ function pickIcon(done) {
 const libraryName = (kept) => kept.slice(25);
 /** Add .dylib: a library file, kept by BariStore and loaded as the app opens. */
 function addLibrary() {
-  pickFile("*/*", async (file) => {
+  pickFile(".dylib,application/octet-stream", async (file) => {
     if (file.size > 64 * 1024 * 1024) { toast(t("{0} is larger than 64 MB.", file.name), true); return; }
     try {
       const r = await (await timed(T + "/api/library?name=" + encodeURIComponent(file.name),

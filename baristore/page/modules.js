@@ -259,11 +259,12 @@ function deviceSection(r){
     ${m.devices.map(kind=>navRow(`pairOther('${m.id}','${kind}')`,sq("plus"),kind==="tv"?t("Pair an Apple TV"):t("Pair an iPhone or iPad"))).join("")}</div>
     ${foot(t("On the same Wi-Fi."))}`;
 }
-function pairOther(id,kind){
-  ask({title:kind==="tv"?t("Pair an Apple TV"):t("Pair an iPhone or iPad"),ok:t("Continue"),
-    message:kind==="tv"?t("On the Apple TV, open Settings › Remotes and Devices › Remote App and Devices and leave it open.")
-      :t("On the other device, open Settings › Privacy & Security › Developer Mode and leave it open."),
-    run:()=>actShown("modules",{op:"device_pair",id,kind})});
+function pairOther(id,kind){actShown("modules",{op:"device_pair",id,kind});}
+function pairMenu(){
+  const rows=[["tv",t("Pair an Apple TV")],["mobile",t("Pair an iPhone or iPad")]];
+  ask({title:t("Other devices"),picks:rows.map(([kind])=>()=>pairOther("",kind)),
+    html:`<div class="signers mbox">${rows.map(([kind,name],i)=>`<button class="signer" onclick="picked(${i})">${sq("plus")}
+      <div class="grow"><div class="b">${esc(name)}</div></div></button>`).join("")}</div>`});
 }
 const deviceDo=(op,d,more={})=>actShown("modules",{op,id:d.module,device:d.id,name:d.name,...more});
 VIEWS.moddevice=p=>{
@@ -283,10 +284,9 @@ VIEWS.moddevice=p=>{
 };
 /** Setting › Other devices (owner, 2026-12-24): BariStore's own paired devices, no module needed. */
 VIEWS.devices=()=>pageHtml(t("Other devices"),`<div class="card ics">
-  ${ownDevices().map(d=>navRow(openDevice(d),deviceIcon(d),`<bdi>${esc(d.name)}</bdi>`,d.apps.length||"")).join("")}
-  ${navRow("pairOther('','tv')",sq("plus"),t("Pair an Apple TV"))}
-  ${navRow("pairOther('','mobile')",sq("plus"),t("Pair an iPhone or iPad"))}</div>
-  ${foot(t("On the same Wi-Fi. Install to one from an app's Other Installs."))}`);
+  ${ownDevices().map(d=>navRow(openDevice(d),deviceIcon(d),`<bdi>${esc(d.name)}</bdi>`,d.apps.length||"")).join("")}</div>
+  ${foot(t("On the same Wi-Fi. Install to one from an app's Other Installs."))}`,
+  `<button class="circ addplus" onclick="pairMenu()" aria-label="${t("Pair a device")}">${ic("plus")}</button>`);
 function deviceApp(id){
   const d=deviceOf(cur()),a=d?.apps.find(x=>x.bundle_id===id);
   if(!a||!d.on)return;
