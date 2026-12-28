@@ -726,7 +726,7 @@ def prepare_and_sign(ctx, holder, ipa_path, opts, status, progress):
         new_id = ids[b.dir]
         found = next((a for a in sh.app_ids if a.identifier == new_id), None)
         if found is None:
-            status("New App ID for %s" % b.name)
+            status("Creating an App ID")
             try:
                 found = portal.add_app_id(team, new_id, app_id_name(main.id, main_new, new_id, b.name, team))
             except portal_mod.PortalError as e:
@@ -745,7 +745,7 @@ def prepare_and_sign(ctx, holder, ipa_path, opts, status, progress):
     group_id = portal.group_id(team, group) if group else None
     if group:
         log("install: app group %s%s" % (group, "" if group_id else " refused"))
-    status("Profile%s for %s" % ("" if len(own) == 1 else "s", main.name))
+    status("Getting the profile" if len(own) == 1 else "Getting the profiles")
 
     def profile_for(b):
         app_id = app_ids[b.dir]
@@ -803,7 +803,7 @@ def prepare_and_sign(ctx, holder, ipa_path, opts, status, progress):
     started = time.monotonic()
     kind = "" if opts.copy else kind_for(main.id, has_sidestore_framework(ipa))
     packing = bundle.sign(ipa, plan, signed_path(),
-                          lambda n, t: progress("Signing %d of %d" % (n, t), n * 100 // max(t, 1)))
+                          lambda n, t: progress("Signing %d%%" % (n * 100 // max(t, 1)), n * 100 // max(t, 1)))
     log("install: signed in %.1f s" % (time.monotonic() - started))
     status("Packing the app")
     size = ipa.write(packing)

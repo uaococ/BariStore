@@ -329,14 +329,54 @@ def presentation(task, pairing_waiting=False):
     return "place" if task.get("action") in PLACE_ACTIONS else "capsule"
 
 
-def overall_pct(action, step, progress, seen=0):
+# The stages a task's step belongs to, for its whole progress: the first
+# pattern that matches the step's words.
+STAGES = (
+    ("download", r"Downloading .* of .* MB|Downloaded "),
+    ("download_start", r"Downloading"),
+    ("read", r"Reading the app"),
+    ("appid", r"Creating an App ID"),
+    ("profile", r"Getting the profiles?\b"),
+    ("sign", r"Signing"),
+    ("pack", r"Packing"),
+    ("send", r"Sending"),
+    ("sys_prepare", r"Preparing"),
+    ("sys_unpack", r"Unpacking"),
+    ("sys_verify", r"Verifying"),
+    ("sys_register", r"Registering"),
+    ("sys_finish", r"Finishing"),
+    ("sys_install", r"Installing \d+%"),
+    ("wait_ios", r"Waiting for iOS"),
+    ("check_install", r"Checking installation"),
+    ("give", r"Giving"),
+    ("check_app", r"Checking the app"),
+    ("lc_open", r"Opening LiveContainer|Checking LiveContainer's sources"),
+    ("lc_wait", r"Waiting for LiveContainer"),
+    ("lc_receive", r"LiveContainer is receiving"),
+    ("connect", r"Connecting|Checking"),
+)
+
+
+def stage_of(step):
+    for stage, pattern in STAGES:
+        if re.match(pattern, step or ""):
+            return stage
+    return ""
+
+
+def overall_pct(action, step, progress, seen=0, stages=()):
     """A task's whole progress, 0-99, from its stage and that stage's own
     percent (the download's, the signing's, iOS's): each stage owns a
     stretch, so a pill's or a button's fill only ever moves forward within
-    one app (`seen`, reset when refresh all moves to the next app). A stage
-    with no percent of its own sits at its stretch's start. The backend
-    reports it (ucoooa, 2026-12-27); the page does not guess it from the
-    step's words."""
+    one app (`seen`, reset when refresh all moves to the next app). The
+    stretches follow the way this install actually goes (`stages`, the
+    stages already seen for this app): a local IPA has no download to
+    jump over, a certificate no App ID or profile, an as-signed app only
+    its check, the sending and iOS's install -- each way's stages share
+    the whole bar between them (ucoooa, 2026-12-28). A stage with no
+    percent of its own sits at its stretch's start. The backend reports
+    it (ucoooa, 2026-12-27); the page does not guess it from the step's
+    words."""
     step = step or ""
     p = progress
 
@@ -352,35 +392,52 @@ def overall_pct(action, step, progress, seen=0):
             raw = 95
         else:
             raw = 4     # Asking for the newest build
-    elif re.match(r"Downloading .* of .* MB|Downloaded ", step):
-        raw = in_stage(8, 50)
-    elif step.startswith("Downloading"):
-        raw = 8
-    elif step.startswith("Reading the app"):
-        raw = in_stage(52, 58)
-    elif step.startswith("Signing"):
-        raw = in_stage(60, 72)
-    elif step.startswith("Packing"):
-        raw = 74
-    elif step.startswith("Sending"):
-        raw = in_stage(76, 88)
-    elif re.match(r"Preparing|Unpacking|Verifying|Registering|Finishing", step):
-        raw = 90
-    elif step.startswith("Installing") and p is not None:
-        raw = in_stage(90, 97)
-    elif re.match(r"Waiting for iOS|Checking installation|Giving", step):
-        raw = 97
-    elif re.match(r"Connecting|Checking", step):
-        raw = 5
+        return max(seen, min(99, round(raw)))
+    # A quick refresh reports its stage percent (25/50/75/100, four even
+    # stages): used as it is. A full refresh's own stages below keep theirs.
+    if (action or "").startswith("refresh") and p is not None and re.match(
+            r"Checking the certificate|Getting \d+ new profiles?|Installing the new profiles", step):
+        return max(seen, min(99, round(p)))
+
+    stage = stage_of(step)
+    had = set(stages) | {stage}
+    downloaded = "download" in had
+    apple = bool(had & {"appid", "profile"})
+    own = "check_app" in had
+    # iOS's own install, in small steps as its words change; waiting for
+    # it holds the step already reached instead of jumping to the end.
+    sys_lo = 78 if own else 80
+    spans = {
+        "connect": (5, 5),
+        "download": (8, 35),
+        "download_start": (8, 8),
+        "read": (37, 43) if downloaded else (8, 30),
+        "appid": (43, 45) if downloaded else (32, 36),
+        "profile": (45, 47) if downloaded else (36, 40),
+        "sign": (47, 62) if apple and downloaded else (42, 62) if apple
+                else (45, 62) if downloaded else (32, 62),
+        "pack": (64, 64),
+        "send": (50, 75) if own and downloaded else (45, 75) if own else (66, 78),
+        "sys_prepare": (sys_lo + 2, sys_lo + 2),
+        "sys_unpack": (sys_lo + 6, sys_lo + 6),
+        "sys_verify": (sys_lo + 10, sys_lo + 10),
+        "sys_register": (sys_lo + 13, sys_lo + 13),
+        "sys_finish": (96, 96),
+        "sys_install": (sys_lo, 97),
+        "wait_ios": (max(seen, sys_lo), max(seen, sys_lo)),
+        "check_install": (97, 97),
+        "give": (97, 97),
+        "check_app": (37, 45) if downloaded else (8, 40),
+        "lc_open": (10, 10),
+        "lc_wait": (12, 12),
+        "lc_receive": (15, 95),
+    }
+    if stage in spans:
+        raw = in_stage(*spans[stage])
     elif p is not None:
         raw = in_stage(10, 95)
     else:
         raw = seen or 4
-    # A quick refresh reports its stage percent (25/50/75/100, four even
-    # stages): used as it is. A full refresh's own stages above keep theirs.
-    if (action or "").startswith("refresh") and p is not None and re.match(
-            r"Checking the certificate|Getting \d+ new profiles?|Installing the new profiles", step):
-        raw = p
     return max(seen, min(99, round(raw)))
 
 
@@ -496,6 +553,7 @@ class App:
         self.link_seq = 0
         self.tasks = 0                          # how many have started (quiet)
         self.task_hold = False                  # the running task's end says more than that it worked
+        self._stages = set()                    # the stages this app's task has been through (overall_pct)
         self.pending_records = {}
         self.program = None             # the module's program at work (programs.run)
         self.i = self._fresh_inner()
@@ -663,7 +721,8 @@ class App:
         with self.lock:
             t = self._task()
             t["step"], t["progress"] = text, None
-            t["pct"] = overall_pct(t.get("action"), text, None, t.get("pct", 0))
+            t["pct"] = overall_pct(t.get("action"), text, None, t.get("pct", 0), self._stages)
+            self._stages.add(stage_of(text))
 
     def progress(self, text, pct):
         self.check_cancel()
@@ -671,7 +730,8 @@ class App:
             t = self._task()
             t["step"] = text
             t["progress"] = max(0, min(int(pct), 100)) if pct is not None else None
-            t["pct"] = overall_pct(t.get("action"), text, t["progress"], t.get("pct", 0))
+            t["pct"] = overall_pct(t.get("action"), text, t["progress"], t.get("pct", 0), self._stages)
+            self._stages.add(stage_of(text))
 
     def check_cancel(self):
         """Cancel (feature 17) stops a task at its next step or piece, but
@@ -737,6 +797,7 @@ class App:
                     self.on_mobile_data = True if remembered else None
                     self.checked.clear()
                     self.task_hold = False
+                    self._stages = set()
                     self.i["task"] = {"title": title, "step": "", "progress": None, "pct": 4, "error": "", "done": False,
                                       "started_ms": int(time.time() * 1000), "toast": False,
                                       "retry": None, "next": None, "action": _text(asked.get("action")),
@@ -2710,6 +2771,7 @@ class App:
                 if state == "busy":
                     if t.get("current") != e.bundle_id:
                         t["pct"] = 0    # the next app's fill starts again
+                        self._stages = set()
                     t["current"] = e.bundle_id
                     t["app_started_ms"] = int(time.time() * 1000)
                     t.setdefault("busy_since", {})[e.bundle_id] = time.monotonic()

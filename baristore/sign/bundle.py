@@ -794,7 +794,17 @@ def _sign(ipa, plan, packing, progress):
     if missing:
         raise BundleError("no profile was prepared for %s (%s)" % (missing.name, missing.id))
     dirs = [b.dir for b in bundles]
-    total, done = len(bundles), 0
+    # Progress by bytes, not bundle count (ucoooa, 2026-12-28): a bundle
+    # weighs what signing hashes and seals in it -- its own files, a
+    # nested bundle's counted with that bundle. Sizes are already known;
+    # nothing is read again for the count.
+    def size_of(b):
+        prefix, nested = b.dir + "/", [d + "/" for d in dirs if d.startswith(b.dir + "/")]
+        return sum(e.streamed or (e.raw.file_size if e.raw else len(e.data))
+                   for path, e in ipa.files.items()
+                   if path.startswith(prefix) and not any(path.startswith(n) for n in nested))
+    weights = {b.dir: size_of(b) for b in bundles}
+    total, done = sum(weights.values()) or 1, 0
     # Deepest first (parents seal their children), a depth at a time: the
     # bundles of one depth never contain one another.
     for depth in sorted({b.depth() for b in bundles}, reverse=True):
@@ -839,7 +849,7 @@ def _sign(ipa, plan, packing, progress):
             path = b.dir + "/_CodeSignature/CodeResources"
             old = ipa.files.get(path)
             ipa.put(path, resources, old.mode if old else 0o644, hashed=True)
-        done += len(level)
+        done += sum(weights[b.dir] for b in level)
         progress(done, total)
     verify(ipa)
 

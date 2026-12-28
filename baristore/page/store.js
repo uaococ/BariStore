@@ -323,6 +323,13 @@ function installTask(app) {
   if (!task || task.done || task.show !== "place" || task.action.startsWith("refresh")) return null;
   return task.app && (task.app === app.key || task.app === app.bundle_id) ? task : null;
 }
+/** An install that just finished well: its button holds 100% for half a
+ *  second before it is the Install button again (ucoooa, 2026-12-28). */
+let installHeld = null;
+function holdInstallDone(task) {
+  installHeld = { app: task.app, at: Date.now() };
+  setTimeout(() => { if (installHeld && Date.now() - installHeld.at >= 500) { installHeld = null; render(); } }, 550);
+}
 function cancelInstall() {
   ask({ title: t("Cancel the installation?"), ok: t("Cancel"), danger: true, run: () => cancelTask() });
 }
@@ -374,6 +381,12 @@ function installButton(app) {
       <span class="busyline"><span class="capspin"></span><bdi>${pct}%</bdi></span>
       <span class="busystep ell">${esc(tr(task.short))}</span></button>`;
   }
+  if (installHeld && Date.now() - installHeld.at < 500
+      && (installHeld.app === app.key || installHeld.app === app.bundle_id))
+    return `<button class="btn instbtn busy" disabled>
+      <span class="fillbar" data-key="fill" style="width:100%"></span>
+      <span class="busyline"><bdi>100%</bdi></span>
+      <span class="busystep ell">${t("Done.")}</span></button>`;
   if (cur().installAsked && (alertBox || Date.now() - cur().installAskedAt < 3000))
     return `<button class="btn instbtn busy" disabled><span class="busyline"><span class="capspin"></span><span>${t("Installing…")}</span></span></button>`;
   return `<button class="btn instbtn" onclick="installTap()"><span>${t("Install")}</span></button>`;

@@ -192,7 +192,10 @@ class Bundles(unittest.TestCase):
                                                                      {"application-identifier": "T.com.a.T"})})
         steps = []
         packing = bundle.sign(ipa, plan, out_path, lambda n, t: steps.append((n, t)))
-        self.assertEqual(steps[-1], (2, 2))
+        # Progress by bytes (ucoooa, 2026-12-28): done reaches the total,
+        # and the framework's share is its bytes, not one of two bundles.
+        self.assertEqual(steps[-1][0], steps[-1][1])
+        self.assertGreater(steps[-1][1], 2)
         size = ipa.write(packing)
         self.assertEqual(size, os.path.getsize(out_path))
         again = bundle.Ipa(out_path)

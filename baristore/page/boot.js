@@ -52,6 +52,9 @@ async function poll() {
         && !(was?.done && was.started_ms === s.task.started_ms) && cur().kind === "certs")
       OPEN.certs(cur());
     if (s.task ? s.task.done && !(was?.done && was.started_ms === s.task.started_ms) : was && !was.done) retrySignIn();
+    // An install ending well holds its button at 100% a moment (store.js).
+    if (was && !was.done && s.task?.done && !s.task.error && !s.task.silent
+        && was.show === "place" && !was.action.startsWith("refresh") && was.app) holdInstallDone(was);
     // Only what shows over the page changed (a task's step, its progress): that alone is drawn again (M15).
     if (booted && before && !motion && overOnly(before, s)) {
       // A task's progress shows in the page too now (a pill, an install button, the top

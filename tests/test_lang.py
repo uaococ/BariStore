@@ -125,7 +125,7 @@ class Catalogs(unittest.TestCase):
         # Made as "%s %d%%", "Getting %d new profile%s" and "Revoke %s%s (%s)" are, or with a word filled in when
         # nothing better is known ("your Apple ID", "your trusted number", "this device"); the rest is what a source's own
         # data says (BariStore's source: the descriptions of the apps it lists, the warnings of a nightly).
-        run_time = {"Sending {0}%", "Installing {0}%", "Getting 1 new profile", "Getting {0} new profiles", "Profiles for {0}",
+        run_time = {"Sending {0}%", "Installing {0}%", "Getting 1 new profile", "Getting {0} new profiles", "Signing {0}%",
                     "Revoke {0} ({1})", "Revoke {0}, until {1} ({2})",
                     "First trust your Apple ID in Settings › General › VPN & Device Management.",
                     "Apple is calling your trusted number: enter the code it reads out.",

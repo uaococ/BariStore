@@ -2619,9 +2619,10 @@ class SelfUpdate(unittest.TestCase):
                          [8, 49, 90])
         self.assertEqual(pct("update", "Installing BariStore 9.9", None, 90), 95)
         self.assertEqual(pct("update", "Asking for the newest build", None), 4)
-        # An app install's download still owns 8-50, as before.
+        # An app install's download owns 8-35 (ucoooa, 2026-12-28: the
+        # signing, packing and iOS's install take the larger share now).
         self.assertEqual([pct("install", "Downloading 5 of 10 MB", p) for p in (0, 50, 100)],
-                         [8, 29, 50])
+                         [8, 22, 35])
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "baristore", "page", "dialogs.js"), encoding="utf-8") as f:
             dialogs = f.read()
@@ -2755,16 +2756,43 @@ class TaskPresentation(unittest.TestCase):
 
     def test_overall_pct_stages_and_only_forward(self):
         pct = app_mod.overall_pct
-        walk = [("Connecting", None), ("Downloading 5 of 10 MB", 0),
-                ("Downloading 5 of 10 MB", 100), ("Reading the app", 50),
-                ("Signing 1 of 2", 50), ("Packing the app", None),
-                ("Sending 50%", 50), ("Preparing installation", None),
-                ("Installing 50%", 50), ("Checking installation", None)]
-        seen, got = 0, []
-        for step, p in walk:
-            seen = pct("install", step, p, seen)
-            got.append(seen)
-        self.assertEqual(got, [5, 8, 50, 55, 66, 74, 82, 90, 94, 97])
+        def walk(steps):
+            seen, stages, got = 0, set(), []
+            for step, p in steps:
+                seen = pct("install", step, p, seen, stages)
+                stages.add(app_mod.stage_of(step))
+                got.append(seen)
+            return got
+        # Downloaded, signed with an Apple ID: every stage in turn, iOS's
+        # own install in small steps as its words change.
+        self.assertEqual(walk([("Connecting", None), ("Downloading 5 of 10 MB", 0),
+                               ("Downloading 5 of 10 MB", 100), ("Reading the app", 50),
+                               ("Creating an App ID", None), ("Getting the profiles", None),
+                               ("Signing 50%", 50), ("Packing the app", None),
+                               ("Sending 50%", 50), ("Preparing installation", None),
+                               ("Unpacking the app", None), ("Verifying the app", None),
+                               ("Registering the app", None), ("Finishing installation", None),
+                               ("Checking installation", None)]),
+                         [5, 8, 35, 40, 43, 45, 54, 64, 72, 82, 86, 90, 93, 96, 97])
+        # A local IPA has no download to jump over: reading owns its stretch.
+        self.assertEqual(walk([("Connecting", None), ("Reading the app", 0),
+                               ("Reading the app", 100), ("Getting the profile", None),
+                               ("Signing 50%", 50), ("Packing the app", None),
+                               ("Sending 50%", 50), ("Waiting for iOS to install the app", None)]),
+                         [5, 8, 30, 36, 52, 64, 72, 80])
+        # A certificate has no App ID or profile; as-signed only its check,
+        # the sending and iOS's install. Neither jumps.
+        self.assertEqual(walk([("Connecting", None), ("Reading the app", 50),
+                               ("Signing 50%", 50), ("Packing the app", None),
+                               ("Sending 100%", 100), ("Installing 100%", 100)]),
+                         [5, 19, 47, 64, 78, 97])
+        self.assertEqual(walk([("Connecting", None), ("Checking the app", None),
+                               ("Sending 50%", 50), ("Installing 50%", 50)]),
+                         [5, 8, 60, 88])
+        # Waiting for iOS holds the step reached, never jumps to the end.
+        self.assertEqual(walk([("Sending 100%", 100), ("Preparing installation", None),
+                               ("Waiting for iOS to install the app", None)]),
+                         [78, 82, 82])
         # A stage reporting less never takes the fill back.
         self.assertEqual(pct("install", "Downloading 5 of 10 MB", 0, 50), 50)
         self.assertEqual(pct("install", "Something else", None, 0), 4)
@@ -2773,7 +2801,7 @@ class TaskPresentation(unittest.TestCase):
     def test_short_step(self):
         short = app_mod.short_step
         self.assertEqual(short("Downloading 5 of 10 MB"), "Downloading the IPA")
-        self.assertEqual(short("Signing 2 of 5"), "Signing")
+        self.assertEqual(short("Signing 45%"), "Signing")
         self.assertEqual(short("Sending 50%"), "Sending")
         self.assertEqual(short("Checking the certificate"), "Checking…")
         self.assertEqual(short("Opening LiveContainer"), "Opening LiveContainer")
@@ -2782,7 +2810,7 @@ class TaskPresentation(unittest.TestCase):
     def test_snapshot_carries_show_pct_short_pip(self):
         a = app_mod.App()
         with a.lock:
-            a.i["task"] = {"title": "Installing X", "step": "Signing 1 of 2", "progress": 50,
+            a.i["task"] = {"title": "Installing X", "step": "Signing 50%", "progress": 50,
                            "pct": 66, "error": "", "done": False, "action": "install",
                            "toast": False}
         task = a.snapshot()["task"]

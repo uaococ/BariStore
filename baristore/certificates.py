@@ -259,7 +259,7 @@ def prepare_and_sign(ent, ipa_path, opts, previous, status, progress):
     started = time.monotonic()
     kind = "" if opts.copy else install.kind_for(main.id, install.has_sidestore_framework(ipa))
     packing = bundle.sign(ipa, plan, install.signed_path(),
-                          lambda n, t: progress("Signing %d of %d" % (n, t), n * 100 // max(t, 1)))
+                          lambda n, t: progress("Signing %d%%" % (n * 100 // max(t, 1)), n * 100 // max(t, 1)))
     status("Packing the app")
     size = ipa.write(packing)
     log("install: signed with the added certificate and packed in %.1f s" % (time.monotonic() - started))
