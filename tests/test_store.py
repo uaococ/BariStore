@@ -1687,6 +1687,15 @@ class Refreshes(unittest.TestCase):
                                      "free developer profile has been reached"))
         app_mod.full_refused(Exception("install failed: something else"))
 
+    def test_staged_swap_refused_said_short_with_the_name(self):
+        from baristore import texts
+        with self.assertRaisesRegex(app_mod.TaskError, "Close iPadn and try again"):
+            app_mod.staged_refused(
+                Exception("install failed: APIInternalError Failed to make staged background "
+                          "update live for app identity: [app.local.iPadn.TEAM/x]"), "iPadn")
+        self.assertEqual(texts.tr("Close iPadn and try again."), "关掉 iPadn 再试")
+        app_mod.staged_refused(Exception("install failed: APIInternalError something else"), "iPadn")
+
     def test_refresh_all_in_the_order_shown(self):
         # Refresh all goes in the order Apps shows (owner, 2026-12-26):
         # LiveContainer first, then by name, whatever the records' order,

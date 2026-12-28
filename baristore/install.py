@@ -33,6 +33,11 @@ STIKDEBUG = "stikdebug"                       # reads the pairing file
 
 INCREASED_MEMORY = "com.apple.developer.kernel.increased-memory-limit"
 IMPORT_INSTEAD = "Import that device's certificate instead"
+# iOS prepared the new build beside the old one and could not swap it in
+# (ucoooa, 2026-12-28): the one install error retried once, named by this
+# phrase alone, not the shared APIInternalError or the app identity after it.
+STAGED_REFUSED = "Failed to make staged background update live"
+STAGED_WAIT = 3   # seconds before the one retry, for the old build to settle
 
 
 class InstallError(Exception):
@@ -1169,16 +1174,26 @@ def store_licence(ipa_path):
 
 def install_signed(session, signed, entry, status, confirm=None):
     """Installs the signed IPA, removes it, and remembers the app. `confirm`: asks the device whether the app is
-    there after all when the answer to the install was lost."""
+    there after all when the answer to the install was lost. The staged
+    swap refused (STAGED_REFUSED) is retried once as a fresh Install of the
+    same signed package, still on disk here; no other error is."""
     try:
-        try:
-            services.install(session, signed, status,
-                             store_licence(signed) if entry.options.keep_signature else None)
-        except services.InstallUnconfirmed:
-            # A lost reply is not permission to send the package twice.
-            if confirm is None or not confirm():
-                raise
-            log("install: confirmed the new build on device after a lost reply")
+        for again in (False, True):
+            try:
+                services.install(session, signed, status,
+                                 store_licence(signed) if entry.options.keep_signature else None)
+                break
+            except services.InstallUnconfirmed:
+                # A lost reply is not permission to send the package twice.
+                if confirm is None or not confirm():
+                    raise
+                log("install: confirmed the new build on device after a lost reply")
+                break
+            except services.ServiceError as e:
+                if again or STAGED_REFUSED not in str(e):
+                    raise
+                log("install: iOS could not swap the new build in; installing it once more")
+                time.sleep(STAGED_WAIT)
     finally:
         try:
             os.remove(signed)

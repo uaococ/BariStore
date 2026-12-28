@@ -1690,6 +1690,31 @@ class InstallResponse(unittest.TestCase):
             save.assert_called_once_with([entry])
             self.assertEqual(send.call_count, 3)
 
+    def test_staged_swap_refused_installed_once_more(self):
+        """The staged swap refused is retried once with the same package;
+        twice, or any other error, stands (ucoooa, 2026-12-28)."""
+        from unittest.mock import Mock, patch
+        from baristore import install
+        entry = install.Installed(bundle_id="a", name="iPadn")
+        refused = services.ServiceError(
+            "install failed: APIInternalError %s for app identity: [a.TEAM/x/[system-defined]]"
+            % install.STAGED_REFUSED)
+        cases = (([refused, None], None, 2), ([refused, refused], refused, 2),
+                 ([services.ServiceError("install failed: APIInternalError something else")], "other", 1))
+        for effects, raised, calls in cases:
+            with patch.object(services, "install", side_effect=effects) as send, \
+                    patch.object(install.time, "sleep") as wait, \
+                    patch.object(install, "installed", return_value=[]), \
+                    patch.object(install, "save_installed"):
+                path = os.path.join(helpers.scratch("staged"), "test.ipa")
+                if raised is None:
+                    install.install_signed(None, path, entry, Mock())
+                    wait.assert_called_once_with(install.STAGED_WAIT)
+                else:
+                    with self.assertRaises(services.ServiceError):
+                        install.install_signed(None, path, entry, Mock())
+                self.assertEqual(send.call_count, calls, effects)
+
     def test_geode_starts_game_in_attached_process(self):
         from unittest.mock import Mock, patch
         own = Mock()

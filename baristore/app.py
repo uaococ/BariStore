@@ -58,6 +58,14 @@ def full_refused(error):
         raise TaskError(FREE_FULL)
 
 
+def staged_refused(error, name):
+    """The staged swap refused twice (install.STAGED_REFUSED, retried once
+    there): said short, naming the app to close (ucoooa, 2026-12-28); any
+    other error stands."""
+    if install.STAGED_REFUSED in str(error):
+        raise TaskError("Close %s and try again." % name)
+
+
 # The certificate's exports: a .p12, and the same file as .bscert for BariStore on another device (iOS takes a .p12
 # sent by AirDrop for a profile to install).
 EXPORTS = ("BariStore-Certificate.p12", "BariStore-Certificate.bscert")
@@ -2344,6 +2352,7 @@ class App:
             return self._put(job, self._prepare(job, ipa, opts, entry, new))
         except services.ServiceError as e:
             full_refused(e)
+            staged_refused(e, entry.name)
             self.taken_refused(job, e, opts, entry, new)
             # Its App IDs and profiles again, from Apple: Airplane Mode keeps it from there.
             other = None if job.cellular else self.main_profile_refused(job, e, opts, entry)
@@ -2357,6 +2366,7 @@ class App:
             return self._put(job, ready)
         except services.ServiceError as e:
             full_refused(e)
+            staged_refused(e, ready.entry.name)
             self.taken_refused(job, e, ready.opts, ready.entry, ready.new)
             raise
 
