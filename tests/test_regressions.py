@@ -96,7 +96,7 @@ class Changes(unittest.TestCase):
 
     def test_another_tools_refresh_is_seen(self):
         """iLoader X or SideStore renewed an app's profiles (issue 89): Apps shows until when they last now. One of
-        another certificate, an older one, or one for only some of its App IDs changes nothing."""
+        another certificate or an older one changes nothing; the date shown is the app's own profile's (issue 116)."""
         import datetime
         import plistlib
         from baristore import der
@@ -124,7 +124,7 @@ class Changes(unittest.TestCase):
                 patch.object(services, "installed_profiles", return_value=profiles) as listed:
             self.app.load_device_apps()
             days = {e.bundle_id: e.expires // 86400 for e in install.installed()}
-            self.assertEqual(days, {"lc": 8, "two": 8, "half": 6, "old": 6, "theirs": 6})
+            self.assertEqual(days, {"lc": 8, "two": 9, "half": 9, "old": 6, "theirs": 6})
             listed.side_effect = services.ServiceError("no")
             self.app.load_device_apps()
 
@@ -371,7 +371,7 @@ class Changes(unittest.TestCase):
             updated.append(bundle_id)
             listed[:] = [u for u in listed if u["bundle_id"] != bundle_id]
         self.app.updates = lambda *a: list(listed)
-        self.app.jobs = lambda: ((lambda e: Mock(cellular=False)), {})
+        self.app.jobs = lambda download=False: ((lambda e: Mock(cellular=False, later=False)), {})
         self.app.update_one, self.app.sign_in_again = update_one, lambda ident, renew: asked.append(1)
         self.app.i["task"] = {"done": False, "title": ""}
         self.assertEqual(self.app.run_job(lambda a: a.update_all({"a": "oa", "b": "ob"})), "1 app updated.")

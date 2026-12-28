@@ -3,7 +3,8 @@
 const appOf = (key) => catalogApps().find((a) => a.key === key);
 function matches(a, q) {
   q = (q || "").trim().toLowerCase();
-  return !q || [a.name, a.developer, a.subtitle, a.bundle_id, ...a.versions.map((v) => v.app_name)]
+  return !q || [a.name, a.developer, a.subtitle, a.bundle_id, ...a.versions.map((v) => v.app_name),
+    ...Object.values(a.by_source || {}).flatMap((f) => [f.name, f.developer, f.subtitle])]
     .some((x) => (x || "").toLowerCase().includes(q));
 }
 /** BariStore's installs of a store app: from its own catalog entry, or added by hand with its identifier. */
@@ -20,11 +21,23 @@ function shortText(a) {
 function appMark(a) {
   return isInstalled(a) ? `<span class="good" role="img" aria-label="${t("Installed")}">${ic("check")}</span>` : chev();
 }
+/** The app as the source of version `i` shows it (issue 146): name, developer, subtitle,
+ *  description and icon from that source where it said them, else the first source's.
+ *  Display only: merging and the default version do not change. */
+function asShown(a, i) {
+  const v = a.versions[i == null ? defaultVersion(a) : i];
+  const said = v && a.by_source?.[v.source_url];
+  if (!said) return a;
+  const shown = { ...a };
+  for (const k of ["name", "developer", "subtitle", "description", "icon"]) if (said[k]) shown[k] = said[k];
+  return shown;
+}
 /** The whole row opens the app's page. */
 function lockup(a, { i = "", name = "", sub = "" } = {}) {
+  const shown = asShown(a, i === "" ? null : +i);
   return `<button class="lock" data-key="${esc(a.key)}" data-i="${i}"
-    onclick="openApp(this.dataset.key, this.dataset.i)">${iconHtml(a)}
-    <div class="grow"><div class="nm ell" dir="auto">${esc(name || a.name)}</div><div class="ds ell" dir="auto">${esc(a.module?t("Module")+" · "+moduleById(a.module).manifest.name:sub || shortText(a) || a.developer || "")}</div></div>
+    onclick="openApp(this.dataset.key, this.dataset.i)">${iconHtml(shown)}
+    <div class="grow"><div class="nm ell" dir="auto">${esc(name || shown.name)}</div><div class="ds ell" dir="auto">${esc(a.module?t("Module")+" · "+moduleById(a.module).manifest.name:sub || shortText(shown) || shown.developer || "")}</div></div>
     ${appMark(a)}</button>`;
 }
 /** A list shows a batch at a time: the next one when its end comes near (scrolling). */
@@ -113,10 +126,10 @@ const filteredApps = (p) => p.filter ? catalogApps().filter((a) => isInstalled(a
 function freshOpts() {
   return { remove_extensions: !!S.settings.remove_extensions, remove_watch: !!S.settings.remove_watch,
            increased_memory: !!S.settings.increased_memory, file_access: !!S.settings.file_access, rename: "",
-           main_profile: mainProfileOn(), custom_bundle_id: "", icon: "", icon_url: "" };
+           main_profile: mainProfileOn(), custom_bundle_id: "", icon: "", icon_url: "", libraries: [] };
 }
 /** The app of an install page: a store app, or an added IPA. */
-const pageApp = (p) => p.kind === "local" ? p.ipa : appOf(p.key);
+const pageApp = (p) => p.kind === "local" ? p.ipa : asShown(appOf(p.key), p.v);
 /** The version an app's page starts on: the highest stable version number; a track's (nightly, beta) when no
  *  stable one is left that its developers do not mark (owner, 1.4.0: "if the newest stable is marked outdated,
  *  nightly"). The same version from several sources: the source higher in the list wins, never the later date
@@ -209,6 +222,11 @@ function installOptionsHtml(app, p) {
         <div class="muted small">${o.icon ? t("Your picture") : t("The app's own")}</div></div>
         ${o.icon ? `<button class="get" onclick="const o = cur().opts; o.icon = ''; o.icon_url = ''; render()">${t("Reset")}</button>` : ""}
         <button class="get" onclick="choosePageIcon()">${t("Choose")}</button></div>`)}
+      ${(o.libraries || []).map((n) => `<div class="li">${sq("cpu")}<div class="grow"><div class="ell" dir="ltr">${esc(libraryName(n))}</div>
+        <div class="muted small">${t("Loaded as the app opens. One that is not made for the app can crash it.")}</div></div>
+        <button class="get" data-n="${esc(n)}" onclick="const o = cur().opts; o.libraries = o.libraries.filter((x) => x !== this.dataset.n); render()">${t("Remove")}</button></div>`).join("")}
+      <button class="li tap" onclick="addLibrary()">${sq("cpu")}<div class="grow"><div>${t("Add .dylib")}</div>
+        <div class="muted small">${t("Loaded as the app opens. One that is not made for the app can crash it.")}</div></div>${chev()}</button>
     ${processorRows(p)}</div>`;
 }
 /** Change Bundle ID: one field for either signing. Empty is the app's own identifier; typed, a
@@ -251,6 +269,21 @@ function pickIcon(done) {
       const r = await (await timed(T + "/api/upload-icon", { method: "POST", body: png }, 60000)).json();
       if (r.ok) done(r); else toast(r.message, true);
     } catch (e) { toast("That picture cannot be used.", true); }
+  }, "file");
+}
+const libraryName = (kept) => kept.slice(25);
+/** Add .dylib: a library file, kept by BariStore and loaded as the app opens. */
+function addLibrary() {
+  pickFile("*/*", async (file) => {
+    if (file.size > 64 * 1024 * 1024) { toast(t("{0} is larger than 64 MB.", file.name), true); return; }
+    try {
+      const r = await (await timed(T + "/api/library?name=" + encodeURIComponent(file.name),
+        { method: "POST", body: file }, 120000)).json();
+      if (!r.ok) { toast(r.message, true); return; }
+      const o = cur().opts;
+      if (!o.libraries.includes(r.library)) o.libraries.push(r.library);
+      render();
+    } catch (e) { toast(t("Sending failed."), true); }
   }, "file");
 }
 function squareIcon(file) {
@@ -439,12 +472,13 @@ function versionMeta(p, version, size, installed = "", choose = false, update = 
     : `<div class="vmeta">${text}</div>`;
 }
 VIEWS.app = (p) => {
-  const a = appOf(p.key);
+  let a = appOf(p.key);
   if (!a) return navBar() + `<div class="empty" style="padding-top:20vh">${S.refreshing || C.rev == null || !mods.rev && String(p.key).startsWith("module:") ? t("Loading sources…") : t("This app is no longer in your sources.")}</div>`;
   if (!p.opts) OPEN.app(p);
   if (p.offer && a.versions[p.v]?.offer !== p.offer) p.v = a.versions.findIndex((v) => v.offer === p.offer);
   const v = a.versions[p.v];
   if (!v || !p.offer) return pageHtml(a.name, `<div class="notice">${t("This version is no longer offered.")}</div>` + versionRows(a, p));
+  a = asShown(a, p.v);
   const desc = plain(tr(a.description || "")), notes = plain(v?.notes, v?.version);
   const found = pageCopy(a);
   return appBar(a, v?.app_name || a.name) + installHead(a, p, { title: v?.app_name || a.name, sub: [a.developer, shortText(a)].filter(Boolean).join(" · "), version: v?.version,
@@ -466,10 +500,10 @@ function installOpts(app, p) {
   return { rename: o.rename || "", processors: installSelection(p), remove_extensions: o.remove_extensions,
            remove_watch: o.remove_watch, increased_memory: o.increased_memory, file_access: o.file_access, icon: o.icon,
            main_profile: !!o.main_profile && !o.remove_extensions,
-           custom_bundle_id: (o.custom_bundle_id || "").trim() };
+           custom_bundle_id: (o.custom_bundle_id || "").trim(), libraries: o.libraries || [] };
 }
 function install(signer, account = "") {
-  const p = cur(), a = appOf(p.key), o = a && installOpts(a, p);
+  const p = cur(), a = pageApp(p), o = a && installOpts(a, p);
   if (!o) return;
   const { offer, v: version } = p;
   reviewInstall(a, o, signer, async (signer) => {
@@ -490,7 +524,7 @@ function signerRows(app) {
 /** LiveContainer keeps the app in its own container: no App ID, no signing here. An app from one of your sources
  *  goes through LiveContainer's Sources (the source is given to it first when it does not list it). */
 function installToLc(lc) {
-  const p = cur(), a = appOf(p.key);
+  const p = cur(), a = pageApp(p);
   if (!a) return;
   const { offer, v: version } = p;
   reviewShared(a, (more) => {

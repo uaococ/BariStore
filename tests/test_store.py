@@ -1614,7 +1614,7 @@ class Refreshes(unittest.TestCase):
         cert = type("Cert", (), {"serial": "C1"})()
         self.job = app_mod.Job(None, (None, None), portal.Team("TEAM", "Me", "free", True), "udid", "iPhone")
         self.job.shared[0] = install.Shared(cert, [], ["a.TEAM", "b.TEAM", "c.TEAM"])
-        a.job = lambda signer="", account="": self.job
+        a.job = lambda signer="", account="", download=False: self.job
         a.finish = lambda job: ""
         a.signer_of = lambda e: "apple"
         self.ident = accounts.new("")
@@ -1629,7 +1629,7 @@ class Refreshes(unittest.TestCase):
         plans = [[], ("its App ID b.TEAM expired and is registered again", install.APP_ID_EXPIRED),
                  ("it is signed with another certificate", install.ANOTHER_CERTIFICATE)]
         install.fetch_profiles = lambda portal_, team, entries, sh, status: (cert, plans[:len(entries)], {})
-        install.install_profiles = lambda device, fetched, status, team: [
+        install.install_profiles = lambda device, fetched, status, team, entries=(), again=True: [
             ("ok", now + 6 * self.DAY + 3600, "C1") if p == [] else ("full",) + p for p in fetched[1]]
 
         def restore():
@@ -1777,7 +1777,7 @@ class Refreshes(unittest.TestCase):
         self.addCleanup(setattr, app_mod.certificates, "load_all", saved_load)
         app_mod.certificates.load_all = lambda: [ent]
         jobs = {"E1": app_mod.Job(None, (None, None), None, "udid", "iPhone", certificate=ent)}
-        self.app.job = lambda signer="", account="": jobs.get(signer, self.job)
+        self.app.job = lambda signer="", account="", download=False: jobs.get(signer, self.job)
         task = self.run_task(lambda a: a.refresh_all())
         self.assertEqual(task["step"], "已刷新。")
         self.assertEqual(set(task.get("apps") or {}), {"a.TEAM"}, "no certificate pill is touched")
@@ -2002,7 +2002,7 @@ class MobileData(NetCase):
         self.assertEqual(self.asked, [])
         # JIT in Airplane Mode (mobile data off) needs nothing.
         a.on_mobile_data, self.net["cellular"] = None, False
-        self.assertFalse(a.mobile_data(jit=True))
+        self.assertFalse(a.mobile_data(near=True))
         self.assertEqual(self.asked, [])
         # Any other task in Airplane Mode still defaults to mobile data
         # (the internet step asks for Airplane Mode off later).
@@ -2387,7 +2387,7 @@ class MobileData(NetCase):
         install.fetch_profiles = lambda p, team, es, sh, status: events.append("profiles from Apple") or (
             cert, [[], ("signed with another", install.ANOTHER_CERTIFICATE)], {})
 
-        def put_profiles(device, fetched, status, team):
+        def put_profiles(device, fetched, status, team, entries=(), again=True):
             events.append("profiles on the device: %s" % device())
             return [("ok", 0, "C1"), ("full", "signed with another", install.ANOTHER_CERTIFICATE)]
         install.install_profiles = put_profiles
@@ -3498,6 +3498,18 @@ for (const [q, want] of cases) {
         self.assertIn('act("install_local", { path: ipa.path, bundle_id: ipa.bundle_id,', store_js)
         self.assertIn('actWithPip("lc", "lc_install_local", { path: ipa.path, bundle_id: ipa.bundle_id,', store_js)
         self.assertNotIn("task.app === app.name", store_js)
+
+
+
+
+class BySource(unittest.TestCase):
+    def test_as_shown_falls_back(self):
+        app = {"name": "A", "developer": "D", "subtitle": "S", "description": "x", "icon": "i",
+               "by_source": {"https://b": {"name": "B", "icon": "j"}}}
+        shown = store.as_shown(app, {"source_url": "https://b"})
+        self.assertEqual((shown["name"], shown["developer"], shown["icon"]), ("B", "D", "j"))
+        self.assertEqual(store.as_shown(app, {"source_url": "https://a"})["name"], "A")
+        self.assertEqual(store.as_shown({"name": "A"}, {})["name"], "A")
 
 
 if __name__ == "__main__":

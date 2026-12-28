@@ -32,6 +32,7 @@ LIVECONTAINER_SIDESTORE = "livecontainer+sidestore"   # SideStore's files inside
 STIKDEBUG = "stikdebug"                       # reads the pairing file
 
 INCREASED_MEMORY = "com.apple.developer.kernel.increased-memory-limit"
+EXTENDED_ADDRESSING = "com.apple.developer.kernel.extended-virtual-addressing"
 IMPORT_INSTEAD = "Import that device's certificate instead"
 # iOS prepared the new build beside the old one and could not swap it in
 # (ucoooa, 2026-12-28): the one install error retried once, named by this
@@ -86,11 +87,13 @@ class Options:
     the folder does not show (ucoooa, 2026-12-26); None (a record from
     before the switch) leaves the IPA's own keys as they are;
     keep_signature: a module's app installed as it is signed, by whom it is,
-    with nothing of BariStore's in it; effects: 1.6's modules (modules.settle)."""
+    with nothing of BariStore's in it; effects: 1.6's modules (modules.settle);
+    libraries: the .dylib files added to it, by their names in libraries/ (libraries.py)."""
 
     def __init__(self, remove_extensions=False, increased_memory=False, icon="", copy="", main_profile=False,
                  rename="", effects=None, custom_bundle_id="", entitlements=None, keep_signature=False,
-                 remove_watch=False, file_access=None):
+                 remove_watch=False, file_access=None, libraries=()):
+        self.libraries = [n for n in libraries if isinstance(n, str)] if isinstance(libraries, (list, tuple)) else []
         self.remove_extensions, self.remove_watch = remove_extensions, remove_watch
         self.increased_memory, self.icon = increased_memory, icon
         self.rename = clean_name(rename)
@@ -108,7 +111,7 @@ class Options:
                 "increased_memory": self.increased_memory,
                 "icon": self.icon, "copy": self.copy, "main_profile": self.main_profile, "rename": self.rename,
                 "custom_bundle_id": self.custom_bundle_id,
-                **{k: getattr(self, k) for k in ("effects", "entitlements", "keep_signature") if getattr(self, k)},
+                **{k: getattr(self, k) for k in ("effects", "entitlements", "keep_signature", "libraries") if getattr(self, k)},
                 **({"file_access": self.file_access} if isinstance(self.file_access, bool) else {})}
 
     def but(self, **changes):
@@ -122,7 +125,7 @@ class Options:
         watch = state.remove_watch_of(d)
         return cls(d.get("remove_extensions") is True, d.get("increased_memory") is True, text("icon"), text("copy"),
                    d.get("main_profile") is True, text("rename"), d.get("effects"), text("custom_bundle_id"),
-                   d.get("entitlements"), d.get("keep_signature") is True, watch, d.get("file_access") if isinstance(d.get("file_access"), bool) else None)
+                   d.get("entitlements"), d.get("keep_signature") is True, watch, d.get("file_access") if isinstance(d.get("file_access"), bool) else None, d.get("libraries"))
 
 
 # Installed: what BariStore keeps of an app it installed (installed.json).
@@ -130,7 +133,7 @@ FIELDS = {"bundle_id": "", "original_id": "", "name": "", "version": "", "source
           "team": "", "expires": 0, "installed_at": 0, "icon_url": "", "ids": {}, "increased_memory": False,
           "kind": "", "cert_serial": "", "signed_by_id": False, "store_key": "", "origin": "", "channel": "", "custom_icon": "",
           "lc_cert": "", "lc_scheme": False, "jit_requests": [], "jit_read": False, "version_date": "", "ipa_version": "",
-          "ipa_build": "", "ipa_id": "", "profile_groups": {}, "modules": {}}
+          "ipa_build": "", "ipa_id": "", "profile_groups": {}, "modules": {}, "path": ""}
 
 
 class Installed:
@@ -565,7 +568,7 @@ def read_ipa(ipa_path, opts, team, status, progress):
             progress("Reading the app", pct)
 
     ipa = bundle.Ipa(ipa_path, reading)
-    log("install: read in %.1f s%s" % (time.monotonic() - started, "; %d files outside Payload/ left out"
+    log("install: read in %.1f s%s" % (time.monotonic() - started, "; %d files that are not the app's left out"
                                          % ipa.left_out if ipa.left_out else ""))
     if opts.remove_extensions:
         log("install: removed %d extension files" % ipa.drop_extensions())
@@ -684,6 +687,15 @@ def as_signed(ipa_path, udid):
     return Prepared(signed_path(), os.path.getsize(ipa_path), main_id, expires, str(version), ids, False, "", "", [])
 
 
+def with_more_memory(ipa, main, own):
+    """The bundles Increased Memory Limit is for: the app, and an extension with an App ID of its own that came signed
+    with a memory entitlement (LiveContainer's LiveProcess, which runs apps in windows of their own; issue 140)."""
+    with bundle.archive(ipa.path) as reader:
+        return {main.dir} | {b.dir for b in own if b.dir != main.dir and any(
+            ipa.signed_entitlements(b.dir + "/" + b.executable, reader).get(k) is True
+            for k in (INCREASED_MEMORY, EXTENDED_ADDRESSING))}
+
+
 def prepare_and_sign(ctx, holder, ipa_path, opts, status, progress):
     """Prepares App IDs/profiles and signs. First Apple is asked what every
     app needs (`holder[0]`, the task's Shared, unless it has it already),
@@ -747,10 +759,12 @@ def prepare_and_sign(ctx, holder, ipa_path, opts, status, progress):
         log("install: app group %s%s" % (group, "" if group_id else " refused"))
     status("Getting the profile" if len(own) == 1 else "Getting the profiles")
 
+    more_memory = with_more_memory(ipa, main, own) if opts.increased_memory else ()
+
     def profile_for(b):
         app_id = app_ids[b.dir]
         grouped = portal.assign_group(team, app_id, group_id) if group_id else False
-        if opts.increased_memory and b.dir == main.dir:
+        if b.dir in more_memory:
             try:
                 portal.add_increased_memory(team, app_id)
             except portal_mod.PortalError as e:
@@ -785,6 +799,7 @@ def prepare_and_sign(ctx, holder, ipa_path, opts, status, progress):
         entitlements = dict(entitlements)
         if b.dir not in profiles:
             entitlements.pop(INCREASED_MEMORY, None)
+            entitlements.pop(EXTENDED_ADDRESSING, None)
         entitlements["application-identifier"] = "%s.%s" % (team, app_id)
         entitlements["com.apple.developer.team-identifier"] = team
         if b.dir == main.dir:
@@ -858,6 +873,31 @@ ANOTHER_CERTIFICATE = "it was signed with another certificate"
 APP_ID_EXPIRED = "its App ID had expired"
 NO_NEW_PROFILE = "its new profile could not be installed"
 PROFILE_RENEWED = "its certificate's profile was renewed"
+
+
+REPLACED = "another tool had installed it"
+INVALID = "its signature was no longer valid"
+
+
+def unfit(entry, app, given, again):
+    """Why a new profile, whose entitlements are `given`, would not keep `entry` running, as the device has it now
+    (`app`, of installation_proxy): (for the log, in short), else None. A refresh took every app for the one BariStore
+    signed, and said "refreshed" of one that no longer opened (issue 127). `again`: it can be signed again now; where
+    it cannot, only what is sure to fail counts."""
+    moved = bool(entry.path and app.get("Path") and app["Path"] != entry.path)
+    signed = app.get("Entitlements")
+    if not moved and isinstance(signed, dict):
+        groups = signed.get(bundle.APP_GROUPS)
+        lost = [k for k, v in signed.items() if k.startswith("com.apple.developer.") and v and k not in given] + [
+            g for g in (groups if isinstance(groups, list) else []) if g not in (given.get(bundle.APP_GROUPS) or [])]
+        if lost:
+            return "the new profile lacks %s" % ", ".join(lost), INVALID
+    log("refresh: %s: on the device%s, profile validated: %s" % (
+        entry.name, ", installed again by another tool" if moved else "", app.get("ProfileValidated")))
+    if not again or not os.path.isfile(entry.ipa_path) or not entry.ipa_version or \
+            (app.get("CFBundleShortVersionString"), app.get("CFBundleVersion")) != (entry.ipa_version, entry.ipa_build):
+        return None
+    return ("another tool installed it again", REPLACED) if moved else None
 
 
 def fetch_profiles(portal, team, entries, sh, status):
@@ -940,16 +980,30 @@ def fetch_profiles(portal, team, entries, sh, status):
         return cert, plans, dict(zip(wanted, pool.map(fetch, wanted.values())))
 
 
-def install_profiles(device, fetched, status, team):
+def install_profiles(device, fetched, status, team, entries=(), again=True):
     """The quick refresh's part on the device (fetch_profiles' `fetched`). Per app: ("ok", expires, cert serial)
     or ("full", why it needs a full refresh, for the log; why in short, for the answer: ANOTHER_CERTIFICATE,
-    APP_ID_EXPIRED or NO_NEW_PROFILE). `device()`: the session, asked for once the profiles came (on mobile data:
-    in Airplane Mode, S27). `team`: whose old profiles are removed then."""
+    APP_ID_EXPIRED, NO_NEW_PROFILE, REPLACED or INVALID). `device()`: the session, asked for once the profiles came (on
+    mobile data: in Airplane Mode, S27). `team`: whose old profiles are removed then. `entries`: the apps the plans are
+    for, looked at on the device first (`unfit`, with `again`)."""
     cert, plans, profiles = fetched
-    done, out, session = {}, [], None
-    for plan in plans:
+    done, out, session, there = {}, [], None, {}
+    if entries and any(isinstance(p, list) and all(profiles[a.id][0] for a in p) for p in plans):
+        session = device()
+        status("Installing the new profiles")
+        try:
+            there = {a.get("CFBundleIdentifier"): a for a in services.installed_apps(session, "Entitlements")}
+        except Exception as e:
+            log("refresh: the apps on the device could not be looked at: %s" % e)
+    for n, plan in enumerate(plans):
         if not isinstance(plan, list):
             out.append(("full",) + plan)
+            continue
+        own = next((profiles[a.id][0] for a in plan if there and a.identifier == entries[n].bundle_id), None)
+        why = own and entries[n].bundle_id in there and unfit(
+            entries[n], there[entries[n].bundle_id], bundle.profile_plist(own[0]).get("Entitlements") or {}, again)
+        if why:
+            out.append(("full",) + why)
             continue
         until, failed = None, None
         for app in plan:
@@ -1036,7 +1090,9 @@ def tidy_profiles(session, team):
 def renewed_elsewhere(entries, profiles):
     """`entries` whose profiles another tool renewed (issue 89: iLoader X, SideStore), with the date that is true now;
     `profiles`: the device's. An app runs while each of its App IDs has a profile that names the certificate it is
-    signed with. Only a later date is taken: iOS may keep an app's own profile out of this list."""
+    signed with. Only a later date is taken: iOS may keep an app's own profile out of this list. It is the app's own
+    profile's, as the other tool shows it: an extension left out, renewed on another day or signed with the app's own
+    profile does not hold the app back (issue 116)."""
     number = lambda cert: int.from_bytes(der.read(der.cert_info(cert).serial)[0].content, "big")
     until = {}
     for data in profiles:
@@ -1051,14 +1107,13 @@ def renewed_elsewhere(entries, profiles):
             until[app_id, serial] = max(end, until.get((app_id, serial), 0))
     out = []
     for e in entries:
-        ids = [e.bundle_id] if e.options.main_profile else list(e.ids.values()) or [e.bundle_id]
         try:
             serial = int(e.cert_serial, 16)
         except ValueError:
             continue
-        ends = [until.get(("%s.%s" % (e.team, i), serial), 0) for i in ids]
-        if min(ends) > e.expires:
-            out.append(e.copy(expires=min(ends)))
+        end = until.get(("%s.%s" % (e.team, e.bundle_id), serial), 0)
+        if end > e.expires:
+            out.append(e.copy(expires=end))
     return out
 
 
@@ -1199,7 +1254,7 @@ def install_signed(session, signed, entry, status, confirm=None):
             os.remove(signed)
         except OSError:
             pass
-    entry.installed_at = now()
+    entry.installed_at, entry.path = now(), ""
     try:
         save_installed([e for e in installed() if e.bundle_id != entry.bundle_id] + [entry])
     except InstallError as e:

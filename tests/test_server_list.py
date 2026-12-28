@@ -188,15 +188,17 @@ class Availability(unittest.TestCase):
         refused = Mock(ok=True, status=200)
         refused.json.return_value = {"result": "Error", "message": "private detail -45061"}
         gs.http.post.side_effect = [down] + [refused] * 8
-        with patch.object(ani, "servers", return_value=urls), patch.object(ani, "refresh"):
+        lines = []
+        with patch.object(ani, "servers", return_value=urls), patch.object(ani, "refresh"), \
+                patch.object(ani, "log", lines.append):
             with ThreadPoolExecutor(3) as pool:
                 pending = [pool.submit(gs.portal_headers) for _ in range(3)]
                 for future in pending:
                     with self.assertRaises(RuntimeError) as error:
                         future.result(timeout=10)
-                    self.assertIn("HTTP 404 × 1", str(error.exception))
-                    self.assertIn("no headers (-45061) × 8", str(error.exception))
-                    self.assertNotIn("private detail", str(error.exception))
+                    self.assertEqual(str(error.exception), ani.NO_USE)
+            self.assertIn("anisette: no server gave headers: HTTP 404 × 1, no headers (-45061) × 8", lines)
+            self.assertNotIn("private detail", "".join(lines))
             self.assertEqual(gs.http.post.call_count, 9)
             self.assertEqual(gs.anisette.adi_pb, b"existing")
             gs.anisette_lock = lock
@@ -215,7 +217,7 @@ class Availability(unittest.TestCase):
         a.adi_pb = b"existing"
         gone, refused = RuntimeError("HTTP 404"), {"result": "GetHeadersError", "message": "-45054"}
         cases = (([gone, refused], ani.IdentityLost, False), ([refused, refused], ani.IdentityLost, True),
-                 ([refused, gone], ani.IdentityLost, True), ([gone, gone], RuntimeError, None))
+                 ([refused, gone], ani.IdentityLost, True), ([gone, gone], ani.Unusable, None))
         with patch.object(ani, "refresh"):
             for answers, kind, by_own in cases:
                 with patch.object(a, "_get_headers", side_effect=answers), self.assertRaises(RuntimeError) as e:
@@ -224,7 +226,7 @@ class Availability(unittest.TestCase):
                 self.assertEqual(getattr(e.exception, "own", None), by_own)
                 self.assertEqual(a.adi_pb, b"existing")
             state.save_settings({"anisette": other})        # the only one asked
-            for answers, kind in (([refused], ani.IdentityLost), ([gone], RuntimeError)):
+            for answers, kind in (([refused], ani.IdentityLost), ([gone], ani.Unusable)):
                 with patch.object(a, "_get_headers", side_effect=answers), self.assertRaises(RuntimeError) as e:
                     a.headers(None, None)
                 self.assertIs(type(e.exception), kind)
@@ -281,12 +283,87 @@ class Availability(unittest.TestCase):
         good.json.return_value = {"result": "Headers", "X-Apple-I-MD": "otp", "X-Apple-I-MD-M": "m"}
         client.post.side_effect = [Mock(status=404, ok=False), Mock(status=503, ok=False), good]
         with patch.object(ani.time, "sleep") as pause:
-            with self.assertRaisesRegex(RuntimeError, "404"):
+            with self.assertRaises(ani.Unusable) as e:
                 a._ask(client, {})
+            self.assertEqual(str(e.exception), ani.ALONE_NO_USE % self.servers[0])
             self.assertEqual(client.post.call_count, 1)
             self.assertEqual(a._ask(client, {})["result"], "Headers")
             pause.assert_called_once_with(1)
             self.assertEqual(client.post.call_count, 3)
+            # The 503 retry of the only server allowed waits twice as long.
+            self.assertEqual([c.kwargs["timeout"] for c in client.post.call_args_list], [10, 10, 20])
+
+    def test_a_slow_server_is_asked_again_only_where_no_other_may_be(self):
+        """Issue 132: a chosen server that needed longer than ten seconds failed the sign-in at once."""
+        slow = http.HttpError("it did not answer in time", True)
+        good = Mock(status=200, ok=True)
+        good.json.return_value = {"result": "Headers", "X-Apple-I-MD": "otp", "X-Apple-I-MD-M": "m"}
+        info = Mock(status=200, ok=True)
+        info.json.return_value = {"client_info": "<MacBookPro18,3> <Mac OS X;26.6;25F84>", "user_agent": "akd/1.0"}
+        self.cache_list()
+        a = ani.Anisette(self.servers[0], {"client_info": "test"}, "a" * 16)
+        for chosen, waits in ((self.servers[0], [10, 20]), ("", [10, 10])):
+            state.save_settings({"anisette": chosen})
+            client = Mock()
+            client.post.side_effect = [slow, good]
+            with patch.object(ani, "refresh"):
+                self.assertEqual(a._ask(client, {})["result"], "Headers")
+            self.assertEqual([c.kwargs["timeout"] for c in client.post.call_args_list], waits)
+            self.assertEqual(client.post.call_args.args[0].startswith(self.servers[0]), bool(chosen))
+        # A 502/503/504 with another server to ask is not retried either: the other is asked.
+        a.via = self.servers[0]
+        state.save_settings({"anisette": ""})
+        client = Mock()
+        client.post.side_effect = [Mock(status=503, ok=False), good]
+        with patch.object(ani, "refresh"), patch.object(ani.time, "sleep") as pause:
+            self.assertEqual(a._ask(client, {})["result"], "Headers")
+        pause.assert_not_called()
+        self.assertEqual([c.args[0] for c in client.post.call_args_list],
+                         [s + "/v3/get_headers" for s in self.servers])
+        state.save_settings({"anisette": self.servers[0]})
+        client.get.side_effect = [slow, info]
+        self.assertEqual(ani.advertised(client, self.servers[0])["user_agent"], "akd/1.0")
+        self.assertEqual([c.kwargs["timeout"] for c in client.get.call_args_list], [8, 16])
+        client.get.side_effect = [slow, slow]
+        with self.assertRaises(ani.Unanswered):
+            ani.advertised(client, self.servers[0])
+        for bad in (Mock(status=404, ok=False), Mock(status=200, ok=True, json=Mock(side_effect=http.HttpError(
+                "the answer is not JSON (x)")))):
+            client.get.side_effect = [bad]
+            with self.assertRaises(RuntimeError) as e:
+                ani.advertised(client, self.servers[0])
+            self.assertNotIsInstance(e.exception, ani.Unanswered)
+        # in_words finds the page words under a wrapper, and nothing else.
+        try:
+            try:
+                raise ani.Unusable(ani.NO_ANSWER)
+            except ani.Unusable as e:
+                raise RuntimeError("wrapped") from e
+        except RuntimeError as e:
+            self.assertEqual(str(ani.in_words(e)), ani.NO_ANSWER)
+        self.assertIsNone(ani.in_words(RuntimeError("plain")))
+
+    def test_increased_memory_asks_for_both_capabilities_at_once(self):
+        """Issue 140: one PATCH names both; a refusal (a free team) falls back to Increased Memory alone."""
+        service = portal.Portal(Mock(), Mock())
+        app = type("AppId", (), {"id": "APPID", "identifier": "com.example.app", "name": "App"})()
+        ok, refused = Mock(ok=True, status=200), Mock(ok=False, status=403)
+        ok.read.return_value, refused.read.return_value = b"", b"no"
+        bodies = lambda: [[c["relationships"]["capability"]["data"]["id"] for c in
+                           json.loads(call.kwargs["body"])["data"]["relationships"]["bundleIdCapabilities"]["data"]]
+                          for call in service.gs.http.patch.call_args_list]
+        with patch.object(service, "_headers", return_value={}):
+            service.gs.http.patch.side_effect = [ok]
+            service.add_increased_memory("TEAM", app)
+            self.assertEqual(bodies(), [["INCREASED_MEMORY_LIMIT", "EXTENDED_VIRTUAL_ADDRESSING"]])
+            service.gs.http.patch.reset_mock()
+            service.gs.http.patch.side_effect = [refused, ok]
+            service.add_increased_memory("TEAM", app)
+            self.assertEqual(bodies(), [["INCREASED_MEMORY_LIMIT", "EXTENDED_VIRTUAL_ADDRESSING"],
+                                        ["INCREASED_MEMORY_LIMIT"]])
+            service.gs.http.patch.side_effect = [refused, refused]
+            with self.assertRaisesRegex(portal.PortalError, r"Apple refused Increased Memory Limit \(HTTP 403\)"):
+                service.add_increased_memory("TEAM", app)
 
     def test_invalid_headers_are_not_saved(self):
         client = Mock()

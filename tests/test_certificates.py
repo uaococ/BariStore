@@ -103,7 +103,7 @@ class Enterprise(unittest.TestCase):
         ent = certificates.save(self.p12, "secret", profile(self.cert), UDID)
         store = app_mod.App()
         called = []
-        store.job = lambda signer="", account="": called.append(signer)
+        store.job = lambda signer="", account="", download=False: called.append(signer)
         cert_app = install.Installed(bundle_id="com.a", name="A", cert_serial=ent.serial)
         apple_app = install.Installed(bundle_id="com.b", name="B", cert_serial="0a0b", signed_by_id=True, team="TEAM1")
         unmarked = install.Installed(bundle_id="com.c", name="C", cert_serial="0c0d")

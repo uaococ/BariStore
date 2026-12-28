@@ -97,7 +97,7 @@ class Accounts(unittest.TestCase):
         self.assertEqual([self.app.account_of(e) for e in (a, b, c)], [first, second, ""])
         worked = []
 
-        def job(signer="", account=""):
+        def job(signer="", account="", download=False):
             worked.append(account)
             return app_mod.Job(None, None, None, "udid", "iPhone", ident=account)
         self.app.job = job

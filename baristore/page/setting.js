@@ -108,11 +108,29 @@ VIEWS.certificates = () => {
     <div class="rowacts"><button class="del" tabindex="-1" aria-label="${t("Remove")}" data-serial="${esc(c.serial)}" onclick="confirmCertificateRemove(this.dataset.serial)"><span>${t("Remove")}</span></button></div>
     <div class="slide">${copyLine(t("Serial"), c.serial, middle(c.serial))}${copyLine(t("Bundle ID"), c.app_id)}${copyLine(t("Team ID"), c.team)}
       ${copyLine(t("Team"), c.team_name)}${copyLine(t("Type"), c.type || "")}
-      ${line(t("Until"), dateText(c.expires, true))}</div></div></div>`).join("");
+      ${line(t("Until"), dateText(c.expires, true))}
+      ${(c.tv_profiles || []).map((x) => `<div class="li"><div class="grow"><div class="ell" dir="ltr">${esc(x.app_id)}</div>
+        <div class="muted small ell" dir="auto">Apple TV · ${esc(x.name)} · ${esc(t("until {0}", dateText(x.expires, true)))}</div></div>
+        <button class="get" data-serial="${esc(c.serial)}" data-id="${esc(x.app_id)}" onclick="removeTvProfile(this.dataset.serial, this.dataset.id)">${t("Remove")}</button></div>`).join("")}
+      <button class="li tap" data-serial="${esc(c.serial)}" onclick="addTvProfile(this.dataset.serial)"><span class="grow t">${t("Add an Apple TV profile")}</span>${chev()}</button>
+      </div></div></div>`).join("");
   const plus = `<button class="circ addplus" onclick="push({kind:'certificate_add'})" aria-label="${t("Add a certificate")}">${ic("plus")}</button>`;
   return pageHtml(t("Certificates"), `${cards}
     ${foot(t("Sign apps with a certificate you have, beside or instead of an Apple ID. Install asks which signs."))}`, plus);
 };
+/** A tvOS profile kept with a certificate, for a module's Apple TV (issue 129). */
+function addTvProfile(serial) {
+  pickFile("", async (name, data) => {
+    const r = await act("tv_profile", { serial, profile: data });
+    toast(r.ok ? t("Profile for {0} added.", r.message) : r.message, !r.ok);
+    render();
+  });
+}
+function removeTvProfile(serial, appId) {
+  ask({ title: t("Remove the profile for {0}?", appId),
+    message: "Apps on an Apple TV cannot be signed with this certificate without one.",
+    ok: "Remove", danger: true, run: () => actShown("tv_profile", { serial, remove: appId }) });
+}
 /** Tap a certificate value to copy it whole: a toast and a tap of feedback. */
 async function copyValue(text) {
   try { await navigator.clipboard.writeText(text); haptic(); toast(t("Copied.")); }

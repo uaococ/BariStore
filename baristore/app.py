@@ -13,7 +13,7 @@ import traceback
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-from . import VERSION, accounts, ashell, devices, certificates, held, home, http, install, lcapps, links, state, store, texts
+from . import VERSION, accounts, ashell, devices, certificates, held, home, http, install, lcapps, libraries, links, state, store, texts
 from .apple import anisette, gsa, portal as portal_mod
 from .device import classic as classic_mod, jit, jsjit, rppairing, services, session as session_mod
 from .device.tcp import TcpError
@@ -472,13 +472,15 @@ class Job:
     `moved`: those installed anew beside their copy signed by another team."""
 
     def __init__(self, session, apple, team, udid, device_name, certificate=None, reach=None, other=None,
-                 ident=""):
+                 ident="", vpn=False):
         self.other = other          # one of a module's devices (devices.Device), not this one
         self.ident = ident          # the Apple ID signing it, by folder id; "" for a certificate
         self._session, self.apple, self.team, self.udid, self.device_name = session, apple, team, udid, device_name
         self.certificate = certificate        # signing with the user's own certificate: no Apple ID
-        # On mobile data (S27): no device yet; `reach` opens it at the task's first step on it (App.airplane).
-        self.reach = reach
+        # No device yet where it is reached later: on mobile data in Airplane Mode (S27, App.airplane), or
+        # without the loopback VPN after the download and signing (issue 131, App.after_vpn). Wi-Fi direct
+        # never waits: it needs no VPN.
+        self.reach, self.vpn = reach, vpn
         self.shared = [None]
         self.versions = None    # the device's apps' versions, by identifier (App.resign)
         self.first = False
@@ -486,8 +488,12 @@ class Job:
         self.moved = []
 
     @property
-    def cellular(self):
+    def later(self):
         return self.reach is not None
+
+    @property
+    def cellular(self):
+        return self.later and not self.vpn
 
     @property
     def session(self):
@@ -499,14 +505,14 @@ class Job:
         """What install.shared asks the device's apps from: its session, or
         on mobile data the list last read (`saved`), the device not yet
         reached."""
-        return self._session if self._session is not None or not self.cellular else \
+        return self._session if self._session is not None or not self.later else \
             [d["bundle_id"] for d in saved or [] if d.get("bundle_id")]
 
 
 class Ready:
-    """An app signed and not installed yet (sign_and_install `later`): on
-    mobile data a task signs all its apps while Apple can be reached, then
-    installs them in Airplane Mode (S27)."""
+    """An app signed and not installed yet (sign_and_install `later`): a task
+    signs all its apps while Apple can be reached, then installs them where
+    the device is reached later (mobile data, or no loopback VPN yet)."""
 
     def __init__(self, entry, prepared, opts, new, moved):
         self.entry, self.prepared, self.opts, self.new, self.moved = entry, prepared, opts, new, moved
@@ -1190,21 +1196,22 @@ class App:
         return bool(isinstance(asked, dict) and asked.get("action") and not asked.get("command")
                     and not session_mod.override_endpoint())
 
-    def mobile_data(self, jit=False):
+    def mobile_data(self, near=False):
         """Off Wi-Fi, mobile data is simply used (ucoooa, 2026-12-24: no
         question): Apple and downloads there. With a classic pairing and
         a Wi-Fi/hotspot address the device is reached direct at once, as
         iPadn does on Personal Hotspot, and nothing waits for Airplane
         Mode. Without direct, the device's step is in Airplane Mode,
-        where the loopback VPN still carries it. JIT in Airplane Mode
-        needs nothing: the device is reached as it is."""
+        where the loopback VPN still carries it. A task that needs only
+        the device (`near`: JIT, deleting) in Airplane Mode needs nothing:
+        the device is reached as it is, and no internet is asked for."""
         if self.on_mobile_data is not None:
             return self.on_mobile_data
-        if not jit and flow.load_classic_record() and netinfo.direct_candidates():
+        if not near and flow.load_classic_record() and netinfo.direct_candidates():
             return False
         if netinfo.wifi_joined() is not False:
             return False
-        if jit and netinfo.cellular_up() is False:
+        if near and netinfo.cellular_up() is False:
             return False
         log("network: off Wi-Fi: the task goes on on mobile data")
         self.on_mobile_data = True
@@ -1315,6 +1322,32 @@ class App:
         with Check) until it answers; Cancel is heard."""
         while not session_mod.looped(0.6):
             self.wait_for("vpn", WAIT_VPN, lambda: session_mod.looped(0.6))
+
+    def without_vpn(self):
+        """Whether an install may download and sign first and ask for the
+        loopback VPN only to send (issue 131): the device and Developer
+        Mode known, a page task, a pairing record kept, no Wi-Fi direct
+        route (that needs no VPN and is never made to wait), and the
+        loopback route saying the VPN is missing."""
+        with self.lock:
+            known = bool(self.i["setup"]["udid"]) and self.i["setup"]["devmode"] is not False
+        if not known or not self.page_task(self.task_request) or not flow.load_record():
+            return False
+        if flow.load_classic_record() and netinfo.direct_candidates():
+            return False
+        if session_mod.route() != session_mod.NO_VPN:
+            return False
+        log("network: no loopback VPN: download and sign first, ask for it to send")
+        return True
+
+    def after_vpn(self):
+        """The device once the loopback VPN is on (issue 131)."""
+        self.wait_vpn()
+        s = self.device()
+        with self.lock:
+            if self.i["setup"]["devmode"] is False:
+                raise TaskError(DEVMODE_OFF)
+        return s
 
     def device(self, wait=True, airplane=False, force=False, loopback=False):
         """A new session, every ask (ucoooa, 2026-12-25): classic
@@ -1544,6 +1577,8 @@ class App:
                 # A network failure must not sign anyone out: the page keeps
                 # the account and says what failed.
                 log("apple: saved session unusable: %s" % e)
+                if anisette.in_words(e):
+                    raise TaskError(str(e)) from e
                 raise TaskError("Couldn't check the saved sign-in (%s). Try again." % e)
 
     def reauthenticate(self, ident):
@@ -1687,13 +1722,14 @@ class App:
         with self.lock:
             catalog = self.i["catalog"]
         keep = [a.get("icon", "") for a in catalog]
+        keep += [f["icon"] for a in catalog for f in (a.get("by_source") or {}).values() if f.get("icon")]
         keep += [u for e in install.installed() for u in (e.shown_icon(), e.icon_url)]
         keep += [a["icon"] for a in lcapps.saved_apps()]
         keep += [a["icon"] for a in modules.on_offer().values()]
 
         def pictures():
             icons.prune(keep)
-            icons.prefetch([a.get("icon", "") for a in catalog], icons.ICON)
+            icons.prefetch(keep, icons.ICON)
 
         threading.Thread(target=pictures, daemon=True, name="icons").start()
 
@@ -1821,7 +1857,9 @@ class App:
         try:
             info = anisette.advertised(gsa.http_client(), url)
         except RuntimeError as e:
-            raise TaskError(str(e))
+            log("anisette: %s could not be chosen: %s" % (url, e))
+            raise TaskError(("%s did not answer. Try again." if isinstance(e, anisette.Unanswered)
+                             else "%s cannot be used as an anisette server.") % url)
         state.save_settings({"anisette": url})
         log("anisette: chosen %s (%s)" % (url, info["client_info"]))
         return "Saved."
@@ -2145,7 +2183,7 @@ class App:
             log("apple: whether the team is free is unknown (%s)" % e)
         return team
 
-    def job(self, signer="", account="", other=None, session=None):
+    def job(self, signer="", account="", other=None, session=None, download=False):
         """The start of an install, update or refresh: the device (with
         Developer Mode on) and what signs: the added certificate whose
         serial `signer` is, or the Apple ID `account` picked for it
@@ -2166,23 +2204,32 @@ class App:
             if ent is None:
                 raise TaskError("That certificate is no longer in BariStore." if signer
                                 else certificates.NO_SIGNER)
+            if other.tv:
+                try:
+                    ent = ent.for_tv(session.udid)
+                except certificates.CertificateError as e:
+                    raise TaskError(str(e))
             return Job(session, None, portal_mod.Team(ent.team, ent.team_name, "certificate", False), session.udid,
                        other.name, ent, other=other)
         self.step("Connecting")
         # A module's app that is installed as it is signed ("none") needs the device alone.
-        # Off Wi-Fi on mobile data (S27): the device only at its step, in Airplane Mode.
-        s = None if self.mobile_data() else self.device()
-        reach = None if s else self.airplane
+        # Off Wi-Fi on mobile data (S27): the device only at its step, in Airplane Mode. Without the
+        # loopback VPN, an install (`download`) downloads and signs first (issue 131); the named
+        # account or certificate signs either way, nothing is guessed.
+        cellular = self.mobile_data()
+        vpn = download and not cellular and self.without_vpn()
+        s = None if cellular or vpn else self.device()
+        reach = None if s else self.after_vpn if vpn else self.airplane
         with self.lock:
             if self.i["setup"]["devmode"] is False:
                 raise TaskError(DEVMODE_OFF)
         if signer == "none":
             udid, name = self.device_ids(s)
-            return Job(s, None, portal_mod.Team("", "", "", False), udid, name or "iOS device", reach=reach)
+            return Job(s, None, portal_mod.Team("", "", "", False), udid, name or "iOS device", reach=reach, vpn=vpn)
         if not ident:
             ent = next((c for c in certificates.load_all() if c.serial == signer), None) if signer else None
             if ent is not None:
-                return self.certificate_job(s, ent, reach)
+                return self.certificate_job(s, ent, reach, vpn)
             raise TaskError("That certificate is no longer in BariStore." if signer
                             else certificates.NO_SIGNER)
         self.step("Checking your Apple ID")
@@ -2191,7 +2238,7 @@ class App:
         udid, name = self.device_ids(s)
         if not udid:
             raise TaskError("This device's UDID is unknown. Pair again (Setting › Pairing).")
-        return Job(s, apple, team, udid, name or "iOS device", reach=reach, ident=ident)
+        return Job(s, apple, team, udid, name or "iOS device", reach=reach, ident=ident, vpn=vpn)
 
     def device_ids(self, s):
         """The device's (UDID, name): the live session `s`'s, else what was kept."""
@@ -2207,7 +2254,7 @@ class App:
         signer alone, never another in its place."""
         return install.signer(entry)
 
-    def jobs(self):
+    def jobs(self, download=False):
         """A job for each signer a task meets, made once."""
         made = {}
 
@@ -2223,14 +2270,14 @@ class App:
             account = self.account_of(entry) if signer == "apple" else ""
             key = signer, account
             if key not in made:
-                made[key] = self.job(signer, account)
+                made[key] = self.job(signer, account, download=download)
             return made[key]
         return of, made
 
-    def certificate_job(self, s, ent, reach=None):
+    def certificate_job(self, s, ent, reach=None, vpn=False):
         udid, name = self.device_ids(s)
         return Job(s, None, portal_mod.Team(ent.team, ent.team_name, "certificate", False), udid, name or "iOS device",
-                   ent, reach)
+                   ent, reach, vpn=vpn)
 
     def downloading(self):
         """A download's progress, as the task sheet shows it."""
@@ -2286,7 +2333,7 @@ class App:
         origin = entry["key"] if entry.get("module") else ""
         plan = modules.approved(self.modules, review, entry["bundle_id"], origin)
         v = modules.release_of(plan, v)
-        job = self.job("none" if plan and plan["changes"].get("keep_signature") else signer, account)
+        job = self.job("none" if plan and plan["changes"].get("keep_signature") else signer, account, download=True)
         started = time.monotonic()
         if entry.get("module") and v.get("account"):
             self.online()
@@ -2389,7 +2436,7 @@ class App:
         from . import modules
         info = bundle.peek(path)
         plan = modules.approved(self.modules, review, info.id)
-        job = self.job("none" if plan and plan["changes"].get("keep_signature") else signer, account)
+        job = self.job("none" if plan and plan["changes"].get("keep_signature") else signer, account, download=True)
         e = Installed(original_id=info.id, name=info.name, version=info.version, ipa_path=path,
                       icon_url=icons.ipa_icon_url(path), source_url=url)
         opts = self.with_modules(plan, e, opts)
@@ -2501,13 +2548,15 @@ class App:
         elif job.certificate is not None:
             if opts.increased_memory and job.certificate.entitlements.get(install.INCREASED_MEMORY) is not True:
                 raise TaskError("This profile does not allow Increased Memory Limit.")
-            prepared = certificates.prepare_and_sign(job.certificate, ipa, opts, previous, self.step, self.progress)
+            with libraries.in_app(ipa, opts.libraries) as whole:
+                prepared = certificates.prepare_and_sign(job.certificate, whole, opts, previous, self.step, self.progress)
         else:
             ctx = install.Context(job.apple[0], job.apple[1], job.team, job.udid, job.device_name,
                                   job.device_ids(self.i["device_apps"]), self.asker(), previous,
                                   bool(job.other and job.other.tv))
             ctx.authorize = authorize
-            prepared = install.prepare_and_sign(ctx, job.shared, ipa, opts, self.step, self.progress)
+            with libraries.in_app(ipa, opts.libraries) as whole:
+                prepared = install.prepare_and_sign(ctx, job.shared, whole, opts, self.step, self.progress)
         if install.reads_pairing_file(prepared.kind) and flow.load_record() and not job.other:
             authorize("pairing", prepared.main_id, prepared.cert_serial)
         if not entry.version:
@@ -2587,7 +2636,7 @@ class App:
                 text = "Waiting for iOS to install the app"
             self.progress(text, pct)
 
-        if job._session is None and not job.other and not job.cellular:
+        if job._session is None and not job.other and not job.later:
             job._session = self.device()
         session = job.session       # on mobile data: Airplane Mode first (S27), Cancel heard meanwhile
         self.check_cancel()
@@ -2663,6 +2712,11 @@ class App:
                 self.pending_records[entry.bundle_id] = (entry, moved)
                 raise
             self.pending_records.pop(entry.bundle_id, None)
+            if not job.other:
+                try:
+                    self.places_seen(_bounded(lambda: services.installed_apps(session), 8, "no app list"))
+                except Exception as e:
+                    log("install: where it is could not be read: %s" % e)
             log("install: sent and installed %d MB in %.1f s" % (prepared.size // 1000000,
                                                                      time.monotonic() - started))
             if moved:
@@ -2917,7 +2971,8 @@ class App:
             asked.append(True)
             return job.session
 
-        results = install.install_profiles(profile_device, fetched, lambda text: self.progress(text, 75), job.team.id)
+        results = install.install_profiles(profile_device, fetched, lambda text: self.progress(text, 75), job.team.id,
+                                          entries, not job.cellular)
         saved, more = install.installed(), []
         for e, r in zip(entries, results):
             if r[0] == "ok":
@@ -3192,7 +3247,7 @@ class App:
         e = next((x for x in install.installed() if x.bundle_id == bundle_id), None)
         if e is None:
             raise TaskError("BariStore did not install this app.")
-        job = self.jobs()[0](e)
+        job = self.jobs(download=True)[0](e)
         done = self.update_one(job, bundle_id, expected=expected)
         return done + self.finish(job)
 
@@ -3247,7 +3302,7 @@ class App:
             raise TaskError("This version is no longer offered.")
         if not listed:
             return "No updates."
-        of, made = self.jobs()
+        of, made = self.jobs(download=True)
         failed, readies = [], []
         for n, u in enumerate(listed):
             self.title_of(n, len(listed), "Updating %d of %d")
@@ -3256,7 +3311,7 @@ class App:
                 if e is None:
                     raise TaskError("BariStore did not install this app.")
                 job = of(e)
-                if job.cellular:
+                if job.later:
                     readies.append((u, job, self.update_one(job, u["bundle_id"], later=True, expected=u["offer"])))
                 else:
                     self.update_one(job, u["bundle_id"], expected=u["offer"])
@@ -3828,7 +3883,7 @@ class App:
         JIT: on Wi-Fi as 1.4.4 did, in Airplane Mode as it is, and off Wi-Fi
         on mobile data (the question asked once) in Airplane Mode, asked for
         (S27)."""
-        off = self.mobile_data(jit=True)
+        off = self.mobile_data(near=True)
         if off and not jit.ddi_kept():
             self.ddi_download()
         s = self.jit_session()
@@ -3907,6 +3962,21 @@ class App:
                 self._close_session(own)
         jit.keep_ticket(identity, chip, nonce, ticket)
 
+    def places_seen(self, apps):
+        """Where each installed app is on the device, kept in its record
+        (`Installed.path`): a refresh tells another tool's reinstall from
+        BariStore's own by it (issue 127). `apps`: installation_proxy's."""
+        at = {a.get("CFBundleIdentifier"): a.get("Path") for a in apps if a.get("Path")}
+        entries = install.installed()
+        changed = [e for e in entries if at.get(e.bundle_id) and e.path != at[e.bundle_id]]
+        if changed:
+            for e in changed:
+                e.path = at[e.bundle_id]
+            try:
+                install.save_installed(entries)
+            except install.InstallError as e:
+                log("apps: where they are could not be kept: %s" % e)
+
     def delete_app(self, bundle_id):
         """One session, one bounded wait, the record forgotten only once
         the device has answered (ucoooa, 2026-12-27): the step is said
@@ -3914,7 +3984,16 @@ class App:
         the device's list is read on the same session -- no second
         connection for the page to freeze behind."""
         self.step("Deleting")
-        s = self.device()
+        # Deleting needs only the device (issue 149): Wi-Fi direct as
+        # always, on Wi-Fi as always; off Wi-Fi no internet is asked for,
+        # the loopback carries it in Airplane Mode, as JIT goes.
+        if flow.load_classic_record() and netinfo.direct_candidates():
+            s = self.device()
+        elif netinfo.wifi_joined() is not False:
+            s = self.device()
+        else:
+            self.mobile_data(near=True)
+            s = self.airplane(loopback=True) if self.on_mobile_data else self.device(airplane=True, loopback=True)
         try:
             try:
                 services.uninstall(s, bundle_id, check=self.check_cancel)
@@ -3948,10 +4027,14 @@ class App:
         """While no task runs, how many have run; None while one does."""
         return None if self.busy() else self.tasks
 
-    def load_device_apps(self):
-        s, since = self.device(), self.quiet()
+    def load_device_apps(self, s=None):
+        own = s is None
+        s, since = s or self.device(), self.quiet()
         try:
-            self.device_apps_seen(device_list(services.installed_apps(s)), since)
+            listed = services.installed_apps(s)
+            self.device_apps_seen(device_list(listed), since)
+            if since is not None and since == self.quiet():
+                self.places_seen(listed)
             if since is None or not install.installed():
                 return
             # Another tool may have refreshed them since (issue 89).
@@ -3964,9 +4047,13 @@ class App:
             newer = {e.bundle_id: e for e in install.renewed_elsewhere(entries, profiles)}
             if newer and since == self.quiet():
                 log("apps: refreshed by another tool: %s" % ", ".join(e.name for e in newer.values()))
+                at = {a.get("CFBundleIdentifier"): a.get("Path") for a in listed}
+                for e in newer.values():
+                    e.path = at.get(e.bundle_id) or e.path
                 install.save_installed([newer.get(e.bundle_id, e) for e in entries])
         finally:
-            self._close_session(s)
+            if own:
+                self._close_session(s)
 
     def device_apps_seen(self, listed, since):
         """The device's apps as the page gets them; BariStore's records of apps
@@ -4114,6 +4201,25 @@ class App:
             raise TaskError("The file was not received whole.")
         except certificates.CertificateError as e:
             raise TaskError(str(e))
+
+    def tv_profile(self, serial, profile_base64="", remove=""):
+        """Setting › Certificates › a certificate's Apple TV profile added
+        or taken away (issue 129)."""
+        try:
+            if remove:
+                certificates.remove_tv_profile(serial, remove)
+                done = "removed"
+            else:
+                done = certificates.add_tv_profile(
+                    serial, base64.b64decode(profile_base64, validate=True),
+                    [d.about["udid"] for d in devices.everyone() if d.tv and d.about.get("udid")]).app_id
+        except ValueError:
+            raise TaskError("The file was not received whole.")
+        except certificates.CertificateError as e:
+            raise TaskError(str(e))
+        with self.lock:
+            self.i["setup"]["certificates"] = [e.json() for e in certificates.load_all()]
+        return done
 
     def certificate_archive(self, data_base64):
         """Add a certificate from a .zip: its one .p12 and one profile, handed
@@ -4409,9 +4515,10 @@ def prune_files():
     entries = install.installed() + devices.all_apps()
     keep = {e.ipa_path for e in entries}
     keep |= {os.path.join(icons.custom_dir(), n) for e in entries for n in (e.options.icon, e.custom_icon) if n}
+    keep |= {os.path.join(libraries.folder(), n) for e in entries for n in e.options.libraries}
     hour_ago = time.time() - 3600
     freed = 0
-    for d in (state.path("ipas"), icons.custom_dir()):
+    for d in (state.path("ipas"), icons.custom_dir(), libraries.folder()):
         try:
             names = os.listdir(d)
         except OSError:

@@ -18,8 +18,20 @@ PAGE = 1 << PAGE_SHIFT
 LC_SEGMENT_64 = 0x19
 LC_CODE_SIGNATURE = 0x1D
 LC_UUID = 0x1B
+LC_SYMTAB = 0x2
+LC_DYSYMTAB = 0xB
+LC_DYLD_INFO = 0x22
+LC_NOTE = 0x31
+# The commands that name one piece of __LINKEDIT (linkedit_data_command), the signature's left out: split info, function
+# starts, data in code, the libraries' requirements, the linker's hints, exports, fixups, atoms.
+LINKEDIT_DATA = (0x1E, 0x26, 0x29, 0x2B, 0x2E, 0x33, 0x34, 0x36)
+LC_ENCRYPTION_INFO_64 = 0x2C
 LC_LOAD_DYLIB = 0xC
 LC_LOAD_WEAK_DYLIB = 0x80000018
+LC_ID_DYLIB = 0xD
+LC_BUILD_VERSION = 0x32
+LOADS = (0xC, 0x18, 0x1F, 0x23)
+VERSION_MIN = {0x24: 1, 0x25: 2, 0x2F: 3, 0x30: 4}   # macOS, iOS, tvOS, watchOS
 MH_EXECUTE = 2
 MH_DYLIB = 6
 CPU_ARCH_ABI64 = 0x01000000     # a fat slice's cputype: 64-bit code (arm64, x86_64)
@@ -135,14 +147,9 @@ class Thin:
             raise SignError("Mach-O load commands run past the file")
         text = linkedit = None
         last, first_section, self.signature, self.uuid = 0, None, None, None
-        off = 32
-        for _ in range(self.ncmds):
-            if off + 8 > end:
-                raise SignError("truncated load command")
-            cmd, size = _le32(head, off), _le32(head, off + 4)
-            if size < 8 or off + size > end:
-                raise SignError("bad load command size")
-            if cmd == LC_SEGMENT_64:
+        self.named = 0      # where the last piece of the file a command names ends, the signature left out
+        for off, cmd, size in self.commands():
+            if cmd == LC_SEGMENT_64 and size >= 72:
                 name = bytes(head[off + 8:off + 24])
                 seg = _Segment(_le64(head, off + 32), _le64(head, off + 40), _le64(head, off + 48), off)
                 if seg.filesize > 0:
@@ -162,34 +169,60 @@ class Thin:
                 self.signature = (off, _le32(head, off + 8), _le32(head, off + 12))
             elif cmd == LC_UUID and size >= 24:
                 self.uuid = bytes(head[off + 8:off + 24]).hex().upper()
-            off += size
+            else:
+                self.named = max([self.named] + [at + n for at, n in self._pieces(off, cmd, size) if at and n])
         if text is None:
             raise SignError("no __TEXT segment")
         if linkedit is None:
             raise SignError("no __LINKEDIT segment")
         self.text, self.linkedit, self.last_fileoff, self.first_section = text, linkedit, last, first_section
 
+    def commands(self):
+        """(where it is, its kind, its size) of each load command."""
+        off, end = 32, 32 + self.sizeofcmds
+        for _ in range(self.ncmds):
+            if off + 8 > end:
+                raise SignError("truncated load command")
+            cmd, size = _le32(self.head, off), _le32(self.head, off + 4)
+            if size < 8 or off + size > end:
+                raise SignError("bad load command size")
+            yield off, cmd, size
+            off += size
+
+    def _pieces(self, off, cmd, size):
+        """(where, how long) of what a load command names in __LINKEDIT."""
+        n = lambda i: _le32(self.head, off + i)
+        if cmd in LINKEDIT_DATA and size >= 16:
+            return [(n(8), n(12))]
+        if cmd == LC_SYMTAB and size >= 24:
+            return [(n(8), n(12) * 16), (n(16), n(20))]
+        if cmd == LC_DYSYMTAB and size >= 80:
+            # Contents, modules, references, indirect symbols, relocations.
+            return [(n(at), n(at + 4) * each) for at, each in (
+                (32, 8), (40, 56), (48, 4), (56, 4), (64, 8), (72, 8))]
+        if cmd & 0x7FFFFFFF == LC_DYLD_INFO and size >= 48:
+            return [(n(at), n(at + 4)) for at in range(8, 48, 8)]
+        if cmd == LC_NOTE and size >= 40:
+            return [(_le64(self.head, off + 24), _le64(self.head, off + 32))]
+        return []
+
     def code_end(self):
+        """Where the code to sign ends and its signature goes: over the one it has. Tools that change a library often
+        leave that one badly: with bytes after it, shorter than the file, empty, or cut off (issue 133: a WeChat
+        plugin). It is replaced all the same when nothing a load command names lies behind it, as ldid and SideStore
+        do; bytes after __LINKEDIT, which nothing loads, are left out."""
         if self.linkedit.fileoff != self.last_fileoff:
             raise SignError("__LINKEDIT is not the last segment; this binary cannot be re-signed safely")
-        linkedit_end = self.linkedit.fileoff + self.linkedit.filesize
+        end = self.linkedit.fileoff + self.linkedit.filesize
         if self.signature:
             _, dataoff, datasize = self.signature
-            # Whatever follows the old signature (a protector's overlay,
-            # fat-slice padding, segment data past it) is dropped: the
-            # new signature goes where the old one starts and the file
-            # ends there, as zsign does; patched() rewrites the segment
-            # size to the new end. Only a signature offset outside the
-            # file itself cannot be truncated to.
-            if not 0 < dataoff <= self.len:
-                raise SignError(
-                    "the existing signature is not at the end of the binary "
-                    "(length %d, dataoff %d, datasize %d, __LINKEDIT end %d)"
-                    % (self.len, dataoff, datasize, linkedit_end))
-            return dataoff
-        if linkedit_end != self.len:
-            raise SignError("the binary has data after __LINKEDIT")
-        return self.len
+            if dataoff + datasize == self.len == end:
+                return dataoff
+            if self.linkedit.fileoff <= dataoff <= self.len and self.named <= dataoff:
+                return dataoff
+        if max(end, self.named) > self.len:
+            raise SignError("the binary ends early")
+        return max(end, self.named)
 
     def patched(self, dataoff, datasize):
         """The head with the load commands announcing a signature of
@@ -214,40 +247,82 @@ class Thin:
 
     def encrypted(self):
         """Whether the App Store encrypted its code (LC_ENCRYPTION_INFO_64's cryptid)."""
-        off = 32
-        for _ in range(self.ncmds):
-            cmd, size = _le32(self.head, off), _le32(self.head, off + 4)
-            if cmd == 0x2C and size >= 20:
-                return _le32(self.head, off + 16) != 0
-            off += size
-        return False
+        return any(cmd == LC_ENCRYPTION_INFO_64 and size >= 20 and _le32(self.head, off + 16) != 0
+                   for off, cmd, size in self.commands())
+
+    def _named(self, kinds):
+        """(where, kind, size, name) of the load commands of these `kinds` that name a library."""
+        for off, cmd, size in self.commands():
+            if cmd & 0x7FFFFFFF in kinds and size > 24:
+                at = _le32(self.head, off + 8)
+                yield off, cmd, size, bytes(self.head[off + at:off + size]).split(b"\0", 1)[0].decode("utf-8", "replace")
 
     def loads(self):
         """The libraries it loads, by the names in its load commands."""
-        out, off = [], 32
-        for _ in range(self.ncmds):
-            cmd, size = _le32(self.head, off), _le32(self.head, off + 4)
-            if cmd & 0x7FFFFFFF in (0xC, 0x18, 0x1F, 0x23) and size > 24:
-                at = _le32(self.head, off + 8)
-                out.append(bytes(self.head[off + at:off + size]).split(b"\0", 1)[0].decode("utf-8", "replace"))
-            off += size
-        return out
+        return [name for _, _, _, name in self._named(LOADS)]
+
+    def needs(self):
+        """[(a library it loads, whether it does without it)]."""
+        return [(name, cmd == LC_LOAD_WEAK_DYLIB) for _, cmd, _, name in self._named(LOADS)]
+
+    def install_name(self):
+        """The name a library was made with, "" for none."""
+        return next((name for _, _, _, name in self._named((LC_ID_DYLIB,))), "")
+
+    def platform(self):
+        """The system it was made for (2 iOS, 3 tvOS, 7 iOS's simulator…); None when it does not say."""
+        for off, cmd, size in self.commands():
+            if cmd == LC_BUILD_VERSION and size >= 24:
+                return _le32(self.head, off + 8)
+            if cmd in VERSION_MIN:
+                return VERSION_MIN[cmd]
+        return None
+
+    def _room(self, end, taken):
+        """Raises SignError unless the load commands can end at `end`: before the first section, over nothing (behind
+        `taken`), with room kept for a signature's own command."""
+        end += 0 if self.signature else 16
+        if self.first_section is None or self.first_section < end or len(self.head) < end or any(self.head[taken:end]):
+            raise SignError("no room for another library in this binary")
 
     def loading(self, name, weak):
         """The head with one more library to load, `name`; None when it loads it already. The command goes into the
-        room the linker left before the first section, with room kept for a signature's own command."""
+        room the linker left before the first section, with room kept for a signature's own command. It asks for no
+        version: dyld ends an app whose library, made for a system before iOS 12, has a lower one than asked (tweaks
+        have 0)."""
         if name in self.loads():
             return None
         raw = name.encode() + b"\0"
         size = (24 + len(raw) + 7) & ~7
         at = 32 + self.sizeofcmds
-        end = at + size + (0 if self.signature else 16)
-        if self.first_section is None or self.first_section < end or len(self.head) < end or any(self.head[at:end]):
-            raise SignError("no room for another library in this binary")
+        self._room(at + size, at)
         d = bytearray(self.head)
         struct.pack_into("<II", d, 16, self.ncmds + 1, self.sizeofcmds + size)
-        struct.pack_into("<IIIIII", d, at, LC_LOAD_WEAK_DYLIB if weak else LC_LOAD_DYLIB, size, 24, 2, 0x10000, 0x10000)
+        struct.pack_into("<IIIIII", d, at, LC_LOAD_WEAK_DYLIB if weak else LC_LOAD_DYLIB, size, 24, 2, 0x10000, 0)
         d[at + 24:at + 24 + len(raw)] = raw
+        return bytes(d)
+
+    def pointing(self, names):
+        """The head with the libraries it loads renamed ({name: new name}), in their order, as symbols are bound by
+        it, and of no version asked for (`loading`); None when it names none of them."""
+        renamed = {off: names[name] for off, _, _, name in self._named(LOADS) if names.get(name, name) != name}
+        if not renamed:
+            return None
+        parts = []
+        for off, _, size in self.commands():
+            piece = bytes(self.head[off:off + size])
+            if off in renamed:
+                at = _le32(piece, 8)
+                raw = renamed[off].encode() + b"\0"
+                piece = piece[:at] + raw + bytes(-(at + len(raw)) % 8)
+                piece = piece[:4] + struct.pack("<I", len(piece)) + piece[8:20] + bytes(4) + piece[24:]
+            parts.append(piece)
+        commands, taken = b"".join(parts), 32 + self.sizeofcmds
+        if len(commands) > self.sizeofcmds:
+            self._room(32 + len(commands), taken)
+        d = bytearray(self.head)
+        struct.pack_into("<I", d, 20, len(commands))
+        d[32:max(taken, 32 + len(commands))] = commands.ljust(self.sizeofcmds, b"\0")
         return bytes(d)
 
 
@@ -276,6 +351,34 @@ def load_library(f, length, name, weak=False):
         f.seek(at)
         f.write(new)
     return bool(changes)
+
+
+def point_libraries(f, length, names):
+    """Renames the libraries every 64-bit slice of `f` loads ({name: new name}); whether anything changed."""
+    changes = []
+    for at, size in slices(f, length):
+        f.seek(at)
+        head = read_head(f, size)
+        head += read_exact(f, min(8192, size - len(head)))      # the room for what is added
+        new = Thin(head, size).pointing(names)
+        if new is not None:
+            changes.append((at, new))
+    for at, new in changes:
+        f.seek(at)
+        f.write(new)
+    return bool(changes)
+
+
+def platform_of(data):
+    """The system a program was made for, by its first bytes (`Thin.platform`)."""
+    f = io.BytesIO(data)
+    for at, _ in slices(f, len(data)):
+        f.seek(at)
+        try:
+            return Thin(read_head(f, len(data)), len(data)).platform()
+        except (SignError, struct.error):
+            continue
+    return None
 
 
 def macho_uuid(data):

@@ -44,6 +44,16 @@ class Profile:
         self.app_id = app_id[len(prefix):] if isinstance(app_id, str) and app_id.startswith(prefix) else no_app_id
         self.name = self.plist.get("Name") if isinstance(self.plist.get("Name"), str) else self.app_id
         self.expires = der.unix(self.plist.get("ExpirationDate"))
+        platforms = self.plist.get("Platform")
+        platforms = platforms if isinstance(platforms, list) else []
+        self.tv = "tvOS" in platforms and "iOS" not in platforms
+        self.other_platform = bool(platforms) and "tvOS" not in platforms
+
+    def covers(self, udid):
+        """Whether it is for every device, or lists this one."""
+        listed = self.plist.get("ProvisionedDevices")
+        return self.plist.get("ProvisionsAllDevices") is True or isinstance(listed, list) and any(
+            isinstance(d, str) and d.lower() == udid.lower() for d in listed)
 
     @property
     def kind(self):
@@ -67,6 +77,7 @@ class Added(Profile):
         self.info = der.cert_info(cert_der)
         self.name = der.name_value(self.info.subject, "2.5.4.3") or "certificate"
         self.serial = self.info.serial.hex()
+        self.tv_profiles = []       # tvOS profiles kept with it (`for_tv`), the widest App ID first
 
     def one_app(self):
         """A profile for one App ID (not `TEAM.*` or `TEAM.prefix.*`): every
@@ -74,6 +85,19 @@ class Added(Profile):
         and zsign sign, each under an identifier of its own (iOS tells apps
         apart by CFBundleIdentifier, so they stay side by side)."""
         return not self.app_id.endswith("*")
+
+    def for_tv(self, udid):
+        """This certificate as it signs for the Apple TV `udid`: with the
+        tvOS profile that covers it. Every bundle takes that one profile
+        here (extension profiles are gone), so the widest App ID wins:
+        `*`, then a prefix, then one app. Else its own profile, where
+        that may cover it (issue 129)."""
+        fit = [p for p in self.tv_profiles if p.covers(udid) and not 0 < p.expires < time.time()]
+        if fit:
+            return Added(self.cert_der, self.key, fit[0].data)
+        if self.other_platform or not self.covers(udid):
+            raise CertificateError("This certificate has no profile for this Apple TV. Add one in Setting › Certificates.")
+        return self
 
     def until(self, main, ids):
         """When an app signed now, `main` with the identifiers `ids` of its
@@ -85,7 +109,8 @@ class Added(Profile):
         ends = [x for x in (self.expires, self.info.not_after) if x]
         return {"memory": self.entitlements.get("com.apple.developer.kernel.increased-memory-limit") is True, "serial": self.serial, "name": self.name, "team": self.team, "team_name": self.team_name, "app_id": self.app_id, "type": self.kind,
                 # The first of them to end: the certificate or its profile.
-                "expires": min(ends) if self.expires and ends else 0}
+                "expires": min(ends) if self.expires and ends else 0,
+                "tv_profiles": [{"app_id": p.app_id, "name": p.name, "expires": p.expires} for p in self.tv_profiles]}
 
 
 
@@ -95,7 +120,20 @@ def _read(folder):
         with open(os.path.join(folder, name), "rb") as f:
             kept.append(f.read())
     cert, key, profile = kept
-    return Added(cert, crypto.rsa_from_der(key), profile)
+    ent = Added(cert, crypto.rsa_from_der(key), profile)
+    tv_dir = os.path.join(folder, "tv")
+    try:
+        names = os.listdir(tv_dir)
+    except OSError:
+        names = []
+    for name in names:
+        try:
+            with open(os.path.join(tv_dir, name), "rb") as f:
+                ent.tv_profiles.append(Profile(f.read()))
+        except (OSError, bundle.BundleError):
+            continue
+    ent.tv_profiles.sort(key=lambda p: (not p.app_id.endswith("*"), len(p.app_id)))
+    return ent
 
 
 
@@ -193,6 +231,8 @@ def save(p12_data, password, profile, udid):
     if ent.info.not_after and ent.info.not_after < time.time():
         raise CertificateError("The certificate has expired.")
     _fits(ent.plist, cert, ent.expires, udid)
+    if ent.tv:
+        raise CertificateError("This profile is for an Apple TV. Add this device's first, then this one on the certificate's page.")
     if not ent.team:
         raise CertificateError("The profile names no team.")
     folder = os.path.join(state.path(DIR), ent.serial)
@@ -202,6 +242,43 @@ def save(p12_data, password, profile, udid):
     log("certificate: a certificate added, for %s" % ("one App ID" if ent.one_app() else "any App ID"))
     return ent
 
+
+
+def add_tv_profile(serial, data, tvs=()):
+    """A tvOS profile kept with its certificate (issue 129), in place of
+    one for the same App ID; the Profile. `tvs`: the Apple TVs paired
+    here, which it must cover one of where any is known."""
+    ent = load(serial)
+    if ent is None:
+        raise CertificateError("That certificate is no longer in BariStore.")
+    checked_file("profile", data)
+    try:
+        p = Profile(data)
+    except (ValueError, bundle.BundleError) as e:
+        raise CertificateError("That is not a provisioning profile (%s)." % e)
+    if not p.tv:
+        raise CertificateError("That profile is not for an Apple TV.")
+    if p.team != ent.team or not p.app_id:
+        raise CertificateError("The profile is for another team.")
+    listed = p.plist.get("DeveloperCertificates")
+    if not isinstance(listed, list) or not any(bytes(c) == ent.cert_der for c in listed if isinstance(c, (bytes, bytearray))):
+        raise CertificateError("The profile was not made for this certificate.")
+    if p.expires and p.expires < time.time():
+        raise CertificateError("The profile has expired.")
+    if tvs and not any(p.covers(u) for u in tvs):
+        raise CertificateError("The profile does not include your Apple TV.")
+    folder = os.path.join(state.path(DIR), serial, "tv")
+    os.makedirs(folder, exist_ok=True)
+    state.write_private(os.path.join(folder, p.app_id.replace("/", "_") + ".mobileprovision"), data)
+    log("certificate: a tvOS profile for %s added" % p.app_id)
+    return p
+
+
+def remove_tv_profile(serial, app_id):
+    try:
+        os.remove(os.path.join(state.path(DIR), serial, "tv", app_id.replace("/", "_") + ".mobileprovision"))
+    except OSError:
+        pass
 
 
 def forget(serial=""):

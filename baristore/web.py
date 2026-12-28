@@ -20,7 +20,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import ashell, bridge as bridge_mod, icons, install, links, state, store
+from . import ashell, bridge as bridge_mod, icons, install, links, state, store, libraries
 from .apple import anisette, gsa, portal
 from .device import session as session_mod
 from .log import line as log
@@ -212,6 +212,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "icon": name, "url": icons.custom_icon_url(name)})
             except (ValueError, OSError) as e:
                 return self._json({"ok": False, "message": str(e)})
+        if route.startswith("/api/library"):
+            q = urllib.parse.parse_qs(query)
+            body = self._body(libraries.LIMIT)
+            if body is None:
+                return
+            try:
+                return self._json({"ok": True, "library": libraries.save((q.get("name") or [""])[0], body)})
+            except ValueError as e:
+                return self._json({"ok": False, "message": str(e)})
+            except OSError:
+                return self._json({"ok": False, "message": "Sending failed."})
         if route == "/api/part":
             if not 0 <= int(self.headers.get("Content-Length") or 0) <= 16 << 20:
                 return self._send(413)
@@ -636,7 +647,7 @@ def _options(r):
                            main_profile=r.get("main_profile") is True, rename=_s(r, "rename"),
                            custom_bundle_id=_s(r, "custom_bundle_id"),
                            remove_watch=state.remove_watch_of(r),
-                           file_access=r.get("file_access") is True)
+                           file_access=r.get("file_access") is True, libraries=r.get("libraries"))
 
 
 # The actions the log has no use for: those that read, poll or follow the page, and those that start a task, whose
@@ -761,6 +772,11 @@ def action(app, r, web):
         if name == "certificate_archive":
             try:
                 return {"ok": True, **app.certificate_archive(_s(r, "data"))}
+            except TaskError as e:
+                return {"ok": False, "message": str(e)}
+        if name == "tv_profile":
+            try:
+                return ok(app.tv_profile(_s(r, "serial"), _s(r, "profile"), _s(r, "remove")))
             except TaskError as e:
                 return {"ok": False, "message": str(e)}
         if name == "certificate_remove":

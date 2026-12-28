@@ -329,6 +329,14 @@ ICON_FILES = [("BariStoreIcon60x60@2x.png", 120), ("BariStoreIcon60x60@3x.png", 
               ("BariStoreIcon76x76@2x~ipad.png", 152), ("BariStoreIcon83.5x83.5@2x~ipad.png", 167)]
 
 
+def _of_a_mac(z, info):
+    """A file's Finder data (AppleDouble), which a Mac's tar or zip puts beside it as "._NAME"."""
+    if not info.filename.rsplit("/", 1)[-1].startswith("._"):
+        return False
+    with z.open(info) as f:
+        return f.read(4) == b"\0\5\x16\7"
+
+
 class Ipa:
     def __init__(self, path, progress=lambda done, total: None):
         """Reads the IPA at `path`. Only what signing changes or reads is kept
@@ -340,7 +348,9 @@ class Ipa:
         must stay as it is until the IPA is written. Only Payload/ is kept, the
         app the device installs, as AltStore, SideStore and iloader send it:
         an App Store IPA's iTunesMetadata.plist, SwiftSupport/ and Symbols/
-        are for Apple's store (`left_out`)."""
+        are for Apple's store (`left_out`), and a Mac's "._" files are none of
+        the app's: iOS takes PlugIns/._X.appex for an extension and refuses
+        the app (issue 135)."""
         self.path = path
         self.files = {}
         self.order = []
@@ -355,7 +365,7 @@ class Ipa:
                 name = info.filename
                 if name.startswith("/") or ".." in name.split("/"):
                     raise BundleError("unsafe path in IPA: %s" % name)
-                if not name.startswith("Payload/"):
+                if not name.startswith("Payload/") or _of_a_mac(z, info):
                     self.left_out += 1
                     continue
                 infos.append(info)

@@ -110,7 +110,8 @@ class CodeSign(unittest.TestCase):
         (red-fruit's AAASSOptimizer) signs by dropping the tail, data
         inside __LINKEDIT after the signature included, and a fat slice
         padded past its signature signs the same way. A signature offset
-        outside the file is refused with the numbers in the message."""
+        outside the file is not believed: the new signature goes after
+        __LINKEDIT instead (official 1.7.2)."""
         target = codesign.Target("com.example.test")
         signed = codesign.sign_macho(macho(0x8000), target, self.id)
         tailed = signed + b"overlay!" * 64
@@ -127,17 +128,70 @@ class CodeSign(unittest.TestCase):
         regrown = codesign.sign_macho(bytes(grown) + b"\0" * 0x1000, target, self.id)
         self.assertEqual(len(regrown), len(signed))
         assert_pages(self, regrown, "grown")
-        # A signature offset outside the file cannot be truncated to;
-        # the refusal carries the numbers.
+        # A signature offset outside the file cannot be truncated to: it
+        # is passed over and the new signature goes after __LINKEDIT,
+        # the old one's bytes left as code before it.
         outside = bytearray(signed)
         struct.pack_into("<I", outside, thin.signature[0] + 8, len(signed) + 0x1000)
-        with self.assertRaises(codesign.SignError) as e:
-            codesign.sign_macho(bytes(outside), target, self.id)
-        self.assertIn("dataoff %d" % (len(signed) + 0x1000), str(e.exception))
-        self.assertIn("__LINKEDIT end", str(e.exception))
+        resigned = codesign.sign_macho(bytes(outside), target, self.id)
+        self.assertEqual(codesign.Thin(resigned, len(resigned)).signature[1], len(signed))
+        assert_pages(self, resigned, "outside")
         # Fat slice whose size carries padding past the signature.
         padded = codesign.sign_macho(fat(armv7(), tailed), target, self.id)
         assert_pages(self, padded, "padded fat")
+
+    def test_a_signature_left_badly(self):
+        """Issue 133: a plugin's library whose signature is not its end (bytes after it, a wrong length, none where the
+        command says one is, cut off) is signed; nothing a load command names is lost, and a cut file is refused."""
+        target = codesign.Target("WCDuoStyle.dylib")
+        good = codesign.sign_macho(macho(0x8000), target, self.id)
+        command, at, size = codesign.Thin(good, len(good)).signature
+        linkedit = codesign.Thin(good, len(good)).linkedit
+
+        def changed(data, *values):
+            data = bytearray(data)
+            for offset, kind, value in values:
+                struct.pack_into(kind, data, offset, value)
+            return bytes(data)
+        longer = (linkedit.cmd_offset + 48, "<Q", linkedit.filesize + 16)
+        for name, bad in (("bytes after it", good + bytes(16)), ("bytes after it, in __LINKEDIT", changed(good + bytes(16), longer)),
+                          ("shorter than it is", changed(good, (command + 12, "<I", size - 8))),
+                          ("longer than it is", changed(good, (command + 12, "<I", size + 8))),
+                          ("cut off", good[:at + 100]), ("taken off", good[:at])):
+            with self.subTest(name):
+                self.assertEqual(codesign.sign_macho(bad, target, self.id)[:at], good[:at])
+        for bad in (changed(good, (command + 8, "<Q", 0)), changed(good, (command + 8, "<Q", 0)) + bytes(16),
+                    macho(0x8000) + bytes(16)):
+            signed = codesign.sign_macho(bad, target, self.id)
+            assert_pages(self, signed, "empty")
+            thin = codesign.Thin(signed, len(signed))
+            self.assertEqual(sum(thin.signature[1:]), len(signed))
+        # A symbol table behind the old signature stays, and so does what stands before it.
+        symbols = macho(0x8000)
+        n = codesign._le32(symbols, 20)
+        symbols = changed(symbols, (16, "<I", 3), (20, "<I", n + 24), (32 + n, "<I", 2), (36 + n, "<I", 24),
+                          (40 + n, "<I", 0x8000), (44 + n, "<I", 4), (48 + n, "<I", 0xBFF0), (52 + n, "<I", 16))
+        signed = codesign.sign_macho(symbols, target, self.id)
+        self.assertEqual(codesign.Thin(signed, len(signed)).named, 0xC000)
+        self.assertEqual(codesign.Thin(signed, len(signed)).signature[1], 0xC000)
+        command = codesign.Thin(signed, len(signed)).signature[0]
+        early = codesign.sign_macho(changed(signed, (command + 8, "<I", 0x9000)), target, self.id)
+        self.assertEqual(early[0x8000:0xC000], signed[0x8000:0xC000])
+        assert_pages(self, early, "behind")
+        for cut in (symbols[:0xBFF8], signed[:0xBFF8], macho(0x8000)[:0xB000]):
+            with self.assertRaisesRegex(codesign.SignError, "ends early"):
+                codesign.sign_macho(cut, target, self.id)
+
+    def test_loading_asks_no_version(self):
+        """Official 1.7.3: the library command `loading` adds asks for no
+        compatibility version (tweaks have 0, and dyld ends an app whose
+        pre-iOS 12 library's version is lower than asked)."""
+        m = macho(0x8000)
+        head = codesign.Thin(m[:0x1000], len(m)).loading("@rpath/libx.dylib", False)
+        at = 32 + codesign._le32(m, 20)
+        cmd, size, offset, timestamp, current, compat = struct.unpack_from("<6I", head, at)
+        self.assertEqual((cmd, offset, current, compat), (codesign.LC_LOAD_DYLIB, 24, 0x10000, 0))
+        self.assertEqual(codesign.Thin(head, len(m)).loads(), ["@rpath/libx.dylib"])
 
     def test_der_entitlements(self):
         ent = {"b": True, "a": "x", "n": 3, "l": ["p", False], "d": {"z": 1}}
@@ -230,6 +284,38 @@ class Bundles(unittest.TestCase):
             self.assertEqual(res["files"]["res.txt"], hashlib.sha1(b"resource" * 5000).digest())
             self.assertIsNotNone(blob_at(read("Payload/A.app/A"), codesign.SLOT_SIGNATURE))
             self.assertEqual(read("Payload/A.app/res.txt"), b"resource" * 5000)
+        helpers.rmtree(d)
+
+    def test_a_badly_signed_plugin(self):
+        """Issue 133 through the whole signing: a library whose signature
+        is not its end is signed, then all of it signed again."""
+        d = scratch("plugin")
+        target = codesign.Target("x.dylib")
+        make_ipa(os.path.join(d, "in.ipa"), [
+            ("Payload/A.app/Info.plist", info("com.a", "A"), 0o644), ("Payload/A.app/A", macho(0x8000), 0o755),
+            ("Payload/A.app/Frameworks/x.dylib", codesign.sign_macho(macho(0x8000), target, self.id) + bytes(16), 0o755)])
+        plan = bundle.Plan(self.id, {"Payload/A.app": bundle.Signing("com.a.T", b"profile",
+                                                                     {"application-identifier": "T.com.a.T"})})
+        for source, out in (("in.ipa", "out.ipa"), ("out.ipa", "twice.ipa")):
+            ipa = bundle.Ipa(os.path.join(d, source))
+            ipa.write(bundle.sign(ipa, plan, os.path.join(d, out)))
+            with zipfile.ZipFile(os.path.join(d, out)) as z:
+                self.assertIsNone(z.testzip())
+                assert_pages(self, z.read("Payload/A.app/Frameworks/x.dylib"), out)
+        helpers.rmtree(d)
+
+    def test_finder_data_is_left_out(self):
+        """Issue 135: iOS took PlugIns/._W.appex for an extension. A file of the app's own that is only named so stays."""
+        d, double = scratch("finder"), b"\0\5\x16\7\0\2\0\0Mac OS X        "
+        make_ipa(os.path.join(d, "in.ipa"), [
+            ("Payload/._A.app", double, 0o644), ("Payload/A.app/Info.plist", info("com.a", "A"), 0o644),
+            ("Payload/A.app/A", macho(0x8000), 0o755), ("Payload/A.app/._A", double, 0o644),
+            ("Payload/A.app/PlugIns/._W.appex", double, 0o644), ("Payload/A.app/._own", b"text", 0o644),
+            ("Payload/A.app/PlugIns/W.appex/Info.plist", info("com.a.w", "W"), 0o644),
+            ("Payload/A.app/PlugIns/W.appex/W", macho(0x8000), 0o755)])
+        ipa = bundle.Ipa(os.path.join(d, "in.ipa"))
+        self.assertEqual((ipa.left_out, [n for n in ipa.order if "._" in n]), (3, ["Payload/A.app/._own"]))
+        self.assertEqual([b.dir for b in ipa.bundles()], ["Payload/A.app", "Payload/A.app/PlugIns/W.appex"])
         helpers.rmtree(d)
 
     def test_sinf_paths_of_missing_bundles(self):

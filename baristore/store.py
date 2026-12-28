@@ -455,11 +455,24 @@ def build(listed=None):
     """The catalog of the sources that are on, from what each
     gave when last read, in the order they were added (a drag changes only
     the order shown); an app two sources have keeps the first's details and
-    both's versions. Written for the next start. A Built of the list as it
+    both's versions, and what the others say of it differently (`by_source`).
+    Written for the next start. A Built of the list as it
     is now (`listed`: as the caller has it, else read)."""
     with _lock:
         listed = with_errors(listed if listed is not None else sources())
         return Built(_build(listed), listed, _gen[0])
+
+
+# What a source says of an app; of one several sources list, each source's is shown with its versions (issue 146).
+# No tint, screenshots or category here: this fork does not keep them.
+SOURCE_FIELDS = ("name", "developer", "subtitle", "description", "icon")
+
+
+def as_shown(app, v):
+    """What the source of `app`'s version `v` says of the app (SOURCE_FIELDS),
+    each the app's own where that source says nothing."""
+    said = (app.get("by_source") or {}).get(v.get("source_url")) or {}
+    return {k: said.get(k) or app.get(k) for k in SOURCE_FIELDS}
 
 
 def _build(listed):
@@ -481,6 +494,9 @@ def _build(listed):
                     if name and name != existing["name"]:
                         v["app_name"] = name
                     existing["versions"].append(v)
+            said = {k: app[k] for k in SOURCE_FIELDS if app.get(k) and app[k] != existing.get(k)}
+            if said:
+                existing.setdefault("by_source", {})[s["url"]] = said
             if not existing.get("icon"):
                 existing["icon"] = app.get("icon")
     # First seen first: uaococ's source, then the others in the order
