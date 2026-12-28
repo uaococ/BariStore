@@ -265,7 +265,7 @@ const MENU_FONT = (px) => `${px}px -apple-system, BlinkMacSystemFont, "SF Pro Te
  *  no dim behind it, a tap outside closes it, each row an icon then its name. `items`: {name, icon, run, danger}. */
 function openDropMenu(button, label, items) {
   const r = button.getBoundingClientRect();
-  const width = menuWidth(items.map((x) => x.name), MENU_FONT(17), 20 + 24 + 16 + 20);
+  const width = menuWidth(items.map((x) => x.name), MENU_FONT(17), 32 + 24 + 16 + 32);
   dropMenu = { label, items, width, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
   renderOverlay();
 }
