@@ -260,11 +260,11 @@ function deviceSection(r){
     ${foot(t("On the same Wi-Fi."))}`;
 }
 function pairOther(id,kind){actShown("modules",{op:"device_pair",id,kind});}
-function pairMenu(){
-  const rows=[["tv",t("Pair an Apple TV")],["mobile",t("Pair an iPhone or iPad")]];
-  ask({title:t("Other devices"),picks:rows.map(([kind])=>()=>pairOther("",kind)),
-    html:`<div class="signers mbox">${rows.map(([kind,name],i)=>`<button class="signer" onclick="picked(${i})">${sq("plus")}
-      <div class="grow"><div class="b">${esc(name)}</div></div></button>`).join("")}</div>`});
+/** The + drops the same menu Source's + drops (ucoooa, 2026-12-28), wider for the longer name. */
+function pairMenu(button){
+  openDropMenu(button,t("Pair a device"),[
+    {name:t("Pair an Apple TV"),icon:"film",run:()=>pairOther("","tv")},
+    {name:t("Pair an iPhone or iPad"),icon:"phone",run:()=>pairOther("","mobile")}],240);
 }
 const deviceDo=(op,d,more={})=>actShown("modules",{op,id:d.module,device:d.id,name:d.name,...more});
 VIEWS.moddevice=p=>{
@@ -286,7 +286,7 @@ VIEWS.moddevice=p=>{
 VIEWS.devices=()=>pageHtml(t("Other devices"),`<div class="card ics">
   ${ownDevices().map(d=>navRow(openDevice(d),deviceIcon(d),`<bdi>${esc(d.name)}</bdi>`,d.apps.length||"")).join("")}</div>
   ${foot(t("On the same Wi-Fi. Install to one from an app's Other Installs."))}`,
-  `<button class="circ addplus" onclick="pairMenu()" aria-label="${t("Pair a device")}">${ic("plus")}</button>`);
+  `<button class="circ addplus" onclick="pairMenu(this)" aria-label="${t("Pair a device")}">${ic("plus")}</button>`);
 function deviceApp(id){
   const d=deviceOf(cur()),a=d?.apps.find(x=>x.bundle_id===id);
   if(!a||!d.on)return;
