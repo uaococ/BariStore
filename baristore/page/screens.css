@@ -282,8 +282,8 @@ body.typing #tabs { visibility: hidden; }
 .ctx.out .menu, .ctx.out .lift { animation: popout .18s ease-in forwards; }
 @keyframes lift { from { transform: scale(.97); } 50% { transform: scale(1.03); } }
 @keyframes menu { from { opacity: 0; transform: scale(.6); } }
-.menu button { display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 32px; font-size: 16.5px; text-align: start; position: relative; }
-.menu button + button::before { content: ""; position: absolute; top: 0; left: 68px; right: 32px; height: calc(2px / 3); background: var(--line); opacity: .5; }
+.menu button { display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px 48px 12px 32px; font-size: 16.5px; text-align: start; position: relative; }
+.menu button + button::before { content: ""; position: absolute; top: 0; left: 68px; right: 48px; height: calc(2px / 3); background: var(--line); opacity: .5; }
 .menu button svg.i { width: 20px; height: 20px; flex: none; }
 .menu .gap { height: 8px; background: var(--chip); }
 .menu .gap + button::before { content: none; }
@@ -294,9 +294,9 @@ body.typing #tabs { visibility: hidden; }
 .dropwrap.out .dropmenu { animation: popout .18s ease-in forwards; }
 .dropmenu { position: absolute; border-radius: 24px; background: var(--hud); overflow: hidden;
   box-shadow: var(--float); animation: menu .32s var(--spring) both; transform-origin: calc(100% - 24px) 0; }
-.dropmenu button { display: flex; align-items: center; gap: 16px; width: 100%; padding: 15px 32px;
+.dropmenu button { display: flex; align-items: center; gap: 16px; width: 100%; padding: 15px 48px 15px 32px;
   font-size: 17px; text-align: start; position: relative; }
-.dropmenu button + button::before { content: ""; position: absolute; top: 0; left: 72px; right: 32px;
+.dropmenu button + button::before { content: ""; position: absolute; top: 0; left: 72px; right: 48px;
   height: calc(2px / 3); background: var(--line); opacity: .5; }
 .dropmenu button svg.i { width: 24px; height: 24px; flex: none; }
 .dropmenu button.bad { color: var(--bad); }
