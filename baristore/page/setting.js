@@ -75,15 +75,27 @@ function selfUpdateRow() {
 }
 VIEWS.home_setting = () => {
   const st = S.setup, set = S.settings;
+  // This device's identifier (its UDID) as its own card at the top (ucoooa, 2026-12-30):
+  // the whole card copies it, as a certificate's lines copy theirs; before pairing has
+  // read one there is nothing to copy, so the card is plain text and not tappable.
+  const device = st.udid
+    ? `<button class="li tap" data-v="${esc(st.udid)}" onclick="copyValue(this.dataset.v)">${sq("phone")}
+        <div class="grow"><div>${t("Device identifier (UDID)")}</div>
+        <div class="muted small vers" dir="ltr">${esc(st.udid)}</div></div>
+        <span class="get">${t("Copy identifier")}</span></button>`
+    : `<div class="li">${sq("phone")}
+        <div class="grow"><div>${t("Device identifier (UDID)")}</div>
+        <div class="muted small">${t("Read automatically once paired")}</div></div></div>`;
   // Apple ID and Certificates are the first group, apart from the rest (ucoooa, 2026-12-27):
   // no account is shown here, only how many are signed in.
   return `<div class="large"><h1>Setting</h1></div>
-    <div class="card ics" style="margin-top:6px">
+    <div class="card ics" style="margin-top:6px">${device}</div>
+    <div class="card ics">
       ${navRow("push({kind:'account'})", sq("person"), t("Apple ID"), (S.accounts || []).length || "")}
       ${navRow("push({kind:'certificates'})", sq("cert"), t("Certificates"), st.certificates.length || "")}</div>
     <div class="card ics">
       ${navRow("push({kind:'sources'})", sq("layers"), t("Sources"), C.sources.filter((s) => !s.off).length)}
-      ${navRow("push({kind:'pairing'})", sq("link"), t("Pairing and loopback"), (st.paired || st.classic_paired) ? esc(st.device_name || t("Paired")) : t("Not paired"))}
+      ${navRow("push({kind:'pairing'})", sq("link"), t("Pairing and loopback"))}
       ${navRow("push({kind:'install'})", sq("sliders"), t("Install options"))}
       ${navRow("push({kind:'modules'})", sq("puzzle"), t("Modules"), activeModules().length || "")}
       ${navRow("push({kind:'scripts'})", sq("code"), t("JIT scripts"), (S.scripts || []).length || "")}

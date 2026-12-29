@@ -669,7 +669,7 @@ class App:
                         seen.add(bid)
             return {"version": VERSION, "app_name": ashell.app_name(),
                     "ios": ashell.ios_version(),
-                    "boot": boot_id(), "modules_rev": self.modules.rev, "setup": {**{k: v for k, v in i["setup"].items() if k != "udid"}, "signed_in": bool(known)},
+                    "boot": boot_id(), "modules_rev": self.modules.rev, "setup": {**i["setup"], "signed_in": bool(known)},
                     "task": self._shown_task(i), "dismissed": i["dismissed"],
                     "question": i["question"], "pairing_code": i["pairing_code"],
                     "pairing_waiting": i["pairing_waiting"], "settings": settings, "installed": entries, "other_apps": other,
