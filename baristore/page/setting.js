@@ -13,8 +13,32 @@ const THEMES = { system: "System", light: "Light", dark: "Dark" };
  *  Pulling Setting down checks too. Progress shows in the row itself. The state is
  *  BariStore's alone (`S.self`, app.py; ucoooa, 2026-12-27): the page only draws it.
  *  `selfAsked` covers the tap's own instant, before BariStore's state comes back,
- *  as the other asked flags do; it is never a second state. */
+ *  as the other asked flags do; it is never a second state.
+ *  "Up to date" is not a standing label (ucoooa, 2026-12-30): it shows for three
+ *  seconds after a check the user asked for (the row tapped, or Setting pulled
+ *  down; both are checkSelf) finds nothing newer, then the row is plain again.
+ *  Entering Setting, and the checks BariStore runs by itself, never show it.
+ *  `selfLatestUntil` is that showing's deadline and `selfLatestTimer` redraws
+ *  the row as it passes; a fresh check replaces both, never stacks them. */
 let selfAsked = "";   // "checking" | "updating", only until BariStore's state says so
+let selfLatestUntil = 0;
+let selfLatestTimer = null;
+function showSelfLatest() {
+  clearTimeout(selfLatestTimer);
+  selfLatestUntil = Date.now() + 3000;
+  selfLatestTimer = setTimeout(() => {
+    selfLatestUntil = 0;
+    selfLatestTimer = null;
+    // Only Setting's own page draws the label. Elsewhere the deadline passing
+    // changes nothing on screen, and that page redraws fresh when entered.
+    if (tab === "setting" && cur().kind === "home") render();
+  }, 3000);
+}
+function hideSelfLatest() {
+  clearTimeout(selfLatestTimer);
+  selfLatestTimer = null;
+  selfLatestUntil = 0;
+}
 async function checkSelf() {
   if (selfAsked || ["checking", "updating"].includes(S.self?.state)) return;
   haptic();
@@ -22,7 +46,7 @@ async function checkSelf() {
   render();
   const r = await act("check_self_update", { show: true });
   selfAsked = "";
-  if (r.ok && S.self?.state === "latest") toast(t("Already up to date"));
+  if (r.ok && S.self?.state === "latest") showSelfLatest(); else hideSelfLatest();
   render();
 }
 async function updateSelf() {
@@ -68,7 +92,7 @@ function selfUpdateRow() {
       <button class="get selfretry" onclick="event.stopPropagation();checkSelf()">${t("Try again")}</button></div>`;
   if (self.state === "available")
     return `<div class="li tap selfnew" onclick="checkSelf()">${icon}${newTitle}${updBtn}</div>`;
-  if (self.state === "latest" || self.state === "updated")
+  if (self.state === "updated" || (self.state === "latest" && Date.now() < selfLatestUntil))
     return `<button class="li tap" onclick="checkSelf()">${icon}${title}
       <span class="val selfval goodval">${t("Up to date")}</span></button>`;
   return `<button class="li tap" onclick="checkSelf()">${icon}${title}</button>`;
@@ -76,13 +100,14 @@ function selfUpdateRow() {
 VIEWS.home_setting = () => {
   const st = S.setup, set = S.settings;
   // This device's identifier (its UDID) as its own card at the top (ucoooa, 2026-12-30):
-  // the whole card copies it, as a certificate's lines copy theirs; before pairing has
-  // read one there is nothing to copy, so the card is plain text and not tappable.
+  // only the Copy pill copies it, the rest of the card is plain text, so a stray tap
+  // elsewhere never overwrites the clipboard (ucoooa, 2026-12-30). Before pairing has
+  // read one there is nothing to copy, so the card has no pill either.
   const device = st.udid
-    ? `<button class="li tap" data-v="${esc(st.udid)}" onclick="copyValue(this.dataset.v)">${sq("phone")}
+    ? `<div class="li">${sq("phone")}
         <div class="grow"><div>${t("Device identifier (UDID)")}</div>
         <div class="muted small vers" dir="ltr">${esc(st.udid)}</div></div>
-        <span class="get">${t("Copy identifier")}</span></button>`
+        <button class="get" data-v="${esc(st.udid)}" onclick="copyValue(this.dataset.v)">${t("Copy identifier")}</button></div>`
     : `<div class="li">${sq("phone")}
         <div class="grow"><div>${t("Device identifier (UDID)")}</div>
         <div class="muted small">${t("Read automatically once paired")}</div></div></div>`;

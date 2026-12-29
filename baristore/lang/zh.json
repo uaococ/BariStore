@@ -843,7 +843,6 @@
  "Check for updates": "检查更新",
  "Can update": "可更新",
  "Up to date": "已是最新",
- "Already up to date": "已是最新版本",
  "New version found: {0}": "检测到新版本 {0}",
  "The saved sign-in of {0} no longer works. Enter its password to sign in again.": "{0} 已保存的登录已无法使用。请输入其密码以重新登录。",
  "The saved sign-in no longer works.": "已保存的登录已无法使用。",
