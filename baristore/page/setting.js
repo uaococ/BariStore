@@ -100,11 +100,12 @@ function selfUpdateRow() {
 VIEWS.home_setting = () => {
   const st = S.setup, set = S.settings;
   // This device's identifier (its UDID) as its own card at the top (ucoooa, 2026-12-30):
-  // only the Copy pill copies it, the rest of the card is plain text, so a stray tap
-  // elsewhere never overwrites the clipboard (ucoooa, 2026-12-30). Before pairing has
-  // read one there is nothing to copy, so the card has no pill either.
+  // only the Copy pill copies it, so a stray tap elsewhere never overwrites the clipboard
+  // (ucoooa, 2026-12-30); the card body itself only answers with the list rows' press
+  // animation (tap, ucoooa, 2026-12-30) and copies nothing. Before pairing has read one
+  // there is nothing to copy, so the card has no pill and no press animation either.
   const device = st.udid
-    ? `<div class="li">${sq("phone")}
+    ? `<div class="li tap">${sq("phone")}
         <div class="grow"><div>${t("Device identifier (UDID)")}</div>
         <div class="muted small vers" dir="ltr">${esc(st.udid)}</div></div>
         <button class="get" data-v="${esc(st.udid)}" onclick="copyValue(this.dataset.v)">${t("Copy identifier")}</button></div>`
