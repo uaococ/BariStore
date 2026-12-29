@@ -2814,34 +2814,30 @@ class App:
             return texts.say("No apps to refresh.")
         return self.refresh(entries)
 
-    def refresh_mark(self, entries, state):
+    def refresh_mark(self, entries, state, turn=None):
         """Each app's own refresh state for its pill (owner, 2026-12-23):
-        waiting, busy (with when it started, for the fill), done, failed."""
+        waiting, busy (with when it started, for the fill), done, failed.
+        A group marked busy together shares the one fill (ucoooa,
+        2026-12-29): a quick refresh installs the whole group's profiles
+        in one pass, so its pills turn together and finish together; an
+        app signed again is marked busy alone, in its own turn."""
         with self.lock:
             t = self._task()
             apps = t.setdefault("apps", {})
             for e in entries:
                 apps[e.bundle_id] = state
-                if state == "busy":
-                    if t.get("current") != e.bundle_id:
-                        t["pct"] = 0    # the next app's fill starts again
-                        self._stages = set()
-                    t["current"] = e.bundle_id
+            if state == "busy" and entries:
+                # One turn, one fill: the group together, or one app
+                # signed again alone. The same turn marked again (the
+                # quick ones after the check) keeps its fill.
+                key = turn or entries[0].bundle_id
+                if t.get("current") != key:
+                    t["pct"] = 0    # the next turn's fill starts again
+                    self._stages = set()
+                    t["current"] = key
                     t["app_started_ms"] = int(time.time() * 1000)
-                    t.setdefault("busy_since", {})[e.bundle_id] = time.monotonic()
-
-    def refresh_pace(self, e, least=0.9):
-        """A kept or quick-refreshed app is done the instant it is marked busy,
-        so its pill's spinner and fill were never seen (owner, 2026-12-24,
-        video: every pill only dimmed). Hold the busy state long enough to
-        see; the work itself is already done, nothing is slowed but the
-        saying so."""
-        with self.lock:
-            since = self._task().get("busy_since", {}).get(e.bundle_id)
-        if since is not None:
-            left = least - (time.monotonic() - since)
-            if left > 0:
-                time.sleep(left)
+            elif state in ("done", "failed"):
+                t["current"] = None
 
     def refresh_check(self, entries, certs=None):
         """Why each app cannot be refreshed by the signer that signed it
@@ -2900,7 +2896,7 @@ class App:
                 continue
             if signer == "none":
                 continue        # as they came signed: nothing of BariStore's to renew
-            self.refresh_mark(group[:1], "busy")   # connecting counts as its turn, not waiting
+            self.refresh_mark(group, "busy", turn="group")   # checked and fetched together
             try:
                 job = self.job(signer, account or "")
                 report.jobs.append(job)
@@ -2959,10 +2955,19 @@ class App:
         slow = [(e, plan) for e, plan in zip(entries, fetched[1]) if not isinstance(plan, list)]
         for e, plan in slow:
             log("refresh: %s: no quick refresh (%s): signed again" % (e.name, plan[0]))
+        quick = [e for e in entries if not any(x is e for x, _ in slow)]
+        if job.cellular:
+            # Signed again first, while Apple can be reached: those pills
+            # take their own turns, the quick ones wait for the device part.
+            self.refresh_mark(quick, "waiting")
         readies = self.sign_all(job, [(e, plan[1]) for e, plan in slow], report) if job.cellular else []
         if report.cancelled:
             report.left(entries, CANCELLED)
             return
+        # The quick ones go in one pass, their pills together; the ones
+        # signed again wait for their own turns after.
+        self.refresh_mark([e for e, _ in slow], "waiting")
+        self.refresh_mark(quick, "busy", turn="group")
         asked = []
 
         def profile_device():
@@ -2973,22 +2978,25 @@ class App:
 
         results = install.install_profiles(profile_device, fetched, lambda text: self.progress(text, 75), job.team.id,
                                           entries, not job.cellular)
-        saved, more = install.installed(), []
+        saved, more, done = install.installed(), [], []
         for e, r in zip(entries, results):
             if r[0] == "ok":
-                self.refresh_mark([e], "busy")
                 log("refresh: %s: new profiles installed, nothing signed again" % e.name)
                 for s in saved:
                     if s.bundle_id == e.bundle_id:
                         s.expires, s.cert_serial = r[1], r[2]
                 report.done(e)
-                self.progress("Installing the new profiles", 100)
-                self.refresh_pace(e)
-                self.refresh_mark([e], "done")
+                done.append(e)
             elif not any(x is e for x, _ in slow):
                 log("refresh: %s: its new profiles were not installed (%s): signed again" % (e.name, r[1]))
                 more.append((e, r[2]))
+        # Saved before the pills say done, so the new days and the done
+        # state reach the page together, the whole group at once.
         install.save_installed(saved)
+        if done:
+            self.progress("Installing the new profiles", 100)
+            self.refresh_mark(done, "done")
+        self.refresh_mark([e for e, _ in more], "waiting")
         log("refresh: %d app(s) by new profiles in %.1f s" % (len(report.ok), time.monotonic() - started))
         if job.cellular:
             # Apple is out of reach in Airplane Mode: these wait for Wi-Fi.
@@ -3004,19 +3012,21 @@ class App:
         signed in now) are signed again with it; the others last as long as
         its profile. One deleted on the device is forgotten, not installed
         again."""
-        others = []
+        others, kept = [], []
         for e in entries:
             if e.cert_serial == job.certificate.serial:
                 # Its profile was renewed since: signed again with the new one.
                 if 0 < e.expires < job.certificate.until(e.bundle_id, e.ids.values()) - 3600:
                     others.append((e, install.PROFILE_RENEWED))
                 else:
-                    self.refresh_mark([e], "busy")
-                    report.kept.append(e.bundle_id)
-                    self.refresh_pace(e)
-                    self.refresh_mark([e], "done")
+                    kept.append(e)
             else:
                 others.append((e, install.ANOTHER_CERTIFICATE))
+        # Kept as they are, together; the ones signed again wait their turns.
+        self.refresh_mark([e for e, _ in others], "waiting")
+        for e in kept:
+            report.kept.append(e.bundle_id)
+        self.refresh_mark(kept, "done")
         there = self.versions_there(job) if others and not job.cellular else {}
         if there:
             asked = {e.bundle_id for e, _ in others}

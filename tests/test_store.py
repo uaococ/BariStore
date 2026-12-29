@@ -3364,8 +3364,8 @@ for (const [q, want] of cases) {
         self.assertIn("def reconcile_device_apps(self):", app_py)
         self.assertIn("self.reconcile_device_apps()", app_py)
         self.assertNotIn("def _reset(self):", app_py)
-        self.assertIn("def refresh_pace(self, e, least=0.9):", app_py)   # busy seen, not a flash
-        self.assertIn('self.refresh_mark(group[:1], "busy")', app_py)
+        self.assertNotIn("refresh_pace", app_py)   # no per-app animation hold (ucoooa, 2026-12-29)
+        self.assertIn('self.refresh_mark(group, "busy", turn="group")', app_py)   # the group turns together
         # .4: two shelves, Apple ID above Certificate; Refresh all at the
         # title's right (ucoooa, 2026-12-27), refreshing that shelf alone.
         self.assertIn('cards.map((c) => shelf(c.title, c.apps)).join("")', page["mine.js"])  # one card per Apple ID

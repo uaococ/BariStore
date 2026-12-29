@@ -18,7 +18,9 @@ function refreshTimes() {
 }
 /** Refreshing (owner, 2026-12-23): the days go, a spinner turns in the pill and its green
  *  fills from the left with the task's progress; done, the days are back and a toast says how
- *  it went. Refresh all (the Apple ID shelf alone, owner, 2026-12-24): each app its own pill, waiting ones dimmed. */
+ *  it went. Refresh all (the Apple ID shelf alone, owner, 2026-12-24): one account's apps
+ *  quick-refresh in one pass, so their pills turn together and finish together (ucoooa,
+ *  2026-12-29); an app signed again takes its own turn, waiting ones dimmed. */
 function pillState(i) {
   const task = S?.task;
   if (!task || task.done) return null;
