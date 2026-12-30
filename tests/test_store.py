@@ -2744,7 +2744,8 @@ class SelfUpdate(unittest.TestCase):
         # span's width. Every fill is keyed, so morph only reuses a fill
         # for a fill: first drawn at its percent, then sliding forward.
         # The asked update pill is the spinner alone, no "Updating…" words;
-        # the refreshing pill keeps its words.
+        # the asked refreshing pill too (ucoooa, 2026-12-30: the words
+        # flashed once before the busy pill's spinner alone).
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         page = {}
         for name in ("mine.js", "store.js", "setting.js"):
@@ -2756,7 +2757,7 @@ class SelfUpdate(unittest.TestCase):
         self.assertIn('<button class="get upd busy" aria-label="${t("Updating apps")}" disabled>'
                       '<span class="capspin"></span></button>', page["mine.js"])
         self.assertNotIn('t(update ? "Updating…"', page["mine.js"])
-        self.assertIn('<span>${t("Refreshing…")}</span>', page["mine.js"])
+        self.assertNotIn('<span>${t("Refreshing…")}</span>', page["mine.js"])
 
     def test_default_version_prefers_the_higher_source_and_capsules_have_no_buttons(self):
         # ucoooa, 2026-12-27: the same LiveContainer 3.8.16 from his source

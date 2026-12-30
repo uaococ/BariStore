@@ -52,7 +52,9 @@ function mineRow(i, cell = false) {
   const pill = pillAsked.has(i.bundle_id) && !busy
     ? update
       ? `<button class="get upd busy" aria-label="${t("Updating apps")}" disabled><span class="capspin"></span></button>`
-      : `<button class="get days ${left ? left.cls : ""} busy" disabled><span class="capspin"></span><span>${t("Refreshing…")}</span></button>`
+      // Spinner alone from the tap (ucoooa, 2026-12-30): no "Refreshing…" words flashing
+      // before the task state lands and the busy pill shows the spinner alone anyway.
+      : `<button class="get days ${left ? left.cls : ""} busy" aria-label="${t("Refreshing…")}" disabled><span class="capspin"></span></button>`
     : busy?.state === "busy"
     ? `<button class="get ${updating ? "upd" : `days ${left ? left.cls : ""}`} busy" aria-label="${t(updating ? "Updating apps" : "Refreshing…")}" disabled>
         <span class="fillbar" data-key="fill" style="width:${busy.task.pct || 0}%"></span><span class="capspin"></span></button>`
