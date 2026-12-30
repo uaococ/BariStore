@@ -25,9 +25,12 @@ const srcMiddle = (url) => url.length <= 52 ? url : url.slice(0, 30) + "…" + u
 const offlineText = () => t("a-Shell cannot reach the internet. Check Wi-Fi and the VPN.");
 const offlineNow = () => !S?.refreshing && C.offline === true;
 const srcHit = (s, q) => !q || s.name.toLowerCase().includes(q) || s.url.toLowerCase().includes(q);
+/** A source's icon: the picture the source names, over the glyph that shows while it loads and stays when it
+ *  fails or there is none. Greyed when turned off, marked when in error (official 1.7.4). */
 function srcIcon(s) {
   const img = s.icon ? iconUrl(s.icon) : "";
-  return img && !picFailed(img) ? `<span class="sq srcicon">${ic("layers")}${pic(img)}</span>` : sq("layers");
+  if (!img || picFailed(img)) return sq("layers");
+  return `<span class="sq srcicon${s.off ? " off" : ""}">${ic("layers")}${pic(img)}${!s.off && s.error ? `<span class="srcwarn">${ic("warn")}</span>` : ""}</span>`;
 }
 /** A source's row: its handle (to drag it) when `grip`, swiped toward its start for its buttons. */
 function srcRow(s, grip) {

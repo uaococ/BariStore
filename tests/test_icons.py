@@ -12,6 +12,7 @@ import os
 import struct
 import sys
 import threading
+import time
 import unittest
 import zlib
 
@@ -105,6 +106,7 @@ class Icons(unittest.TestCase):
 
 class Asked(http.server.BaseHTTPRequestHandler):
     hits = collections.Counter()
+    colour, etag, gone = (9, 9, 9), '"one"', False
 
     def do_GET(self):
         Asked.hits[self.path] += 1
@@ -115,6 +117,17 @@ class Asked(http.server.BaseHTTPRequestHandler):
         elif self.path.startswith("/page"):
             self.send_response(200)
             body = b"<!DOCTYPE html><html></html>"
+        elif self.path.startswith("/change"):
+            if Asked.gone:
+                self.send_response(404)
+                body = b""
+            elif self.headers.get("If-None-Match") == Asked.etag:
+                self.send_response(304)
+                body = b""
+            else:
+                self.send_response(200)
+                self.send_header("ETag", Asked.etag)
+                body = png(Image.new("RGB", (64, 64), Asked.colour))
         elif self.path.startswith("/icon"):
             self.send_response(200)
             body = png(Image.new("RGB", (64, 64), (9, 9, 9)))
@@ -178,6 +191,106 @@ class Unavailable(unittest.TestCase):
             self.get("/busy2.png")
         self.assertEqual(str(e.exception), "127.0.0.1 is busy (HTTP 429)")
         self.assertEqual((Asked.hits["/busy1.png"], Asked.hits["/busy2.png"]), (1, 0))
+
+
+class Changed(unittest.TestCase):
+    """A picture changed at the same address is shown anew (official
+    1.7.4), known from the one icon-checks.json table (ucoooa)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Asked)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.base = "http://127.0.0.1:%d" % cls.server.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        Asked.colour, Asked.etag, Asked.gone = (9, 9, 9), '"one"', False
+        icons._looked.clear()
+        icons._changed.clear()
+
+    def wait_for(self, what):
+        for _ in range(200):
+            if what():
+                return
+            time.sleep(0.02)
+        self.fail("not in time")
+
+    def backdate(self, url, size=icons.ICON):
+        name = icons.os.path.basename(icons._path(url, size))
+        with icons._checks_lock:
+            table = icons._checks()
+            table[name] = {**table.get(name, {}), "checked_at": 0}
+            icons._save_checks(table)
+        return name
+
+    def test_changed_picture_replaces_the_kept_one(self):
+        url = self.base + "/change-a.png"
+        first = icons.get(store.client(), url, icons.ICON)
+        icons.get(store.client(), url, icons.BIG)
+        name = self.backdate(url)
+        self.assertEqual(icons._checks()[name]["etag"], '"one"')
+        # Unchanged: a 304, only the checked time moves.
+        hits = Asked.hits["/change-a.png"]
+        self.assertEqual(icons.get(store.client(), url, icons.ICON), first)
+        self.wait_for(lambda: icons._checks()[name]["checked_at"] > 0)
+        self.assertEqual(Asked.hits["/change-a.png"], hits + 1)
+        self.assertNotIn(url, icons.changes()["new"])
+        # Changed at the same address: replaced, the other size dropped,
+        # the page's stamp for it moves.
+        Asked.colour, Asked.etag = (200, 30, 30), '"two"'
+        self.backdate(url)
+        icons._looked.clear()
+        icons.get(store.client(), url, icons.ICON)
+        self.wait_for(lambda: icons.changes()["new"].get(url) == 1)
+        self.assertNotEqual(icons.cached(url, icons.ICON), first)
+        self.assertIsNone(icons.cached(url, icons.BIG))
+        big = icons.os.path.basename(icons._path(url, icons.BIG))
+        self.assertNotIn(big, icons._checks())
+        self.assertEqual(icons._checks()[name]["etag"], '"two"')
+
+    def test_a_failed_look_keeps_the_picture_and_waits(self):
+        url = self.base + "/change-b.png"
+        first = icons.get(store.client(), url, icons.ICON)
+        self.backdate(url)
+        Asked.gone = True
+        hits = Asked.hits["/change-b.png"]
+        self.assertEqual(icons.get(store.client(), url, icons.ICON), first)
+        self.wait_for(lambda: Asked.hits["/change-b.png"] == hits + 1)
+        time.sleep(0.1)
+        icons.get(store.client(), url, icons.ICON)      # within the hour: not asked again
+        time.sleep(0.1)
+        self.assertEqual(Asked.hits["/change-b.png"], hits + 1)
+        self.assertEqual(icons.cached(url, icons.ICON), first)
+
+    def test_clear_and_prune_take_the_rows_with_the_pictures(self):
+        keep_url, drop_url = self.base + "/change-keep.png", self.base + "/change-drop.png"
+        icons.get(store.client(), keep_url, icons.ICON)
+        icons.get(store.client(), drop_url, icons.ICON)
+        keep_name = icons.os.path.basename(icons._path(keep_url, icons.ICON))
+        drop_name = icons.os.path.basename(icons._path(drop_url, icons.ICON))
+        stamp = icons.changes()["v"]
+        icons.clear([keep_url])
+        table = icons._checks()
+        self.assertEqual(table[keep_name]["checked_at"], 0)     # looked at again at once when shown
+        self.assertNotIn(drop_name, table)
+        self.assertIsNotNone(icons.cached(keep_url, icons.ICON))
+        self.assertNotEqual(icons.changes()["v"], stamp)
+        icons.prune([], [])
+        self.assertNotIn(keep_name, icons._checks())
+        self.assertIsNone(icons.cached(keep_url, icons.ICON))
+
+    def test_source_icon_fields(self):
+        self.assertEqual(store.source_icon({"iconURL": "https://a.example/i.png"}), "https://a.example/i.png")
+        self.assertEqual(store.source_icon({"META": {"repoIcon": "https://a.example/r.png"}}),
+                         "https://a.example/r.png")
+        self.assertEqual(store.source_icon({"iconURL": "http://a.example/i.png"}), "")
+        self.assertEqual(store.source_icon({"iconURL": "https://a.example/i .png"}), "")
+        self.assertEqual(store.source_icon({}), "")
 
 
 if __name__ == "__main__":

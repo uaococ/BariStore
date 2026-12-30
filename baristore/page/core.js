@@ -177,7 +177,10 @@ function applyTheme() {
 }
 /** A picture's address at BariStore, fitted into 120 px, or 360 px when `big` (icons drawn 64 px and more: 120
  *  enlarged was blurry). */
-function iconUrl(u, big) { return u ? "icon?" + (big ? "s=360&" : "") + "u=" + encodeURIComponent(u) : ""; }
+function iconUrl(u, big) { return u ? "icon?" + (big ? "s=360&" : "") + picStamp(u) + "u=" + encodeURIComponent(u) : ""; }
+/** What makes WebKit ask for a picture again that it keeps under its address: BariStore's run, and how often the
+ *  picture changed in it (icons.changes; official 1.7.4). */
+function picStamp(u) { const p = S?.pictures; return p ? `v=${p.v}.${p.new[u] || 0}&` : ""; }
 /** An app's icon (`size`: i20, i30, i44, i64, i120, i140; 56 px without). Its first letter until its picture comes. */
 function iconHtml(app, size = "") {
   const letter = esc((app.name || "?").trim().charAt(0).toUpperCase());

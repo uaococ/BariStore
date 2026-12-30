@@ -636,6 +636,7 @@ class App:
     # --- what the page shows ----------------------------------------------------------------
 
     def snapshot(self):
+        from . import icons
         installed = install.installed()
         updates = self.updates(installed)
         entries = []
@@ -669,7 +670,7 @@ class App:
                         seen.add(bid)
             return {"version": VERSION, "app_name": ashell.app_name(),
                     "ios": ashell.ios_version(),
-                    "boot": boot_id(), "modules_rev": self.modules.rev, "setup": {**i["setup"], "signed_in": bool(known)},
+                    "boot": boot_id(), "pictures": icons.changes(), "modules_rev": self.modules.rev, "setup": {**i["setup"], "signed_in": bool(known)},
                     "task": self._shown_task(i), "dismissed": i["dismissed"],
                     "question": i["question"], "pairing_code": i["pairing_code"],
                     "pairing_waiting": i["pairing_waiting"], "settings": settings, "installed": entries, "other_apps": other,
@@ -1720,8 +1721,9 @@ class App:
         """Pictures no app or source shows now go; every app's icon made ready."""
         from . import icons, modules
         with self.lock:
-            catalog = self.i["catalog"]
+            catalog, listed = self.i["catalog"], self.i["sources"]
         keep = [a.get("icon", "") for a in catalog]
+        keep += [s.get("icon", "") for s in listed]
         keep += [f["icon"] for a in catalog for f in (a.get("by_source") or {}).values() if f.get("icon")]
         keep += [u for e in install.installed() for u in (e.shown_icon(), e.icon_url)]
         keep += [a["icon"] for a in lcapps.saved_apps()]

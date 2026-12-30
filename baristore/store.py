@@ -125,7 +125,7 @@ def sources():
             s = source(d["url"], _text(d, "name") or _host(d["url"]),
                        _text(d, "identifier"), [u for u in _list(d, "also") if isinstance(u, str)],
                        d.get("off") is True, n if isinstance(n, int) and not isinstance(n, bool) else k,
-                       _text(d, "icon"))
+                       _https(_text(d, "icon")))
             s["error"] = _errors.get(s["url"], "")
             listed.append(s)
             have.update(address(u) for u in [s["url"]] + s["also"])
@@ -199,7 +199,7 @@ def client(url="", public=False):
         return _clients[public]
 
 
-def get(c, url, accept):
+def get(c, url, accept, headers=None):
     """A GET tried again (after 1 s, then 3 s) when it got no answer at all or
     a server error: a connection can get lost (back from the background
     especially), and a source that failed at once answered a moment later
@@ -207,7 +207,7 @@ def get(c, url, accept):
     HttpError naming the cause."""
     for wait in (1, 3, None):
         try:
-            r = c.get(url, headers={"Accept": accept})
+            r = c.get(url, headers=dict(headers or {}, Accept=accept))
             if r.status < 500 or wait is None:
                 return r
             r.read()
@@ -227,6 +227,19 @@ def _text(v, k):
     if isinstance(x, (int, float)) and not isinstance(x, bool):
         return str(x)
     return ""
+
+
+def _https(u):
+    """`u` if it is an https address, else "". (A source's own icon is
+    fetched only over https: official 1.7.4.)"""
+    u = u.strip()
+    return u if u.startswith("https://") and not any(ch.isspace() for ch in u) else ""
+
+
+def source_icon(doc):
+    """The picture a source names for itself: AltStore's `iconURL`, else
+    ESign's `META.repoIcon`; an https address only, else ""."""
+    return _https(_text(doc, "iconURL")) or _https(_text(doc.get("META"), "repoIcon"))
 
 
 def _size(v, k="size"):
@@ -419,7 +432,7 @@ def read_source(url, c=None):
         raise SourceError("It is not an AltSource.")
     s = source(url, _text(doc, "name") or _host(url))
     name, apps = parse_source(doc, s)
-    return {"url": url, "name": name, "identifier": _text(doc, "identifier"), "icon": _text(doc, "iconURL"),
+    return {"url": url, "name": name, "identifier": _text(doc, "identifier"), "icon": source_icon(doc),
             "apps": apps, "at": time.time()}
 
 

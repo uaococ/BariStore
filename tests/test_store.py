@@ -28,6 +28,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402
 from baristore import accounts, app as app_mod, crypto, http, install, log, state, store  # noqa: E402
 from baristore.apple import anisette, gsa, portal  # noqa: E402
+
+_Portal = portal.Portal      # MainProfile.setUp replaces portal.Portal with its fake
 from baristore.device import services  # noqa: E402
 from baristore.sign import bundle, codesign, p12  # noqa: E402
 
@@ -636,8 +638,8 @@ class Install(unittest.TestCase):
             install.livecontainer_group("T1")
         install.save_installed([install.Installed(bundle_id="com.kdt.livecontainer.T1", kind=install.LIVECONTAINER)])
         self.assertEqual(install.livecontainer_group("T1"), "group.com.kdt.livecontainer.T1")
-        self.assertEqual(install.group_for("com.kdt.livecontainer", "T1", _NoSideStore()),
-                         install.livecontainer_group("T1"))
+        self.assertEqual(install.groups_for("com.kdt.livecontainer", "T1", _NoSideStore()),
+                         [install.livecontainer_group("T1")])
         install.save_installed([install.Installed(bundle_id="com.kdt.livecontainer.T1",
                                                   kind=install.LIVECONTAINER_SIDESTORE)])
         self.assertEqual(install.livecontainer_group("T1"), "group.com.SideStore.SideStore.T1")
@@ -684,12 +686,15 @@ class FakePortal:
 
     def __init__(self, cert):
         self.cert, self.added, self.profiles, self.memory, self.groups = cert, [], [], set(), {}
+        self.assigned = []
 
-    def group_id(self, team, group):
-        return "grp-" + group
+    def group_ids(self, team, groups):
+        return {g: "grp-" + g for g in groups}
 
-    def assign_group(self, team, app, group_id):
-        self.groups[app.identifier] = group_id[4:]
+    def assign_groups(self, team, app, group_ids):
+        group_ids = list(group_ids)
+        self.assigned.append((app.identifier, group_ids))
+        self.groups[app.identifier] = [g[4:] for g in group_ids]
         return True
 
     def add_app_id(self, team, identifier, name):
@@ -706,7 +711,7 @@ class FakePortal:
         if app.identifier in self.memory:
             ents[install.INCREASED_MEMORY] = True
         if app.identifier in self.groups:
-            ents[bundle.APP_GROUPS] = [self.groups[app.identifier]]
+            ents[bundle.APP_GROUPS] = list(self.groups[app.identifier])
         d = {"AppIDName": app.name, "Entitlements": ents, "DeveloperCertificates": [self.cert],
              "ExpirationDate": datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=7)}
         return b"\x30\x80" + plistlib.dumps(d) + b"\x00\x00"
@@ -748,18 +753,19 @@ class MainProfile(unittest.TestCase):
         holder = [install.Shared(self.cert, list(existing), list(on_device))]
         return install.prepare_and_sign(ctx, holder, self.ipa, opts, lambda s: None, lambda s, p: None)
 
-    def test_an_app_keeps_its_own_group(self):
-        """An app that came signed with app groups gets the first under this
-        team, as AltStore and SideStore give it: iSH and LinPad find their
-        container by the group in their own entitlements."""
+    def test_an_app_keeps_its_own_groups(self):
+        """An app that came signed with app groups gets all of them under
+        this team (official 1.7.4), as AltStore and SideStore give them:
+        iSH and LinPad find their container by the group in their own
+        entitlements, and a second group left out has no container."""
         ident = helpers.identity()[0]
         came = lambda groups: codesign.sign_macho(helpers.macho(0x8000), codesign.Target(
             "x", {bundle.APP_GROUPS: groups}), ident)
         info = lambda id_, exe: plistlib.dumps({"CFBundleIdentifier": id_, "CFBundleExecutable": exe,
                                                 "CFBundleShortVersionString": "1.0"})
-        for groups, wanted in ((["group.com.valentinneagu.ish.arm64", "group.b"],
-                                "group.com.valentinneagu.ish.arm64." + self.TEAM),
-                               (["x", "group.b." + self.TEAM], "group.b." + self.TEAM), (["x", "group."], None)):
+        for groups, wanted in ((["group.com.valentinneagu.ish.arm64", "group.b", "group.b"],
+                                ["group.com.valentinneagu.ish.arm64." + self.TEAM, "group.b." + self.TEAM]),
+                               (["x", "group.b." + self.TEAM], ["group.b." + self.TEAM]), (["x", "group."], None)):
             self.portal = FakePortal(self.cert.der)
             d = helpers.scratch("groups")
             self.addCleanup(helpers.rmtree, d)
@@ -771,12 +777,16 @@ class MainProfile(unittest.TestCase):
             prepared = self.sign(install.Options())
             main = "com.a." + self.TEAM
             self.assertEqual(self.portal.groups, {main: wanted, main + ".widget": wanted} if wanted else {})
+            if wanted:
+                # One assign per App ID, all groups at once (assigning replaces).
+                self.assertEqual(sorted(self.portal.assigned),
+                                 sorted([(main, ["grp-" + g for g in wanted]),
+                                         (main + ".widget", ["grp-" + g for g in wanted])]))
             with zipfile.ZipFile(prepared.path) as z:
                 for d, exe in ((self.MAIN, "A"), (self.WIDGET, "W")):
                     ents = plistlib.loads(helpers.blob_at(z.read(d + "/" + exe), 5)[8:])
-                    self.assertEqual(ents.get(bundle.APP_GROUPS), [wanted] if wanted else None, d)
-                    self.assertEqual(plistlib.loads(z.read(d + "/Info.plist")).get("ALTAppGroups"),
-                                     [wanted] if wanted else None, d)
+                    self.assertEqual(ents.get(bundle.APP_GROUPS), wanted, d)
+                    self.assertEqual(plistlib.loads(z.read(d + "/Info.plist")).get("ALTAppGroups"), wanted, d)
 
     def test_livecontainer_signed_with_its_scheme_and_group(self):
         # The finished IPA (ucoooa, 2026-12-28): the first scheme stays
@@ -893,6 +903,42 @@ class MainProfile(unittest.TestCase):
         out = install.install_profiles(lambda: None, fetched, lambda s: None, self.TEAM, [e])
         self.assertEqual(out[0], ("ok", 2000000000, self.cert.serial))
 
+    def test_refresh_restores_groups_in_one_assign(self):
+        """Assigning replaces an App ID's groups (official 1.7.4): the
+        missing ones and the ones the profile already has go in one call,
+        not one by one taking each other's place."""
+        main = "com.a." + self.TEAM
+        groups = ["group.a." + self.TEAM, "group.b." + self.TEAM]
+        e = install.Installed(bundle_id=main, team=self.TEAM, cert_serial=self.cert.serial,
+                              ids={self.MAIN: main}, profile_groups={main: groups})
+        self.portal.groups[main] = ["group.old." + self.TEAM]
+        sh = install.Shared(self.cert, [portal.AppId("id", main, "A", {}, 1)], [main])
+        fetched = install.fetch_profiles(self.portal, self.TEAM, [e], sh, lambda s: None)
+        self.assertIsNone(fetched[2]["id"][1])
+        self.assertEqual(self.portal.assigned,
+                         [(main, ["grp-" + g for g in groups + ["group.old." + self.TEAM]])])
+        self.assertEqual(self.portal.groups[main], groups + ["group.old." + self.TEAM])
+
+    def test_portal_group_ids_skip_a_refused_group(self):
+        p = _Portal.__new__(_Portal)
+        calls = []
+        def call(name, team, body=None):
+            calls.append((name, body))
+            if name == "listApplicationGroups":
+                return {"applicationGroupList": [{"identifier": "group.have", "applicationGroup": "id-have"}]}
+            if name == "addApplicationGroup" and body["identifier"] == "group.refused":
+                raise portal.PortalError("refused")
+            if name == "assignApplicationGroupToAppId":
+                return {}
+            return {"applicationGroup": {"applicationGroup": "id-" + body["identifier"]}}
+        p.call = call
+        self.assertEqual(p.group_ids("T", ["group.have", "group.new", "group.refused"]),
+                         {"group.have": "id-have", "group.new": "id-group.new"})
+        app = portal.AppId("app1", "com.a", "A", {"APG3427HIY": True}, 1)
+        self.assertTrue(p.assign_groups("T", app, ["id-have", "id-group.new"]))
+        self.assertEqual(calls[-1], ("assignApplicationGroupToAppId",
+                                     {"appIdId": "app1", "applicationGroups": ["id-have", "id-group.new"]}))
+
     def test_expired_local_app_without_ipa(self):
         from unittest.mock import patch
         main = "com.a." + self.TEAM
@@ -924,7 +970,7 @@ class MainProfile(unittest.TestCase):
         with patch.object(services, "install_profile") as send:
             self.assertEqual(refresh()[0], "ok")
             self.assertEqual(self.portal.added, [main])
-            self.assertEqual(self.portal.groups, {main: group})
+            self.assertEqual(self.portal.groups, {main: [group]})
             self.assertIn(main, self.portal.memory)
             self.assertEqual(refresh()[0], "ok")
             self.assertEqual(self.portal.added, [main])
@@ -995,7 +1041,7 @@ class MainProfile(unittest.TestCase):
         self.assertEqual(tries, [(True, "", True), (False, main, True)])
 
 class _NoSideStore:
-    """An IPA without SideStore's framework, for group_for."""
+    """An IPA without SideStore's framework, for groups_for."""
     files = {}
 
 

@@ -564,10 +564,11 @@ class AnisetteFallback(unittest.TestCase):
         self.assertEqual(str(e.exception), anisette.NO_ANSWER)
 
     def test_an_identity_apple_calls_a_mismatch_is_made_anew(self):
-        """-29004 stays with an identity: each is forgotten and another made, 20 on each of two servers, all on a
-        chosen one; the one Apple takes is kept."""
+        """-29004 stays with an identity: each is forgotten and another made, 5 on each of two servers, twice as
+        many on a chosen one; the first two are made with the serial number, the next without (official 1.7.5);
+        the one Apple takes is kept."""
         from unittest.mock import patch
-        used, bags = [], []
+        used, bags, serials = [], [], []
 
         class Gs:
             def __init__(self, server, adv, claim, ident):
@@ -580,6 +581,7 @@ class AnisetteFallback(unittest.TestCase):
                 gs.anisette.adi_pb = b"provisioned"
                 gs.anisette._save()
             used.append(gs.anisette.keychain_id)
+            serials.append(gs.anisette.serial)
             if len(used) <= refusals:
                 gsa.check({"Status": {"ec": -29004, "em": "possible environment mismatch"}})
             if fails:
@@ -588,12 +590,13 @@ class AnisetteFallback(unittest.TestCase):
         anisette.SERVERS = [self.ok_url, self.other_url, self.down]
         first, second = (self.ok_url, anisette.CURRENT_MAC), (self.other_url, anisette.CURRENT_MAC)
         for chosen, refusals, fails, tries, where in (
-                ("", 3, False, 4, [first]), ("", 25, False, 26, [first, second]), ("", 99, False, 40, [first, second]),
-                (self.ok_url, 99, False, 40, [first]), (self.ok_url, 5, True, 6, [first])):
+                ("", 3, False, 4, [first]), ("", 25, False, 10, [first, second]), ("", 99, False, 10, [first, second]),
+                (self.ok_url, 99, False, 10, [first]), (self.ok_url, 5, True, 6, [first])):
             with self.subTest(chosen=chosen, refusals=refusals, fails=fails):
                 state.save_settings({"anisette": chosen})
                 used.clear()
                 bags.clear()
+                serials.clear()
                 said = []
                 with patch.object(gsa, "GrandSlam", Gs), patch.object(gsa, "login_on", login_on):
                     if tries > refusals and not fails:
@@ -607,7 +610,8 @@ class AnisetteFallback(unittest.TestCase):
                         if not fails:
                             self.assertIn("Your Apple ID is fine", str(e.exception))
                 self.assertEqual((len(used), len(set(used)), bags), (tries, tries, where))
-                self.assertEqual(said[1], "Signing in to Apple (attempt 2). This can take a few minutes.")
+                self.assertEqual(said[1], "Signing in to Apple (attempt 2)")
+                self.assertEqual(serials[:4], [anisette.SERIAL, anisette.SERIAL, "", ""][:len(serials)])
 
     def test_a_sign_in_without_apple_s_url_bag_says_so(self):
         gsa.URL_BAG, anisette.SERVER_LIST = closed_port(self) + "/lookup", closed_port(self) + "/servers.json"
