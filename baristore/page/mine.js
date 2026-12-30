@@ -131,7 +131,7 @@ function mineResults(p) {
   const cards = [];
   for (const k of S.accounts || []) {
     const apps = apple.filter((i) => i.team === k.team);
-    if (apps.length) cards.push({ title: `${t("Apple ID")} · ${esc(k.email)}`, apps,
+    if (apps.length) cards.push({ title: `${t("Apple ID")} · <span class="headsub">${esc(k.email)}</span>`, apps,
       total: appleAll.filter((i) => i.team === k.team).length });
   }
   for (const i of apple) {
@@ -150,7 +150,7 @@ function mineResults(p) {
   for (const c of S.setup.certificates || []) {
     const apps = cert.filter((i) => i.signer === c.serial);
     if (apps.length) certCards.push({
-      title: `<span class="ell certhead"><span>${t("Certificate")} ·&nbsp;</span><button class="certbid ell" dir="ltr" data-v="${esc(c.app_id)}" onclick="copyValue(this.dataset.v)">${esc(c.app_id)}</button></span>`,
+      title: `<span class="ell certhead"><span>${t("Certificate")} ·&nbsp;</span><button class="certbid headsub ell" dir="ltr" data-v="${esc(c.app_id)}" onclick="copyValue(this.dataset.v)">${esc(c.app_id)}</button></span>`,
       apps, total: certAll.filter((i) => i.signer === c.serial).length });
   }
   const goneCert = cert.filter((i) => !(S.setup.certificates || []).some((c) => c.serial === i.signer));
@@ -456,7 +456,10 @@ function menuHtml(m) {
   let top = r.top + r.height + 8;
   if (top + height > room) top = Math.max(16, r.top - height - 8);
   const width = menuWidth(items.filter((x) => x !== "gap").map((x) => x[1]), MENU_FONT(16.5), 32 + 20 + 16 + 48);
-  const left = Math.min(Math.max(12, r.left + 8), innerWidth - width - 12);
+  // The menu's left edge lines up with the lifted row's (ucoooa, 2026-12-30), either column of
+  // the grid or a full row alike; only a menu too wide to fit from there is pulled back to the
+  // screen's right margin.
+  const left = Math.min(Math.max(12, r.left), innerWidth - width - 12);
   const row = acct ? `${sq("person")}<span class="grow t ell b" dir="auto">${esc(acct.email)}</span>` : mineRow(i, m.grid);
   return `<div class="lift li${m.grid ? " cell" : ""}" inert style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;display:flex">${row}</div>
     <div class="menu" style="left:${left}px;top:${top}px;width:${width}px">${items.map((x) => x === "gap" ? '<div class="gap"></div>'
