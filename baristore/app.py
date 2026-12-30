@@ -1726,9 +1726,10 @@ class App:
         keep += [u for e in install.installed() for u in (e.shown_icon(), e.icon_url)]
         keep += [a["icon"] for a in lcapps.saved_apps()]
         keep += [a["icon"] for a in modules.on_offer().values()]
+        protect = installed_icons()
 
         def pictures():
-            icons.prune(keep)
+            icons.prune(keep, protect)
             icons.prefetch(keep, icons.ICON)
 
         threading.Thread(target=pictures, daemon=True, name="icons").start()
@@ -4286,11 +4287,12 @@ class App:
         return "Offline sources cleared."
 
     def clear_cache(self):
-        """Setting › Clear cache: pictures, the catalog copy and the IPAs no
-        installed app is signed from. The stored IPAs stay: they have a
-        button of their own (owner, 1.1.1)."""
-        freed = dir_size(state.path("icons"))
-        state.remove_tree(state.path("icons"))
+        """Setting › Clear cache: pictures but installed apps' icons (kept
+        until the app is deleted: ucoooa, 2026-12-30), the catalog copy and
+        the IPAs no installed app is signed from. The stored IPAs stay: they
+        have a button of their own (owner, 1.1.1)."""
+        from . import icons
+        freed = icons.clear(installed_icons())
         for name in ("catalog.json",):
             try:
                 freed += os.path.getsize(state.path(name))
@@ -4313,8 +4315,9 @@ class App:
         return "Freed %d MB." % ((freed + 500000) // 1000000)
 
     def cache_sizes(self):
+        from . import icons
         stored = stored_ipas()
-        cache, ipas = dir_size(state.path("icons")), 0
+        cache, ipas = icons.clearable_size(installed_icons()), 0
         for name in ("catalog.json",):
             try:
                 cache += os.path.getsize(state.path(name))
@@ -4554,6 +4557,16 @@ def prune_files():
 def stored_ipas():
     """The IPAs installed apps are signed from, those on a module's devices too."""
     return {e.ipa_path for e in install.installed() + devices.all_apps()}
+
+
+def installed_icons():
+    """Installed apps' icon addresses, this device's and the other devices':
+    their cached pictures are kept until the app is deleted (ucoooa,
+    2026-12-30), as a local IPA's icon cannot be made again once its stored
+    IPA is cleared. Clear cache, the cache cap and the size Clear cache
+    shows all take this one list."""
+    return [u for e in install.installed() + devices.all_apps()
+            for u in (e.shown_icon(), e.icon_url) if u]
 
 
 def remove_ipas(which, busy):

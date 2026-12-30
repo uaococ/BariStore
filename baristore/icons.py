@@ -446,35 +446,73 @@ def prefetch(urls, size):
                                                "; %d left for later: their host is busy" % len(busy) if busy else ""))
 
 
-def prune(keep):
-    """Keeps the pictures of `keep` (every picture the page may still show, at
-    any size) and drops the rest; then the oldest while the cache is bigger
-    than CAP."""
-    wanted = {os.path.basename(_path(u, s)) for u in keep for s in SIZES}
+def _names(urls):
+    """The cache file names of `urls` at every size."""
+    return {os.path.basename(_path(u, s)) for u in urls if u for s in SIZES}
+
+
+def _files():
+    """(name, path, size, mtime) of every picture in the cache."""
     d = state.path("icons")
     try:
         names = os.listdir(d)
     except OSError:
         return
-    freed, kept = 0, []
     for name in names:
         p = os.path.join(d, name)
         try:
             st = os.stat(p)
         except OSError:
             continue
+        if os.path.isfile(p):
+            yield name, p, st.st_size, st.st_mtime
+
+
+def clear(protect=()):
+    """Deletes every cached picture but `protect`'s (installed apps' icons,
+    kept until the app is deleted: ucoooa, 2026-12-30); the bytes freed."""
+    protected = _names(protect)
+    freed = 0
+    for name, p, size, _ in _files():
+        if name in protected:
+            continue
+        try:
+            os.remove(p)
+            freed += size
+        except OSError:
+            pass
+    return freed
+
+
+def clearable_size(protect=()):
+    """The bytes `clear(protect)` would free: what Clear cache shows."""
+    protected = _names(protect)
+    return sum(size for name, _, size, _ in _files() if name not in protected)
+
+
+def prune(keep, protect=()):
+    """Keeps the pictures of `keep` (every picture the page may still show, at
+    any size) and drops the rest; then the oldest while the cache is bigger
+    than CAP, never `protect`'s (installed apps' icons stay until the app is
+    deleted: ucoooa, 2026-12-30)."""
+    protected = _names(protect)
+    wanted = _names(keep) | protected
+    freed, kept = 0, []
+    for name, p, size, mtime in _files():
         if name in wanted:
-            kept.append((st.st_mtime, st.st_size, p))
+            kept.append((mtime, size, p, name in protected))
         else:
             try:
                 os.remove(p)
-                freed += st.st_size
+                freed += size
             except OSError:
                 pass
     total = sum(k[1] for k in kept)
-    for _, size, p in sorted(kept):
+    for _, size, p, safe in sorted(kept):
         if total <= CAP:
             break
+        if safe:
+            continue
         try:
             os.remove(p)
             total -= size

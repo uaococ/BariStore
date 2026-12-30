@@ -179,7 +179,7 @@
  "Apps signed with it stop opening until they are installed again.": "用它签名的 App 将无法打开，直到重新安装。",
  "BariStore is closed.": "BariStore 已关闭。",
  "Clear the cache?": "清除缓存？",
- "Deletes pictures, the copy of the catalog and downloads no installed app needs. Installed apps and their stored IPAs stay.": "删除图片、目录副本以及已安装 App 不需要的下载。已安装的 App 及其储存的 IPA 会保留。",
+ "Deletes pictures (installed apps' icons stay), the copy of the catalog and downloads no installed app needs. Installed apps and their stored IPAs stay.": "删除图片（已安装 App 的图标保留）、目录副本以及已安装 App 不需要的下载。已安装的 App 及其储存的 IPA 会保留。",
  "Clear stored IPAs?": "清除储存的 IPA？",
  "Deletes the IPA BariStore keeps for each installed app. The apps stay, but without their IPA: Increased Memory Limit or a new icon waits for the next update, a new certificate downloads the app again, and an IPA you added must be added again.": "删除 BariStore 为每个已安装 App 保留的 IPA。App 会保留，但没有 IPA：提高内存限制或新图标需等到下次更新，新证书会重新下载 App，你添加的 IPA 需要重新添加。",
  "Title": "标题",
