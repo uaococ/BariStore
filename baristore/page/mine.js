@@ -141,18 +141,33 @@ function mineResults(p) {
       total: appleAll.filter((x) => x.team === i.team).length });
     card.apps.push(i);
   }
+  // One card per certificate too (ucoooa, 2026-12-30): its head is
+  // "Certificate" and the certificate's Bundle ID, tapped to copy it
+  // whole; an app whose certificate is gone keeps a card titled
+  // "Certificate" alone, after them. Counts as the Apple ID cards'.
+  const certAll = list.filter((i) => i.signer);
+  const certCards = [];
+  for (const c of S.setup.certificates || []) {
+    const apps = cert.filter((i) => i.signer === c.serial);
+    if (apps.length) certCards.push({
+      title: `<span class="ell certhead"><span>${t("Certificate")} ·&nbsp;</span><button class="certbid ell" dir="ltr" data-v="${esc(c.app_id)}" onclick="copyValue(this.dataset.v)">${esc(c.app_id)}</button></span>`,
+      apps, total: certAll.filter((i) => i.signer === c.serial).length });
+  }
+  const goneCert = cert.filter((i) => !(S.setup.certificates || []).some((c) => c.serial === i.signer));
+  if (goneCert.length) certCards.push({ title: `<span class="ell">${t("Certificate")}</span>`, apps: goneCert,
+    total: certAll.filter((i) => !(S.setup.certificates || []).some((c) => c.serial === i.signer)).length });
   const other = q ? [] : S.other_apps || [];
   const row = (i) => `<div class="li tap cell" data-id="${esc(i.bundle_id)}">${mineRow(i, true)}</div>`;
   const shelf = (title, apps, total) => apps.length
-    ? `<div class="sechead"><span class="ell">${title}</span><span class="seccount">${plural(total, "app")}</span></div>
+    ? `<div class="sechead">${title}<span class="seccount">${plural(total, "app")}</span></div>
        <div class="card apps mine grid">${batched(apps, p, row)}</div>` : "";
   const folders = q ? "" : moduleFolders();
   // No LiveContainer row of its own (owner, 2026-12-24): tapping its app
   // row in the Apple ID shelf opens its page; the long press keeps the menu.
   if (q && !shown.length)
     return `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps match.")}</div></div>`;
-  return `${cards.map((c) => shelf(c.title, c.apps, c.total)).join("")}
-    ${shelf(t("Certificate"), cert, list.filter((i) => i.signer).length)}${shelf(t("Its own signature"), signed,
+  return `${cards.map((c) => shelf(`<span class="ell">${c.title}</span>`, c.apps, c.total)).join("")}
+    ${certCards.map((c) => shelf(c.title, c.apps, c.total)).join("")}${shelf(`<span class="ell">${t("Its own signature")}</span>`, signed,
       list.filter((i) => !i.signer && i.options.keep_signature).length)}
     ${folders ? `<div class="card apps mine" style="margin-top:12px">${folders}</div>` : ""}
     ${!list.length && !folders && !other.length ? `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps installed yet")}</div></div>` : ""}
