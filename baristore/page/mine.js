@@ -4,7 +4,9 @@ const installedOf = (id) => (S.installed || []).find((x) => x.bundle_id === id);
 const updatesCount = () => moduleUpdates().length + (S.updates || []).length;
 /** An installed app's row: its icon, its name and version, and a pill with the days it has left (a tap
  *  refreshes it, owner, 2026-12-23); with a newer version out, the pill says Update and the version
- *  line shows both. */
+ *  line shows both. On the Apps page the shelves are a two-column grid instead (ucoooa, 2026-12-30,
+ *  scheme B2): icon, name on one line and the pill under it where the version was, no version shown;
+ *  the pill's every state and tap are the row's own. A module's folder page keeps the row. */
 let expiryTimer;
 function watchExpiry() {
   clearTimeout(expiryTimer);
@@ -42,7 +44,7 @@ async function pillAct(id, action, extra) {
   if (!r.ok) toast(r.message, true);
   render();
 }
-function mineRow(i) {
+function mineRow(i, cell = false) {
   const left = appLeft(i);
   const update = (S.updates || []).find((u) => u.bundle_id === i.bundle_id);
   const busy = pillState(i);
@@ -63,6 +65,7 @@ function mineRow(i) {
     ? (left ? `<span class="get days ${left.cls}">${esc(left.pill)}</span>` : "")
     : `<button class="get days ${left ? left.cls : ""}" data-id="${esc(i.bundle_id)}" data-name="${esc(i.name)}"
         aria-label="${t("Refresh")}" onclick="event.stopPropagation();refreshApp(this.dataset.id, this.dataset.name)">${left ? esc(left.pill) : t("Refresh")}</button>`;
+  if (cell) return `${iconHtml(i, "i44")}<div class="grow cellcol"><div class="ell b" dir="auto">${esc(i.name)}</div>${pill}</div>`;
   return `<button class="rowopen">${iconHtml(i)}<div class="grow approw"><div class="ell b" dir="auto">${esc(i.name)}</div>
     <div class="ell small verline${update ? " updline" : " muted"}">${update ? t("New version found: {0}", ver(update.to)) : ver(i.version)}</div></div></button>${pill}`;
 }
@@ -139,10 +142,10 @@ function mineResults(p) {
     card.apps.push(i);
   }
   const other = q ? [] : S.other_apps || [];
-  const row = (i) => `<div class="li tap" data-id="${esc(i.bundle_id)}">${mineRow(i)}</div>`;
+  const row = (i) => `<div class="li tap cell" data-id="${esc(i.bundle_id)}">${mineRow(i, true)}</div>`;
   const shelf = (title, apps, total) => apps.length
     ? `<div class="sechead"><span class="ell">${title}</span><span class="seccount">${plural(total, "app")}</span></div>
-       <div class="card apps mine">${batched(apps, p, row)}</div>` : "";
+       <div class="card apps mine grid">${batched(apps, p, row)}</div>` : "";
   const folders = q ? "" : moduleFolders();
   // No LiveContainer row of its own (owner, 2026-12-24): tapping its app
   // row in the Apple ID shelf opens its page; the long press keeps the menu.
@@ -410,7 +413,8 @@ document.addEventListener("contextmenu", (e) => {
 function openMenu(row) {
   haptic();
   const r = row.getBoundingClientRect();
-  menu = { id: row.dataset.id, rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
+  menu = { id: row.dataset.id, grid: row.classList.contains("cell"),
+    rect: { left: r.left, top: r.top, width: r.width, height: r.height } };
   renderOverlay();
 }
 function closeMenu() { menu = null; renderOverlay(); }
@@ -438,8 +442,8 @@ function menuHtml(m) {
   if (top + height > room) top = Math.max(16, r.top - height - 8);
   const width = menuWidth(items.filter((x) => x !== "gap").map((x) => x[1]), MENU_FONT(16.5), 32 + 20 + 16 + 48);
   const left = Math.min(Math.max(12, r.left + 8), innerWidth - width - 12);
-  const row = acct ? `${sq("person")}<span class="grow t ell b" dir="auto">${esc(acct.email)}</span>` : mineRow(i);
-  return `<div class="lift li" inert style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;display:flex">${row}</div>
+  const row = acct ? `${sq("person")}<span class="grow t ell b" dir="auto">${esc(acct.email)}</span>` : mineRow(i, m.grid);
+  return `<div class="lift li${m.grid ? " cell" : ""}" inert style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;display:flex">${row}</div>
     <div class="menu" style="left:${left}px;top:${top}px;width:${width}px">${items.map((x) => x === "gap" ? '<div class="gap"></div>'
       : `<button class="${x[0] === "delete" || x[0] === "signout" ? "bad" : ""}" onclick="menuDo('${x[0]}')">${ic(x[2])}<span class="ell">${esc(x[1])}</span></button>`).join("")}</div>`;
 }

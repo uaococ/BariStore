@@ -392,6 +392,20 @@ body.typing #tabs { visibility: hidden; }
    pill sits 6 px from the words (was the list's 12). */
 .updline { color: var(--good); font-weight: 700; }
 .card.apps .li:has(> .rowopen) { gap: 6px; }
+/* The Apps shelves two to a row (ucoooa, 2026-12-30, scheme B2): icon, name on one line and the pill
+   under it where the version was, the two together the icon's height. The separators are the list's
+   hairline: across under each row but the first, down between the columns. */
+.card.apps.mine.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.card.apps.mine.grid > .more { grid-column: 1 / -1; }
+.li.cell { width: auto; min-width: 0; min-height: 68px; padding: 12px 14px; gap: 10px; }
+.li.cell + .li.cell::before { content: none; }
+.card.apps.mine.grid > .li.cell:nth-child(n + 3)::before { content: ""; position: absolute; top: 0;
+  inset-inline: 14px; height: calc(2px / 3); background: var(--line); opacity: .5; }
+.card.apps.mine.grid > .li.cell:nth-child(odd)::after { content: ""; position: absolute; top: 12px; bottom: 12px;
+  inset-inline-end: 0; width: calc(2px / 3); background: var(--line); opacity: .5; }
+.cellcol { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.cellcol .b { font-size: 15px; line-height: 1.2; max-width: 100%; }
+.cellcol .get { height: 22px; min-width: 56px; max-width: 100%; padding: 0 10px; font-size: 12.5px; overflow: hidden; }
 /* Keyed (data-key="fill") wherever it is drawn: morph then only ever reuses a fill for a fill, so a fill
    first drawn sits at its percent at once and later percents slide forward from it — never animated
    from some other span's width, which read as the fill running backwards (ucoooa, 2026-12-27). */
