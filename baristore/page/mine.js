@@ -522,9 +522,11 @@ VIEWS.appids = (p) => {
     return pageHtml(t("App IDs"), `<div class="card"><div class="empty">${error
       ? `${esc(tr(error))}<br>${appIdsSignIn ? SIGN_IN_AGAIN() : `<button class="textbtn" onclick="appIdsError='';loadAppIds(cur().account)">${t("Try again")}</button>`}` : t("Loading your App IDs…")}</div></div>`);
   }
-  const rows = batched(ids.list.slice().sort((a, b) => a.expires - b.expires), p, (a) => `<button class="li tap" data-id="${esc(a.identifier)}" onclick="showIdentifiers([this.dataset.id])"><div class="grow">
+  // A row only sinks under the finger (ucoooa, 2026-12-30): no identifier
+  // sheet, no copy, no chevron.
+  const rows = batched(ids.list.slice().sort((a, b) => a.expires - b.expires), p, (a) => `<div class="li tap"><div class="grow">
       <div class="ell">${esc(a.title || a.name)}${a.note ? `<span class="tag" dir="auto">${esc(tr(a.note))}</span>` : ""}</div><div class="ell muted small" dir="auto">${esc(a.identifier)}</div></div>
-      <div class="small muted" style="text-align:end;flex:none">${a.app ? "" : `<div class="note" style="margin:0">${t("Not on this device")}</div>`}${a.expires ? esc(t("until {0}", dateText(a.expires))) : ""}</div>${chev()}</button>`);
+      <div class="small muted" style="text-align:end;flex:none">${a.app ? "" : `<div class="note" style="margin:0">${t("Not on this device")}</div>`}${a.expires ? esc(t("until {0}", dateText(a.expires))) : ""}</div></div>`);
   return pageHtml(t("App IDs"), `${ids.free ? `<div class="foot" style="padding-top:0">${t("{0} of {1} left", ids.left, ids.max)}</div>` : ""}
     <div class="card" style="margin-top:12px">${rows || `<div class="empty">${t("No App IDs yet.")}</div>`}</div>
     ${foot(t("Each app and each of its extensions needs one.") + (ids.free ? " " + t("They free up 7 days after they were made.") : ""))}`);
