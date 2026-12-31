@@ -72,16 +72,18 @@ function mineRow(i, cell = false) {
     <div class="ell small verline${update ? " updline" : " muted"}">${update ? t("New version found: {0}", ver(update.to)) : ver(i.version)}</div></div></button>${pill}`;
 }
 function refreshApp(id, name) { pillAct(id, "refresh", { name }); }
-/** Refresh all says so at once (ucoooa, 2026-12-26): the words change and the button stops taking taps
- *  in the tap itself, before BariStore's task state comes back; from then the task carries it (the
- *  shelf below), and its end, or the ask refused, brings "Refresh all" back. `act` answers when the
- *  task starts, not when it ends, so the asked flag only covers that gap. */
+/** Refresh all says so at once (ucoooa, 2026-12-26): the cycle icon starts turning and the button
+ *  stops taking taps in the tap itself, before BariStore's task state comes back; from then the task
+ *  carries it (the shelf below), and its end, or the ask refused, brings the still icon back,
+ *  tappable again (ucoooa, 2027-01-01). `act` answers when the task starts, not when it ends, so
+ *  the asked flag only covers that gap. */
 let refreshAllAsked = false;
 async function refreshAll(button) {
   if (refreshAllAsked) return;
   refreshAllAsked = true;
   button.disabled = true;
-  button.textContent = t("Refreshing…");
+  button.classList.add("spinning");
+  button.setAttribute("aria-label", t("Refreshing…"));
   haptic();
   const r = await act("refresh_all");
   refreshAllAsked = false;
@@ -178,7 +180,7 @@ function mineResults(p) {
 VIEWS.home_apps = (p) => {
   const refreshingAll = refreshAllAsked || (S.task && !S.task.done && S.task.action === "refresh_all");
   const refresh = (S.installed || []).some((i) => !i.signer && !i.options.keep_signature)
-    ? `<button class="refreshall" ${refreshingAll ? "disabled" : ""} onclick="refreshAll(this)">${t(refreshingAll ? "Refreshing…" : "Refresh all")}</button>` : "";
+    ? `<button class="refreshall${refreshingAll ? " spinning" : ""}" ${refreshingAll ? "disabled" : ""} aria-label="${t(refreshingAll ? "Refreshing…" : "Refresh all")}" onclick="refreshAll(this)">${ic("cycle")}</button>` : "";
   return `<div class="large"><h1>${t("Apps")}</h1>${refresh}</div>
     <label class="searchbox pill">${ic("search")}<input id="mineq" type="text" inputmode="email" enterkeyhint="search" onkeydown="if(event.key==='Enter')this.blur()" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
       placeholder="${t("Search apps")}" value="${esc(p.q || "")}" oninput="this.parentElement.querySelector('.clearq').hidden = !this.value; searchedMine(this.value)"><button type="button" class="clearq" aria-label="${t("Clear")}" ${p.q ? "" : "hidden"} onclick="const i=this.parentElement.querySelector('input');i.value='';i.dispatchEvent(new Event('input'));i.focus()">${ic("x")}</button></label>

@@ -126,6 +126,7 @@ const P = {
   star: '<path d="M12 3.85l2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.6-4.1 6.1-.6z"/>',
   grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
   refresh: '<path d="M20 11.78A8 8 0 1 1 17.6 6.28"/><path d="M20 4.28v5h-5"/>',
+  cycle: '<path d="M20 12a8 8 0 0 1-13.7 5.7"/><path d="M4 12a8 8 0 0 1 13.7-5.7"/><path d="M17.9 2.9v3.6h-3.6"/><path d="M6.1 21.1v-3.6h3.6"/>',
   right: '<path d="M8.5 6l7 6-7 6"/>', left: '<path d="M15 5l-7 7 7 7"/>', down: '<path d="M6 8.5l6 7 6-7"/>',
   bolt: '<path d="M13 2.5L4.5 14H11l-1 7.5L19.5 10H13z"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',

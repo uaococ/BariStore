@@ -393,15 +393,17 @@ body.sliding .loading::after { display: none; }
 .get.days, .get.upd { font-weight: 600; }
 /* Apps' shelves (owner, 2026-12-24): a small title over each card. The head is inset to the
    card's content (the card's 16 px and a row's own 16 px, as .lab is), so the title lines up
-   with the rows' icons. Refresh all is plain grey words at the page title's right
-   (ucoooa, 2026-12-27). */
+   with the rows' icons. Refresh all is a grey cycle icon at the page title's right
+   (ucoooa, 2027-01-01), turning while it refreshes and not tappable until it ends. */
 .sechead { display: flex; align-items: flex-end; justify-content: space-between;
-  margin: 16px 32px 8px; font-size: 15px; font-weight: 700; line-height: 20px; }
+  margin: 16px 32px 8px; font-size: 15px; font-weight: 400; line-height: 20px; }
 .sechead > span { min-width: 0; }
 .sechead > .seccount { flex: none; margin-inline-start: 12px; color: var(--muted);
   font-size: 14.5px; font-weight: 400; white-space: nowrap; }
-.refreshall { flex: none; background: none; border: none; padding: 6px 0 6px 12px; color: var(--muted);
-  font-size: 16px; font-weight: 600; white-space: nowrap; }
+.refreshall { flex: none; display: grid; place-items: center end; min-width: 76px; min-height: 44px;
+  background: none; border: none; padding: 6px 0 6px 12px; color: var(--muted); }
+.refreshall svg.i { width: 24px; height: 24px; }
+.refreshall.spinning svg.i { animation: spin 1s linear infinite; }
 .refreshall:disabled { color: var(--muted); opacity: .5; }
 .get.danger:disabled { opacity: .5; }
 .li .vers { overflow-wrap: anywhere; }

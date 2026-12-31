@@ -3167,11 +3167,10 @@ class PageScripts(unittest.TestCase):
 
     def test_refresh_all_says_so_at_once(self):
         # Refresh all answers in the tap itself (ucoooa, 2026-12-26): the
-        # words become Refreshing… and the button stops taking taps before
+        # cycle icon starts turning and the button stops taking taps before
         # BariStore's task state comes back, a redraw while the task runs
-        # keeps it so, and the task's end (or the ask refused) brings
-        # Refresh all back. No haptic is relied on: iOS 26.5 stopped the
-        # scripted switch tick, and ucoooa chose words alone.
+        # keeps it so, and the task's end (or the ask refused) brings the
+        # still, tappable icon back (ucoooa, 2027-01-01).
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
         with open(os.path.join(root, "mine.js"), encoding="utf-8") as f:
             mine = f.read()
@@ -3180,13 +3179,15 @@ class PageScripts(unittest.TestCase):
         body = mine.split("async function refreshAll(button) {")[1].split("\n}")[0]
         self.assertLess(body.index("button.disabled = true;"), body.index('await act("refresh_all")'),
                         "disabled in the tap, not when the answer comes")
-        self.assertLess(body.index('button.textContent = t("Refreshing…");'), body.index('await act("refresh_all")'),
-                        "the words change in the tap too")
+        self.assertLess(body.index('button.classList.add("spinning");'), body.index('await act("refresh_all")'),
+                        "the icon turns in the tap too, disabled against a second tap")
         self.assertIn("refreshAllAsked = false;", body)
         self.assertIn("if (!r.ok) toast(r.message, true);", body)
         self.assertIn('const refreshingAll = refreshAllAsked || (S.task && !S.task.done && S.task.action === "refresh_all");',
-                      mine, "a redraw while the task runs keeps Refreshing…, its end restores Refresh all")
-        self.assertIn('${t(refreshingAll ? "Refreshing…" : "Refresh all")}', mine)
+                      mine, "a redraw while the task runs keeps it turning and disabled, its end restores it")
+        self.assertIn('class="refreshall${refreshingAll ? " spinning" : ""}" ${refreshingAll ? "disabled" : ""}', mine)
+        self.assertIn('aria-label="${t(refreshingAll ? "Refreshing…" : "Refresh all")}"', mine)
+        self.assertIn('${ic("cycle")}</button>', mine)
         self.assertIn('onclick="refreshAll(this)"', mine)
         self.assertIn(".refreshall:disabled { color: var(--muted); opacity: .5; }", css)
 
@@ -3483,7 +3484,7 @@ for (const [q, want] of cases) {
         self.assertNotIn("IN_PLACE", page["dialogs.js"])                # presentation is the backend's
         self.assertIn('task?.show === "capsule"', page["dialogs.js"])
         self.assertIn("S.self", page["setting.js"])                     # its end in the row, from the backend
-        self.assertIn(".refreshall { flex: none; background: none; border: none; padding: 6px 0 6px 12px; color: var(--muted);",
+        self.assertIn(".refreshall { flex: none; display: grid; place-items: center end; min-width: 76px; min-height: 44px;",
                       page["base.css"])
         self.assertIn("const byName = (a, b) => a.name.localeCompare(b.name);",
                       page["mine.js"])
