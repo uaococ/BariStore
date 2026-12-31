@@ -235,9 +235,20 @@ body.typing #tabs { visibility: hidden; }
 .signers .lab { padding: 0; font-size: 12.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; margin: 6px 4px 0; }
 .signer { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; border-radius: 16px; background: var(--bg); text-align: start; }
 .signer .sq { width: 36px; height: 36px; }
-.signer .facts2 { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
-.signer .facts2 span { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--chip); color: var(--text); white-space: nowrap; }
-.signer .facts2 span.low { color: var(--bad); }
+/* The install question's groups (ucoooa, 2027-01-01): bold black title, a
+   light rounded card, one line a row about 46 px tall, a hairline between
+   rows and none after the last. */
+.pickgroups { display: flex; flex-direction: column; gap: 18px; margin-top: 16px; text-align: start; }
+.picklab { font-size: 17px; font-weight: 700; color: var(--text); margin: 0 2px 8px; }
+.pickcard { background: var(--bg); border-radius: 16px; overflow: hidden; }
+.pickrow { position: relative; display: flex; align-items: center; gap: 8px; width: 100%;
+  min-height: 46px; padding: 6px 16px; font-size: 16px; font-weight: 400; color: var(--text); text-align: start; }
+.pickrow > span:first-child { min-width: 0; }
+.pickrow + .pickrow::before { content: ""; position: absolute; top: 0; inset-inline: 16px;
+  border-top: .5px solid var(--line); }
+.pickrow:active { opacity: .5; }
+.pickrow:disabled { opacity: .4; }
+.picknote { flex: none; color: var(--muted); }
 /* The task: a square in the middle, the app's icon in its ring. */
 .hud { width: 232px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 22px 16px 16px;
   border-radius: 30px; background: var(--hud); text-align: center; animation: pop .35s var(--spring) both; overflow-y: auto; }
@@ -396,18 +407,18 @@ body.typing #tabs { visibility: hidden; }
    under it where the version was, the two together the icon's height. No separator lines between
    the cells at all, neither down the columns nor across the rows (ucoooa, 2026-12-30). A shelf
    head's own words are regular weight in black, and its suffix after the dot — the account's
-   email, a certificate's Bundle ID — is grey like the count at the head's right
-   (ucoooa, 2027-01-01). A certificate shelf's head names its Bundle ID, tapped to copy it whole. */
+   email, a certificate's Bundle ID — is grey (ucoooa, 2027-01-01), and either
+   suffix is tapped to copy it whole. */
 .card.apps.mine.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .card.apps.mine.grid > .more { grid-column: 1 / -1; }
 .li.cell { width: auto; min-width: 0; min-height: 68px; padding: 12px 14px; gap: 10px; }
 .li.cell + .li.cell::before { content: none; }
-.certhead { display: flex; align-items: baseline; min-width: 0; }
-.certhead > span { flex: none; }
-.certbid { min-width: 0; padding: 0; border: none; background: none; font: inherit; color: inherit;
+.copyhead { display: flex; align-items: baseline; min-width: 0; }
+.copyhead > span { flex: none; }
+.headcopy { min-width: 0; padding: 0; border: none; background: none; font: inherit; color: inherit;
   text-align: start; cursor: pointer; }
-.certbid:active { opacity: .5; }
-/* After .certbid, whose font: inherit and color: inherit would otherwise win back the head's. */
+.headcopy:active { opacity: .5; }
+/* After .headcopy, whose font: inherit and color: inherit would otherwise win back the head's. */
 .headsub { font-weight: 400; color: var(--muted); }
 .cellcol { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .cellcol .b { font-size: 15px; line-height: 1.2; max-width: 100%; }

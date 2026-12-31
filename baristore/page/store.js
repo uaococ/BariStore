@@ -377,30 +377,26 @@ function installWays(app) {
     p.installAsked = true; p.installAskedAt = Date.now(); render();
     if (p.kind === "app") install(signer, account); else installLocal(signer, account);
   };
-  const row = (icon, name, sub, run) => ways.push({ icon, name, sub, run });
-  if (forTv(app, p)) row("film", t("Install on Apple TV"), "", installOnTv);
-  else if (asSigned(installSelection(p))) row("ipa", t("Install on Home Screen"), "", go(""));
+  const row = (group, name, note, run) => ways.push({ group, name, note, run });
+  if (forTv(app, p)) row("", t("Install on Apple TV"), "", installOnTv);
+  else if (asSigned(installSelection(p))) row("", t("Install on Home Screen"), "", go(""));
   else {
-    for (const a of S.accounts || []) {
-      const left = appIdsLeft(a);
-      row("person", a.email, ["Apple ID", plural(a.apps, "app"), left].filter(Boolean).join(" · "), go("apple", a.id));
-    }
+    for (const a of S.accounts || [])
+      row("Apple ID", a.email, appIdsLeft(a), go("apple", a.id));
     for (const c of S.setup.certificates)
-      row("cert", c.team_name, [t("certificate"), c.team, t("until {0}", dateText(c.expires, true))].join(" · "),
-        go(c.serial));
+      row(t("Certificate"), c.team_name, t("until {0}", dateText(c.expires, true)), go(c.serial));
   }
   if (moduleTargets(app).length || appDevices(app).length)
-    row("box", t("Other Installs"), "", otherInstalls);
+    row("", t("Other Installs"), "", otherInstalls);
   else if (!forTv(app, p) && hasLiveContainer(app)) {
     const copies = lcCopies();
     for (const c of copies.length ? copies : [{ id: "", who: "" }])
-      row("box", "LiveContainer",
-        [t("Install to LiveContainer"), copies.length > 1 ? c.who : ""].filter(Boolean).join(" · "), () => {
-          p.installAsked = true; p.installAskedAt = Date.now(); render();
-          if (p.kind === "app") installToLc(c.id); else installLocalToLc(c.id);
-        });
+      row("LiveContainer", c.who || "LiveContainer", "", () => {
+        p.installAsked = true; p.installAskedAt = Date.now(); render();
+        if (p.kind === "app") installToLc(c.id); else installLocalToLc(c.id);
+      });
   }
-  if (!ways.length) row("ipa", t("Install on Home Screen"), "", go(""));
+  if (!ways.length) row("", t("Install on Home Screen"), "", go(""));
   return ways;
 }
 /** The one Install button: its word, then Installing… from the tap until the task is
@@ -429,9 +425,14 @@ function installTap() {
   const p = cur(), app = p.kind === "app" ? appOf(p.key) : { ...p.ipa, bundle_id: p.ipa.bundle_id };
   const ways = installWays(app);
   if (ways.length === 1) return ways[0].run();
+  const groups = [];
+  for (const w of ways) {
+    if (!groups.length || groups[groups.length - 1].title !== w.group)
+      groups.push({ title: w.group, rows: [] });
+    groups[groups.length - 1].rows.push(w);
+  }
   ask({ title: t("Install {0}", app.name), picks: ways.map((w) => w.run),
-    html: () => `<div class="signers">${ways.map((w, n) => `<button class="signer" onclick="picked(${n})">${sq(w.icon)}<div class="grow">
-      <div class="b ell" dir="auto">${esc(w.name)}</div>${w.sub ? `<div class="muted small ell" dir="auto">${esc(w.sub)}</div>` : ""}</div></button>`).join("")}</div>` });
+    html: () => pickGroupsHtml(groups) });
 }
 /** The installed copy a store app's page speaks for: the one with an update waiting,
  *  else the newest installed; its badge beside the name says how it was signed
@@ -514,12 +515,11 @@ function install(signer, account = "") {
     if (!r.ok) toast(r.message, true);
   });
 }
-/** The certificates to choose from, only when there are several: team, Team ID and expiry. */
+/** The certificates to choose from, only when there are several: name and expiry,
+ *  in the install question's grouped rows. */
 function signerRows(app) {
-  const certs = S.setup.certificates.map((c, n) =>
-    `<button class="signer" onclick="picked(${n})">${sq("cert")}<div class="grow">
-      <div class="b ell" dir="auto">${esc(c.team_name)}</div><div class="muted small ell" dir="auto">${esc(c.team)} · ${esc(t("until {0}", dateText(c.expires, true)))}</div></div></button>`).join("");
-  return `<div class="signers">${certs}</div>`;
+  return pickGroupsHtml([{ title: t("Certificate"), rows: S.setup.certificates.map((c) => ({
+    name: c.team_name, note: t("until {0}", dateText(c.expires, true)) })) }]);
 }
 /** LiveContainer keeps the app in its own container: no App ID, no signing here. An app from one of your sources
  *  goes through LiveContainer's Sources (the source is given to it first when it does not list it). */

@@ -107,16 +107,14 @@ function appIdsLeft(a) {
   return a.app_ids?.free ? t("{0} of {1} left", a.app_ids.left, a.app_ids.max) : "";
 }
 /** The Apple ID an install is signed with, picked then (ucoooa, 2026-12-27): with several
- *  signed in, a list of them -- email, its apps, its App IDs left; with one, no question. */
+ *  signed in, a list of them -- email and its App IDs left, in the install
+ *  question's grouped rows; with one, no question. */
 function pickAppleAccount(go) {
   const known = S.accounts || [];
   if (known.length < 2) return go(known[0]?.id || "");
-  ask({ title: t("Choose Apple ID"), picks: known.map((a) => () => go(a.id)), html: () => `<div class="signers">${known.map((a, n) => {
-    const left = appIdsLeft(a);
-    return `<button class="signer" onclick="picked(${n})">${sq("person")}<div class="grow">
-      <div class="b ell" dir="auto">${esc(a.email)}</div>
-      <div class="facts2"><span>${plural(a.apps, "app")}</span>${left ? `<span>${esc(left)}</span>` : ""}</div></div></button>`;
-  }).join("")}</div>` });
+  ask({ title: t("Choose Apple ID"), picks: known.map((a) => () => go(a.id)),
+    html: () => pickGroupsHtml([{ title: "Apple ID", rows: known.map((a) => ({
+      name: a.email, note: appIdsLeft(a) })) }]) });
 }
 VIEWS.account = (p) => {
   const st = S.setup, known = S.accounts || [], busy = signingIn || (S.task?.action === "login" && !S.task.done);

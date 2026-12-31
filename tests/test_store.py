@@ -3190,6 +3190,66 @@ class PageScripts(unittest.TestCase):
         self.assertIn('${ic("cycle")}</button>', mine)
         self.assertIn('onclick="refreshAll(this)"', mine)
         self.assertIn(".refreshall:disabled { color: var(--muted); opacity: .5; }", css)
+        self.assertIn(".refreshall.spinning svg.i { animation: spin 2s linear infinite; }", css,
+                      "one turn in two seconds (ucoooa, 2027-01-01: one second turned too fast)")
+        self.assertIn("animation: spin 1s steps(8) infinite;", css,
+                      "the other turning marks keep their own pace")
+
+    def test_shelf_heads_copy_their_suffix_and_say_no_count(self):
+        # ucoooa, 2027-01-01: a shelf head's email copies whole on a tap,
+        # as a certificate's Bundle ID already did (same button, same grey
+        # suffix), and no head's right says how many apps the card holds.
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
+        with open(os.path.join(root, "mine.js"), encoding="utf-8") as f:
+            mine = f.read()
+        with open(os.path.join(root, "base.css"), encoding="utf-8") as f:
+            base = f.read()
+        with open(os.path.join(root, "screens.css"), encoding="utf-8") as f:
+            screens = f.read()
+        self.assertIn('<button class="headcopy headsub ell" dir="ltr" data-v="${esc(k.email)}" '
+                      'onclick="copyValue(this.dataset.v)">${esc(k.email)}</button>', mine)
+        self.assertIn('<button class="headcopy headsub ell" dir="ltr" data-v="${esc(c.app_id)}" '
+                      'onclick="copyValue(this.dataset.v)">${esc(c.app_id)}</button>', mine)
+        self.assertIn(".headsub { font-weight: 400; color: var(--muted); }", screens)
+        self.assertNotIn("seccount", mine)
+        self.assertNotIn("seccount", base)
+        self.assertNotIn('plural(total, "app")', mine)
+        self.assertIn('`<div class="sechead">${title}</div>', mine)
+
+    def test_install_question_groups_its_rows(self):
+        # ucoooa, 2027-01-01: the Install question groups Apple ID /
+        # Certificate / LiveContainer under bold titles, one line a row with
+        # no icon: email and its App IDs left, certificate name and expiry
+        # (no team id), a LiveContainer copy by its owner's email alone.
+        root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
+        page = {}
+        for name in ("core.js", "store.js", "account.js", "screens.css"):
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                page[name] = f.read()
+        store = page["store.js"]
+        self.assertIn('row("Apple ID", a.email, appIdsLeft(a), go("apple", a.id));', store)
+        self.assertIn('row(t("Certificate"), c.team_name, t("until {0}", dateText(c.expires, true)), go(c.serial));',
+                      store)
+        self.assertIn('row("LiveContainer", c.who || "LiveContainer", "", () => {', store)
+        self.assertIn('row("", t("Other Installs"), "", otherInstalls);', store)
+        self.assertIn('if (!ways.length) row("", t("Install on Home Screen"), "", go(""));', store)
+        self.assertIn("if (ways.length === 1) return ways[0].run();", store,
+                      "one way alone still installs at once, no question")
+        self.assertIn("html: () => pickGroupsHtml(groups) });", store)
+        self.assertIn('pickGroupsHtml([{ title: t("Certificate"), rows: S.setup.certificates.map((c) => ({',
+                      store, "the certificate choice shares the grouped rows")
+        self.assertIn('pickGroupsHtml([{ title: "Apple ID", rows: known.map((a) => ({', page["account.js"],
+                      "the Apple ID choice shares the grouped rows")
+        core = page["core.js"]
+        self.assertIn('<button class="pickrow" onclick="picked(${n++})"', core)
+        self.assertNotIn("sq(", core.split("function pickGroupsHtml")[1].split("\n}")[0],
+                         "no icon before a grouped row")
+        css = page["screens.css"]
+        self.assertIn(".picklab { font-size: 17px; font-weight: 700; color: var(--text);", css)
+        self.assertIn(".pickcard { background: var(--bg); border-radius: 16px; overflow: hidden; }", css)
+        self.assertIn("min-height: 46px;", css)
+        self.assertIn(".pickrow + .pickrow::before", css, "a hairline between rows, none after the last")
+        self.assertIn(".picknote { flex: none; color: var(--muted); }", css)
 
     def test_apps_search_box_and_refresh_all_at_the_title(self):
         # ucoooa, 2026-12-27: Apps gets Source's pill search box under its

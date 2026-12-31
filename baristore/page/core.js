@@ -165,6 +165,19 @@ const chev = () => ic("right", "chev");
 /** A bare black line icon, no square behind it (owner, 2026-12-24: every
  *  page's row icons this one way, no colours; the shapes are the icons' own). */
 const sq = (name) => `<span class="sq sq-${name}">${ic(name)}</span>`;
+/** The install question's grouped choices (ucoooa, 2027-01-01): a bold black
+ *  group title over a light card of one-line rows, no icon before a row, the
+ *  name in black and its note grey after it. Rows are picked by their flat
+ *  index across the groups, as `picks` lists them; a group with no title is
+ *  its card alone. */
+function pickGroupsHtml(groups) {
+  let n = 0;
+  return `<div class="pickgroups">${groups.map((g) => `<div class="pickgroup">
+    ${g.title ? `<div class="picklab">${esc(g.title)}</div>` : ""}
+    <div class="pickcard">${g.rows.map((r) => `<button class="pickrow" onclick="picked(${n++})"${r.disabled ? " disabled" : ""}>
+      <span class="ell" dir="auto">${esc(r.name)}</span>${r.note ? `<span class="picknote ell">${esc(r.note)}</span>` : ""}</button>`).join("")}</div>
+  </div>`).join("")}</div>`;
+}
 
 // ---------------------------------------------------------------- helpers
 function applyTheme() {
