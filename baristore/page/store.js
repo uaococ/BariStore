@@ -203,7 +203,8 @@ function installOptionsHtml(app, p) {
   const modules = installSelection(p), handled = moduleHandles(modules), ours = (k, row) => handled.has(k) ? "" : row;
   if (asSigned(modules)) return `<div class="card ics installcard">${foot(t("Keeps its own signature. No refresh needed."))}${processorRows(p)}</div>`;
   return `<div class="card ics installcard">
-      ${ours("rename", navRow("renameApp()", sq("idc"), t("Rename App"), esc(o.rename || app.name)))}
+      ${ours("rename", `<button class="li tap" onclick="renameApp()">${sq("idc")}<div class="grow"><div>${t("Rename App")}</div>
+          <div class="muted small ell" dir="auto">${esc(o.rename || app.name)}</div></div>${chev()}</button>`)}
       ${!S.setup.signed_in && !S.setup.certificates.length ? "" :
         `<button class="li tap" onclick="changeBundleId()">${sq("idc")}<div class="grow"><div>${t("Change Bundle ID")}</div>
           <div class="muted small ell">${ver(o.custom_bundle_id || app.bundle_id)}</div></div>${chev()}</button>`}

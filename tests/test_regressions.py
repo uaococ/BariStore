@@ -495,6 +495,9 @@ class Changes(unittest.TestCase):
         self.assertLess(store_js.index('opt:file_access'), store_js.index('opt:remove_extensions'))
         self.assertLess(options_js.index('"file_access"'), options_js.index('"remove_extensions"'))
         self.assertLess(store_js.index('t("Rename App")'), store_js.index('t("Change Bundle ID")'))
+        # Rename shows the current name on the second line, like Change Bundle ID (ucoooa, 2027-01-01).
+        self.assertIn('<div class="muted small ell" dir="auto">${esc(o.rename || app.name)}</div>', store_js)
+        self.assertNotIn('navRow("renameApp()"', store_js)
         self.assertFalse(install.Options.of({}).file_access is not None)
         self.assertFalse(install.Options(file_access=False).json()["file_access"])
         for chosen, brought, want in ((True, False, True), (False, True, None), (None, True, True)):
