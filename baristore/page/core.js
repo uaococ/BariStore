@@ -165,7 +165,7 @@ const chev = () => ic("right", "chev");
 /** A bare black line icon, no square behind it (owner, 2026-12-24: every
  *  page's row icons this one way, no colours; the shapes are the icons' own). */
 const sq = (name) => `<span class="sq sq-${name}">${ic(name)}</span>`;
-/** The install question's grouped choices (ucoooa, 2027-01-01): a bold black
+/** The install question's grouped choices (ucoooa, 2027-01-01): a bold grey
  *  group title over a light card of one-line rows, no icon before a row, the
  *  name in black and its note grey after it. Rows are picked by their flat
  *  index across the groups, as `picks` lists them; a group with no title is

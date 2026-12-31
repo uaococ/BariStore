@@ -3211,6 +3211,8 @@ class PageScripts(unittest.TestCase):
         self.assertIn('<button class="headcopy headsub ell" dir="ltr" data-v="${esc(c.app_id)}" '
                       'onclick="copyValue(this.dataset.v)">${esc(c.app_id)}</button>', mine)
         self.assertIn(".headsub { font-weight: 400; color: var(--muted); }", screens)
+        self.assertIn("font-size: 15px; font-weight: 700; color: var(--muted); line-height: 20px; }", base,
+                      "the head's own words grey and bold, its suffix grey regular (ucoooa, 2027-01-01)")
         self.assertNotIn("seccount", mine)
         self.assertNotIn("seccount", base)
         self.assertNotIn('plural(total, "app")', mine)
@@ -3248,9 +3250,23 @@ class PageScripts(unittest.TestCase):
         self.assertNotIn("sq(", core.split("function pickGroupsHtml")[1].split("\n}")[0],
                          "no icon before a grouped row")
         css = page["screens.css"]
-        self.assertIn(".picklab { font-size: 17px; font-weight: 700; color: var(--text);", css)
+        self.assertIn(".picklab { font-size: 17px; font-weight: 700; color: var(--muted);", css,
+                      "the group title grey and bold, the card's names black (ucoooa, 2027-01-01)")
+        self.assertIn("font-weight: 400; color: var(--text); text-align: start; }", css,
+                      "a grouped row's name stays black")
         self.assertIn(".pickcard { background: var(--bg); border-radius: 16px; overflow: hidden; }", css)
-        self.assertIn("min-height: 46px;", css)
+        self.assertIn("min-height: 42px;", css)
+        self.assertIn(".alert.wide:has(.pickgroups) { width: min(300px, 100%); }", css,
+                      "the grouped question drawn smaller, less empty at its right (ucoooa, 2027-01-01)")
+        self.assertIn(".alert.wide:has(.pickgroups) .tx { padding: 16px 14px 14px; }", css)
+        with open(os.path.join(root, "dialogs.js"), encoding="utf-8") as f:
+            dialogs = f.read()
+        self.assertIn("const grouped = html.includes('class=\"pickgroups\"');", dialogs)
+        self.assertIn('const cancel = a.only || grouped ? "" :', dialogs,
+                      "no Cancel row under the grouped question; the dim closes it (ucoooa, 2027-01-01)")
+        self.assertIn("if (e.target === el && alertBox && !alertBox.only", dialogs,
+                      "a tap on the dim around it still closes it")
+        self.assertIn(".pickgroups { display: flex; flex-direction: column; gap: 12px; margin-top: 12px;", css)
         self.assertIn(".pickrow + .pickrow::before", css, "a hairline between rows, none after the last")
         self.assertIn(".picknote { flex: none; color: var(--muted); font-size: 13px; }", css,
                       "the grey note a size smaller than the row name, as .small is")
@@ -3620,7 +3636,7 @@ for (const [q, want] of cases) {
         # The shelf head is inset to the card's content, 32 px a side
         # (owner, 2026-12-24: at 4 px the titles and Refresh all sat on
         # the screen's edge; 32 lines them up with the rows, as .lab is).
-        self.assertIn("margin: 16px 32px 8px; font-size: 15px; font-weight: 700; line-height: 20px; }", page["base.css"])
+        self.assertIn("margin: 16px 32px 8px; font-size: 15px; font-weight: 700; color: var(--muted); line-height: 20px; }", page["base.css"])
         self.assertIn("install.shelf(e) == \"certificate\"", app_py)
         # AltStore's refreshing pill: saturated fill in the days' colour,
         # white iOS activity wheel (owner, 2026-12-24).

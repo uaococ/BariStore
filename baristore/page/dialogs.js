@@ -213,12 +213,15 @@ function alertHtml(a) {
     <div class="acts col"><button class="main ${a.danger ? "bad" : ""}" onclick="confirmed()">${esc(tr(a.ok))}</button>
     <button onclick="cancelAlert()">${t("Cancel")}</button></div></div>`;
   const col = a.other || !a.only && !a.picks && [tr(a.ok), t("Cancel")].some((s) => s.length > 13);
-  const cancel = a.only ? "" : `<button onclick="cancelAlert()">${t("Cancel")}</button>`;
   const html = typeof a.html === "function" ? a.html() : a.html || "";
+  // The grouped install question has no Cancel row (ucoooa, 2027-01-01):
+  // a tap on the dim around it closes it, as every alert's does.
+  const grouped = html.includes('class="pickgroups"');
+  const cancel = a.only || grouped ? "" : `<button onclick="cancelAlert()">${t("Cancel")}</button>`;
   return `<div class="alert${html ? " wide" : ""}"><div class="tx"><h3 dir="auto">${esc(tr(a.title))}</h3>${a.message ? `<p>${esc(tr(a.message))}</p>` : ""}${html}</div>
-    <div class="acts${col ? " col" : ""}">${col ? "" : cancel}
+    ${grouped ? "" : `<div class="acts${col ? " col" : ""}">${col ? "" : cancel}`}
       ${a.picks ? "" : `<button class="main ${a.danger ? "bad" : ""}" onclick="confirmed()">${esc(tr(a.ok))}</button>`}
-      ${a.other ? `<button onclick="confirmed(true)">${esc(a.other.label)}</button>` : ""}${col ? cancel : ""}</div></div>`;
+      ${a.other ? `<button onclick="confirmed(true)">${esc(a.other.label)}</button>` : ""}${col ? cancel : ""}${grouped ? "" : "</div>"}</div>`;
 }
 /** The question whose other ways to get the code are shown in place of the code's boxes (a new question opens on its boxes). */
 let waysOf = null;

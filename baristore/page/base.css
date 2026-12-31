@@ -396,7 +396,7 @@ body.sliding .loading::after { display: none; }
    with the rows' icons. Refresh all is a grey cycle icon at the page title's right
    (ucoooa, 2027-01-01), turning while it refreshes and not tappable until it ends. */
 .sechead { display: flex; align-items: flex-end;
-  margin: 16px 32px 8px; font-size: 15px; font-weight: 400; line-height: 20px; }
+  margin: 16px 32px 8px; font-size: 15px; font-weight: 700; color: var(--muted); line-height: 20px; }
 .sechead > span { min-width: 0; }
 .refreshall { flex: none; display: grid; place-items: center end; min-width: 76px; min-height: 44px;
   background: none; border: none; padding: 6px 0 6px 12px; color: var(--muted); }
