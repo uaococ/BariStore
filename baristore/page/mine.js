@@ -439,8 +439,10 @@ function menuItems(i) {
   const lc = isLcKind(i.kind);
   // Installed as it is signed: BariStore cannot sign, refresh or debug it.
   const own = appButtons(i).map((b) => [b.key, b.name, "puzzle"]);
-  if (i.options.keep_signature) return [...own, "gap", ["delete", t("Delete app"), "trash"]];
+  // Copy Bundle ID sits right under Change icon (ucoooa, 2026-12-31), with the idc icon.
+  if (i.options.keep_signature) return [...own, ["copyid", t("Copy Bundle ID"), "idc"], "gap", ["delete", t("Delete app"), "trash"]];
   return [["jit", "JIT", "bolt"], ["refresh", t("Refresh"), "refresh"], ["icon", t("Change icon"), "image"],
+    ["copyid", t("Copy Bundle ID"), "idc"],
     ...(lc ? [["cert", t("Give it the certificate"), "cert"]] : []),
     ...(PAIRING_KINDS.includes(i.kind) ? [["pairing", t("Give it the pairing file again"), "link"]] : []),
     ...own, "gap", ["delete", t("Delete app"), "trash"]];
@@ -482,6 +484,7 @@ function menuDo(what) {
   if (what === "jit") actShown("jit", { bundle_id: id, name });
   else if (what === "refresh") refreshApp(id, name);
   else if (what === "icon") changeIcon(id);
+  else if (what === "copyid") copyValue(id);
   else if (what === "cert") actShown("lc_certificate", { bundle_id: id, name });
   else if (what === "pairing") actShown("place_pairing", { bundle_id: id });
   else if (what === "delete") deleteApp(id, name);
