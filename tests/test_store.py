@@ -3228,8 +3228,11 @@ class PageScripts(unittest.TestCase):
                 page[name] = f.read()
         store = page["store.js"]
         self.assertIn('row("Apple ID", a.email, appIdsLeft(a), go("apple", a.id));', store)
-        self.assertIn('row(t("Certificate"), c.team_name, t("until {0}", dateText(c.expires, true)), go(c.serial));',
-                      store)
+        self.assertIn('row(t("Certificate"), c.team_name, certLeft(c), go(c.serial));', store)
+        self.assertIn('const certLeft = (c) => timeLeft(c.expires)?.short || "";', store,
+                      "the certificate note is its days left, by the app's own rounding")
+        self.assertIn("name: c.team_name, note: certLeft(c)", store,
+                      "the certificate choice says days left too")
         self.assertIn('row("LiveContainer", c.who || "LiveContainer", "", () => {', store)
         self.assertIn('row("", t("Other Installs"), "", otherInstalls);', store)
         self.assertIn('if (!ways.length) row("", t("Install on Home Screen"), "", go(""));', store)
@@ -3249,7 +3252,8 @@ class PageScripts(unittest.TestCase):
         self.assertIn(".pickcard { background: var(--bg); border-radius: 16px; overflow: hidden; }", css)
         self.assertIn("min-height: 46px;", css)
         self.assertIn(".pickrow + .pickrow::before", css, "a hairline between rows, none after the last")
-        self.assertIn(".picknote { flex: none; color: var(--muted); }", css)
+        self.assertIn(".picknote { flex: none; color: var(--muted); font-size: 13px; }", css,
+                      "the grey note a size smaller than the row name, as .small is")
 
     def test_apps_search_box_and_refresh_all_at_the_title(self):
         # ucoooa, 2026-12-27: Apps gets Source's pill search box under its

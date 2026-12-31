@@ -248,7 +248,8 @@ body.typing #tabs { visibility: hidden; }
   border-top: .5px solid var(--line); }
 .pickrow:active { opacity: .5; }
 .pickrow:disabled { opacity: .4; }
-.picknote { flex: none; color: var(--muted); }
+/* The grey note a size smaller than the row's name, as .small subtitles are (ucoooa, 2027-01-01). */
+.picknote { flex: none; color: var(--muted); font-size: 13px; }
 /* The task: a square in the middle, the app's icon in its ring. */
 .hud { width: 232px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 22px 16px 16px;
   border-radius: 30px; background: var(--hud); text-align: center; animation: pop .35s var(--spring) both; overflow-y: auto; }

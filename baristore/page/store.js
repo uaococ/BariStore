@@ -366,6 +366,9 @@ function holdInstallDone(task) {
 function cancelInstall() {
   ask({ title: t("Cancel the installation?"), ok: t("Cancel"), danger: true, run: () => cancelTask() });
 }
+/** A certificate's days left, as the install question's grey note (ucoooa, 2027-01-01:
+ *  days left, not the expiry date), by the same rounding as an app's time left. */
+const certLeft = (c) => timeLeft(c.expires)?.short || "";
 /** Every way this app can be installed from its page, as rows for the Install question:
  *  each signed-in Apple ID, each added certificate, LiveContainer, and the other installs
  *  (a module's targets and the other devices, LiveContainer among them) as one row into
@@ -384,7 +387,7 @@ function installWays(app) {
     for (const a of S.accounts || [])
       row("Apple ID", a.email, appIdsLeft(a), go("apple", a.id));
     for (const c of S.setup.certificates)
-      row(t("Certificate"), c.team_name, t("until {0}", dateText(c.expires, true)), go(c.serial));
+      row(t("Certificate"), c.team_name, certLeft(c), go(c.serial));
   }
   if (moduleTargets(app).length || appDevices(app).length)
     row("", t("Other Installs"), "", otherInstalls);
@@ -515,11 +518,11 @@ function install(signer, account = "") {
     if (!r.ok) toast(r.message, true);
   });
 }
-/** The certificates to choose from, only when there are several: name and expiry,
+/** The certificates to choose from, only when there are several: name and days left,
  *  in the install question's grouped rows. */
 function signerRows(app) {
   return pickGroupsHtml([{ title: t("Certificate"), rows: S.setup.certificates.map((c) => ({
-    name: c.team_name, note: t("until {0}", dateText(c.expires, true)) })) }]);
+    name: c.team_name, note: certLeft(c) })) }]);
 }
 /** LiveContainer keeps the app in its own container: no App ID, no signing here. An app from one of your sources
  *  goes through LiveContainer's Sources (the source is given to it first when it does not list it). */
