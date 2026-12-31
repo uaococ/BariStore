@@ -300,9 +300,17 @@ def prepare_and_sign(ent, ipa_path, opts, previous, status, progress):
     extensions included, that App ID's application-identifier, as Feather
     and zsign sign."""
     from . import install
+    prefix = "" if ent.one_app() else ent.app_id[:-1]
+    if prefix and opts.custom_bundle_id and not previous and not opts.copy:
+        # Said before the app is even read (official 1.7.6): the typed
+        # Bundle ID is outside what this certificate's profile allows.
+        # An app already installed keeps its identifier (`previous`): an
+        # update or refresh is never stopped by this.
+        typed = install.bundle_identifier(opts.custom_bundle_id)
+        if not typed.startswith(prefix):
+            raise CertificateError("This certificate only signs Bundle IDs that start with %s." % prefix)
     ipa, main = install.read_ipa(ipa_path, opts, ent.team, status, progress)
     apps = sorted((b for b in ipa.bundles() if b.kind != bundle.FRAMEWORK), key=lambda b: b.depth())
-    prefix = "" if ent.one_app() else ent.app_id[:-1]
     kept = previous and (previous[1].get(main.dir) or previous[0])
     if kept:
         main_new = kept
@@ -312,8 +320,8 @@ def prepare_and_sign(ent, ipa_path, opts, previous, status, progress):
         main_new = install.bundle_identifier(opts.custom_bundle_id)
     else:
         main_new = main.id
-    if prefix and not opts.copy and not main_new.startswith(prefix):
-        raise CertificateError("This certificate's profile only allows Bundle IDs starting with %s." % prefix)
+    if prefix and not kept and not opts.copy and not main_new.startswith(prefix):
+        raise CertificateError("This certificate only signs Bundle IDs that start with %s." % prefix)
     ids = install.identifiers(apps, main, main_new, previous[1] if previous else None)
     plan_bundles, ends = {}, [x for x in (ent.expires, ent.info.not_after) if x]
     for b in apps:

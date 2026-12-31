@@ -343,8 +343,10 @@ class Availability(unittest.TestCase):
             self.assertEqual(str(ani.in_words(e)), ani.NO_ANSWER)
         self.assertIsNone(ani.in_words(RuntimeError("plain")))
 
-    def test_increased_memory_asks_for_both_capabilities_at_once(self):
-        """Issue 140: one PATCH names both; a refusal (a free team) falls back to Increased Memory alone."""
+    def test_capabilities_asked_all_at_once_and_kept(self):
+        """Issue 140 and official 1.7.6: one PATCH names every capability; a refusal
+        (a free team: no Extended Virtual Addressing) retries one by one on top of
+        those taken, so nothing already given is taken off."""
         service = portal.Portal(Mock(), Mock())
         app = type("AppId", (), {"id": "APPID", "identifier": "com.example.app", "name": "App"})()
         ok, refused = Mock(ok=True, status=200), Mock(ok=False, status=403)
@@ -354,16 +356,34 @@ class Availability(unittest.TestCase):
                           for call in service.gs.http.patch.call_args_list]
         with patch.object(service, "_headers", return_value={}):
             service.gs.http.patch.side_effect = [ok]
-            service.add_increased_memory("TEAM", app)
+            self.assertEqual(service.add_capabilities("TEAM", app, portal.MEMORY), list(portal.MEMORY))
             self.assertEqual(bodies(), [["INCREASED_MEMORY_LIMIT", "EXTENDED_VIRTUAL_ADDRESSING"]])
             service.gs.http.patch.reset_mock()
             service.gs.http.patch.side_effect = [refused, ok]
-            service.add_increased_memory("TEAM", app)
+            self.assertEqual(service.add_capabilities("TEAM", app, portal.MEMORY), ["INCREASED_MEMORY_LIMIT"])
             self.assertEqual(bodies(), [["INCREASED_MEMORY_LIMIT", "EXTENDED_VIRTUAL_ADDRESSING"],
                                         ["INCREASED_MEMORY_LIMIT"]])
-            service.gs.http.patch.side_effect = [refused, refused]
-            with self.assertRaisesRegex(portal.PortalError, r"Apple refused Increased Memory Limit \(HTTP 403\)"):
-                service.add_increased_memory("TEAM", app)
+            service.gs.http.patch.reset_mock()
+            service.gs.http.patch.side_effect = [refused, ok, refused, ok]
+            taken = service.add_capabilities("TEAM", app, [*portal.MEMORY, "HEALTHKIT"])
+            self.assertEqual(taken, ["INCREASED_MEMORY_LIMIT", "HEALTHKIT"])
+            self.assertEqual(bodies()[-1], ["INCREASED_MEMORY_LIMIT", "HEALTHKIT"])
+            service.gs.http.patch.side_effect = [refused]
+            self.assertEqual(service.add_capabilities("TEAM", app, ["HEALTHKIT"]), [])
+
+    def test_capabilities_listed_by_entitlement(self):
+        service = portal.Portal(Mock(), Mock())
+        answer = service.gs.http.post.return_value
+        answer.status = 200
+        answer.read.return_value = json.dumps({"data": [
+            {"id": "HEALTHKIT", "attributes": {"entitlements": [
+                {"profileKey": "com.apple.developer.healthkit"}]}},
+            {"id": "APP_GROUPS", "attributes": {"entitlements": [
+                {"profileKey": "com.apple.security.application-groups"}]}}]}).encode()
+        with patch.object(service, "_headers", return_value={}):
+            self.assertEqual(service.capabilities("TEAM"),
+                             {"com.apple.developer.healthkit": "HEALTHKIT",
+                              "com.apple.security.application-groups": "APP_GROUPS"})
 
     def test_invalid_headers_are_not_saved(self):
         client = Mock()
@@ -380,7 +400,7 @@ class Availability(unittest.TestCase):
         answer.status = 403
         answer.read.return_value = b"<html>403 Forbidden</html>"
         with patch.object(service, "_headers", return_value={}):
-            with self.assertRaisesRegex(portal.PortalError, "team list") as error:
+            with self.assertRaisesRegex(portal.PortalError, "Try another Apple ID") as error:
                 service.teams()
         self.assertNotIn("html", str(error.exception))
         service.gs.http.post.assert_called_once()

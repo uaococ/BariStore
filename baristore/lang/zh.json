@@ -387,7 +387,6 @@
  "Apple issued a certificate but does not list it yet; try again in a minute": "Apple 已签发证书，但尚未列出；请一分钟后重试",
  "The key in the file does not belong to its certificate.": "文件中的密钥不属于它的证书。",
  "This Apple ID does not list that certificate: it belongs to another Apple ID, or it was revoked. Export it again where BariStore signs with it.": "此 Apple ID 没有列出该证书：它属于另一个 Apple ID，或已被吊销。请在 BariStore 用它签名的地方重新导出。",
- "Apple refused Increased Memory Limit (HTTP {0}): {1}": "Apple 拒绝了“提高内存限制”（HTTP {0}）：{1}",
  "Install LiveContainer first: its copies share its apps.": "请先安装 LiveContainer：它的副本共享它的 App。",
  "Not enough App IDs": "App ID 不足",
  "Not enough App IDs: this app needs {0}, {1} of {2} are left.": "App ID 不足：此 App 需要 {0} 个，剩余 {1}/{2}。",
@@ -706,7 +705,6 @@
  "Check free space.": "请检查可用空间。",
  "Saving": "正在保存",
  "Anisette provides device data for sign-in. Your Apple ID and password are not sent to the server.": "Anisette 提供登录所需的设备数据。你的 Apple ID 和密码不会发送到该服务器。",
- "Apple denied access to the team list (HTTP 403).": "Apple 拒绝访问团队列表（HTTP 403）。",
  "Servers": "服务器",
  "Other servers": "其他服务器",
  "Raise memory limit": "提高内存上限",
@@ -785,7 +783,6 @@
  "Change Bundle ID": "修改 Bundle ID",
  "A Bundle ID looks like com.example.app: letters, digits, '-' and dots.": "Bundle ID 的格式类似 com.example.app：字母、数字、“-”和点。",
  "That Bundle ID is too long.": "这个 Bundle ID 太长了。",
- "This certificate's profile only allows Bundle IDs starting with {0}.": "这个证书的 profile 只允许以 {0} 开头的 Bundle ID。",
  "Empty: the app's own ID. Typed: a certificate installs it exactly as typed, the Apple ID with your team appended. Notifications may not arrive under a changed ID.": "不填：使用 App 自己的 ID。填了：证书按输入的原样安装，Apple ID 会在后面加上你的团队。改了 ID 后通知可能收不到。",
  "Pairing and loopback": "配对和回环",
  "Pairing record": "配对凭证",
@@ -1028,5 +1025,7 @@
  "its signature was no longer valid": "它的签名已失效",
  "Remove the profile for {0}?": "移除 {0} 的描述文件？",
  "That profile is not for an Apple TV.": "该描述文件不是用于 Apple TV 的。",
- "The profile is for another team.": "该描述文件属于另一个团队。"
+ "The profile is for another team.": "该描述文件属于另一个团队。",
+ "Apple refused this account. Try another Apple ID.": "苹果拒绝这个账号，换个 Apple ID 试试。",
+ "This certificate only signs Bundle IDs that start with {0}.": "此证书只能签以 {0} 开头的 Bundle ID。"
 }

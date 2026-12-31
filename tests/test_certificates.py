@@ -231,6 +231,9 @@ class Enterprise(unittest.TestCase):
                                             ("com.example.one", {"Payload/A.app": "com.example.one"}),
                                             lambda s: None, lambda s, p: None)
         self.assertEqual(again.main_id, "com.example.one")
+        typed = certificates.prepare_and_sign(ent, src, install.Options(custom_bundle_id="org.other.a"), None,
+                                              lambda s: None, lambda s, p: None)
+        self.assertEqual(typed.main_id, "org.other.a")
 
     def test_the_profile_kind(self):
         """Enterprise, Ad Hoc, Development or App Store, from the profile itself."""
@@ -255,6 +258,18 @@ class Enterprise(unittest.TestCase):
                                                install.Options(custom_bundle_id="com.example.a"), None,
                                                lambda s: None, lambda s, p: None)
         self.assertEqual(prepared.main_id, "com.example.a")
+        # A typed Bundle ID outside the prefix is refused before signing
+        # (official 1.7.6), with the prefix said; an app already installed
+        # keeps its identifier and is not stopped by the check.
+        with self.assertRaisesRegex(certificates.CertificateError, "start with com.example."):
+            certificates.prepare_and_sign(ent, app_ipa("com.a", "A"),
+                                          install.Options(custom_bundle_id="org.other.a"), None,
+                                          lambda s: None, lambda s, p: None)
+        again = certificates.prepare_and_sign(ent, app_ipa("com.a", "A"),
+                                              install.Options(custom_bundle_id="org.other.a"),
+                                              ("com.example.a", {"Payload/A.app": "com.example.a"}),
+                                              lambda s: None, lambda s, p: None)
+        self.assertEqual(again.main_id, "com.example.a")
 
     def test_one_app_id_profile_installs_side_by_side(self):
         device = {}                      # identifier -> name: iOS keeps one app per identifier
@@ -380,7 +395,7 @@ class Certificates(unittest.TestCase):
                          "com.example.mine")
         with self.assertRaises(certificates.CertificateError) as e:
             self.sign(ent, install.Options(custom_bundle_id="org.example.mine"))
-        self.assertIn("only allows Bundle IDs starting with com.example.", str(e.exception))
+        self.assertIn("only signs Bundle IDs that start with com.example.", str(e.exception))
         # A profile for one App ID: the typed identifier, its application-identifier.
         certificates.forget()
         ent = certificates.save(self.p12, "secret", profile(self.cert, Entitlements={

@@ -525,6 +525,14 @@ class Sources(unittest.TestCase):
         home = src[src.index("VIEWS.home_source"):src.index("/** Search's status filter")]
         self.assertIn("batched(list, p, (a) => lockup(a))", src)   # homeResults, filtered in place
         self.assertIn("searchbox pill", home)
+        # Every search box: the keyboard's Search key hides the keyboard
+        # (official 1.7.6), filtering as typed unchanged.
+        root = os.path.join(os.path.dirname(__file__), "..", "baristore", "page")
+        boxes = 0
+        for name in ("store.js", "mine.js", "sources.js"):
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                boxes += f.read().count('enterkeyhint="search" onkeydown="if(event.key===\'Enter\')this.blur()"')
+        self.assertEqual(boxes, 4)
         self.assertNotIn("isInstalled", home)          # installed apps stay in the list, checked
         options = src[src.index("function installOptionsHtml"):src.index("/** Change Bundle ID")]
         self.assertIn('toggleRow("opt:main_profile"', options)
@@ -685,8 +693,9 @@ class FakePortal:
     each one's profile, with Increased Memory Limit once asked for."""
 
     def __init__(self, cert):
-        self.cert, self.added, self.profiles, self.memory, self.groups = cert, [], [], set(), {}
-        self.assigned = []
+        self.cert, self.added, self.profiles, self.groups = cert, [], [], {}
+        self.assigned, self.asked, self.taken, self.refuse = [], [], {}, set()
+        self.capability_queries = 0
 
     def group_ids(self, team, groups):
         return {g: "grp-" + g for g in groups}
@@ -701,15 +710,35 @@ class FakePortal:
         self.added.append(identifier)
         return portal.AppId("id-" + identifier, identifier, name, {}, int(time.time()) + 7 * 86400)
 
-    def add_increased_memory(self, team, app):
-        self.memory.add(app.identifier)
+    def capabilities(self, team):
+        self.capability_queries += 1
+        return {"com.apple.developer.healthkit": "HEALTHKIT",
+                "com.apple.developer.homekit": "HOMEKIT",
+                "com.apple.developer.associated-domains": "ASSOCIATED_DOMAINS",
+                "com.apple.security.application-groups": "APP_GROUPS",
+                install.INCREASED_MEMORY: "INCREASED_MEMORY_LIMIT",
+                install.EXTENDED_ADDRESSING: "EXTENDED_VIRTUAL_ADDRESSING"}
+
+    def add_capabilities(self, team, app, names):
+        # Naming a few replaces the App ID's set, as Apple's PATCH can (issue 140).
+        self.asked.append((app.identifier, list(names)))
+        taken = [n for n in names if n not in self.refuse]
+        self.taken[app.identifier] = set(taken)
+        return taken
 
     def profile(self, team, app):
         self.profiles.append(app.identifier)
         ents = {"application-identifier": "%s.%s" % (team, app.identifier), "keychain-access-groups": [team + ".*"],
                 "get-task-allow": True, "com.apple.developer.team-identifier": team}
-        if app.identifier in self.memory:
+        taken = self.taken.get(app.identifier, set())
+        if "INCREASED_MEMORY_LIMIT" in taken:
             ents[install.INCREASED_MEMORY] = True
+        if "HEALTHKIT" in taken:
+            ents["com.apple.developer.healthkit"] = True
+        if "HOMEKIT" in taken:
+            ents["com.apple.developer.homekit"] = True
+        if "ASSOCIATED_DOMAINS" in taken:
+            ents["com.apple.developer.associated-domains"] = "*"
         if app.identifier in self.groups:
             ents[bundle.APP_GROUPS] = list(self.groups[app.identifier])
         d = {"AppIDName": app.name, "Entitlements": ents, "DeveloperCertificates": [self.cert],
@@ -787,6 +816,88 @@ class MainProfile(unittest.TestCase):
                     ents = plistlib.loads(helpers.blob_at(z.read(d + "/" + exe), 5)[8:])
                     self.assertEqual(ents.get(bundle.APP_GROUPS), wanted, d)
                     self.assertEqual(plistlib.loads(z.read(d + "/Info.plist")).get("ALTAppGroups"), wanted, d)
+
+    def health_ipa(self, signed=True):
+        ident = helpers.identity()[0]
+        info = lambda id_, exe, extra=None: plistlib.dumps(
+            {"CFBundleIdentifier": id_, "CFBundleExecutable": exe, "CFBundleShortVersionString": "1.0",
+             **(extra or {})})
+        main_code = codesign.sign_macho(helpers.macho(0x8000), codesign.Target("x", {
+            bundle.APP_GROUPS: ["group.com.a"],
+            "com.apple.developer.healthkit": True,
+            "com.apple.developer.associated-domains": ["applinks:example.com"]}), ident) if signed else helpers.macho(0x8000)
+        extra = None if signed else {"NSHealthShareUsageDescription": "health"}
+        d = helpers.scratch("health")
+        self.addCleanup(helpers.rmtree, d)
+        self.ipa = os.path.join(d, "a.ipa")
+        helpers.make_ipa(self.ipa, [(self.MAIN + "/Info.plist", info("com.a", "A", extra), 0o644),
+                                    (self.MAIN + "/A", main_code, 0o755),
+                                    (self.WIDGET + "/Info.plist", info("com.a.widget", "W"), 0o644),
+                                    (self.WIDGET + "/W", helpers.macho(0x8000), 0o755)])
+
+    def test_an_app_keeps_the_capabilities_it_came_with(self):
+        """Official 1.7.6 (issue 175), on our logic: the chosen account's team is
+        asked once, memory and what the app came with go in one request per App
+        ID, App Groups by their own way, and the signed package carries group,
+        HealthKit and the app's own associated domains. An unsigned app says it
+        in its Info.plist instead."""
+        for signed in (True, False):
+            self.portal = FakePortal(self.cert.der)
+            self.health_ipa(signed)
+            prepared = self.sign(install.Options(increased_memory=True))
+            main = "com.a." + self.TEAM
+            self.assertEqual(self.portal.capability_queries, 1)
+            asked = dict(self.portal.asked)
+            self.assertEqual(asked[main], [*portal.MEMORY, "ASSOCIATED_DOMAINS", "HEALTHKIT"] if signed
+                             else [*portal.MEMORY, "HEALTHKIT"])
+            self.assertNotIn(main + ".widget", asked)   # the extension came with none of its own
+            with zipfile.ZipFile(prepared.path) as z:
+                ents = plistlib.loads(helpers.blob_at(z.read(self.MAIN + "/A"), 5)[8:])
+                wents = plistlib.loads(helpers.blob_at(z.read(self.WIDGET + "/W"), 5)[8:])
+            self.assertEqual(ents.get(bundle.APP_GROUPS),
+                             ["group.com.a." + self.TEAM] if signed else None)
+            self.assertIs(ents.get("com.apple.developer.healthkit"), True)
+            self.assertIs(ents.get(install.INCREASED_MEMORY), True)
+            if signed:
+                self.assertEqual(ents.get("com.apple.developer.associated-domains"), ["applinks:example.com"])
+                self.assertNotIn("com.apple.developer.healthkit", wents)
+                self.assertEqual(wents.get(bundle.APP_GROUPS), ["group.com.a." + self.TEAM])
+
+    def test_a_refused_capability_does_not_stop_the_install(self):
+        self.portal = FakePortal(self.cert.der)
+        self.portal.refuse = {"HEALTHKIT", "EXTENDED_VIRTUAL_ADDRESSING"}
+        self.health_ipa()
+        prepared = self.sign(install.Options(increased_memory=True))
+        self.assertTrue(prepared.increased_memory)
+        with zipfile.ZipFile(prepared.path) as z:
+            ents = plistlib.loads(helpers.blob_at(z.read(self.MAIN + "/A"), 5)[8:])
+        self.assertNotIn("com.apple.developer.healthkit", ents)
+        self.assertEqual(ents.get(bundle.APP_GROUPS), ["group.com.a." + self.TEAM])
+
+    def test_an_ordinary_app_asks_apple_nothing(self):
+        prepared = self.sign(install.Options())
+        self.assertEqual((self.portal.capability_queries, self.portal.asked), (0, []))
+        self.assertTrue(prepared.main_id)
+
+    def test_refresh_restores_memory_without_stripping_capabilities_or_groups(self):
+        """The quick refresh names memory with every capability the profile
+        already carries in one request, and the groups with all of theirs:
+        neither restoration takes the other off."""
+        main = "com.a." + self.TEAM
+        group = "group.com.a." + self.TEAM
+        e = install.Installed(bundle_id=main, team=self.TEAM, cert_serial=self.cert.serial,
+                              increased_memory=True, ids={self.MAIN: main},
+                              profile_groups={main: [group]})
+        self.portal.taken[main] = {"HEALTHKIT"}          # memory lost, HealthKit kept
+        sh = install.Shared(self.cert, [portal.AppId("id", main, "A", {}, 1)], [main])
+        cert, plans, profiles = install.fetch_profiles(self.portal, self.TEAM, [e], sh, lambda s: None)
+        self.assertIsNotNone(profiles["id"][0], profiles["id"][1])
+        self.assertEqual(self.portal.asked, [(main, [*portal.MEMORY, "HEALTHKIT"])])
+        self.assertEqual(self.portal.groups.get(main), [group])
+        p = bundle.profile_plist(profiles["id"][0][0])
+        self.assertIs(p["Entitlements"].get(install.INCREASED_MEMORY), True)
+        self.assertIs(p["Entitlements"].get("com.apple.developer.healthkit"), True)
+        self.assertEqual(p["Entitlements"].get(bundle.APP_GROUPS), [group])
 
     def test_livecontainer_signed_with_its_scheme_and_group(self):
         # The finished IPA (ucoooa, 2026-12-28): the first scheme stays
@@ -971,7 +1082,7 @@ class MainProfile(unittest.TestCase):
             self.assertEqual(refresh()[0], "ok")
             self.assertEqual(self.portal.added, [main])
             self.assertEqual(self.portal.groups, {main: [group]})
-            self.assertIn(main, self.portal.memory)
+            self.assertIn("INCREASED_MEMORY_LIMIT", self.portal.taken[main])
             self.assertEqual(refresh()[0], "ok")
             self.assertEqual(self.portal.added, [main])
             sh.app_ids.clear()

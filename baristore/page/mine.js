@@ -180,7 +180,7 @@ VIEWS.home_apps = (p) => {
   const refresh = (S.installed || []).some((i) => !i.signer && !i.options.keep_signature)
     ? `<button class="refreshall" ${refreshingAll ? "disabled" : ""} onclick="refreshAll(this)">${t(refreshingAll ? "Refreshing…" : "Refresh all")}</button>` : "";
   return `<div class="large"><h1>${t("Apps")}</h1>${refresh}</div>
-    <label class="searchbox pill">${ic("search")}<input id="mineq" type="text" inputmode="email" enterkeyhint="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+    <label class="searchbox pill">${ic("search")}<input id="mineq" type="text" inputmode="email" enterkeyhint="search" onkeydown="if(event.key==='Enter')this.blur()" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
       placeholder="${t("Search apps")}" value="${esc(p.q || "")}" oninput="this.parentElement.querySelector('.clearq').hidden = !this.value; searchedMine(this.value)"><button type="button" class="clearq" aria-label="${t("Clear")}" ${p.q ? "" : "hidden"} onclick="const i=this.parentElement.querySelector('input');i.value='';i.dispatchEvent(new Event('input'));i.focus()">${ic("x")}</button></label>
     <div id="mineresults">${mineResults(p)}</div>`;
 };

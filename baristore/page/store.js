@@ -81,7 +81,7 @@ VIEWS.home_source = (p) => {
   const apps = catalogApps();
   const head = `<div class="large"><h1>${t("Source")}</h1>
     <button class="circ addplus" onclick="addIpaMenu(this)" aria-label="${t("Add IPA")}">${ic("plus")}</button></div>
-    <label class="searchbox pill">${ic("search")}<input id="homeq" type="text" inputmode="email" enterkeyhint="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+    <label class="searchbox pill">${ic("search")}<input id="homeq" type="text" inputmode="email" enterkeyhint="search" onkeydown="if(event.key==='Enter')this.blur()" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
       placeholder="${t("Search apps")}" value="${esc(p.q || "")}" oninput="this.parentElement.querySelector('.clearq').hidden = !this.value; searchedHome(this.value)"><button type="button" class="clearq" aria-label="${t("Clear")}" ${p.q ? "" : "hidden"} onclick="const i=this.parentElement.querySelector('input');i.value='';i.dispatchEvent(new Event('input'));i.focus()">${ic("x")}</button></label>`;
   if (!apps.length) {
     const failed = catalogFailures || offlineNow() || C.sources.some((x) => !x.off && x.error);
