@@ -3271,38 +3271,31 @@ class PageScripts(unittest.TestCase):
         self.assertIn(".picknote { flex: none; color: var(--muted); font-size: 13px; }", css,
                       "the grey note a size smaller than the row name, as .small is")
 
-    def test_apps_search_box_and_refresh_all_at_the_title(self):
-        # ucoooa, 2026-12-27: Apps gets Source's pill search box under its
-        # title, filtering the installed apps as typed, and Refresh all
-        # moves from the first Apple ID card's head to the title's right.
+    def test_apps_no_search_box_and_refresh_all_at_the_title(self):
+        # ucoooa, 2027-01-01: the Apps search box added 2026-12-27 is of
+        # no use and goes whole -- box, filtering and its empty words --
+        # every installed app shows; Refresh all stays at the title's
+        # right. Source's and a source's own search boxes stay.
         root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "baristore", "page")
         with open(os.path.join(root, "mine.js"), encoding="utf-8") as f:
             mine = f.read()
         with open(os.path.join(root, "store.js"), encoding="utf-8") as f:
             store_js = f.read()
+        with open(os.path.join(root, "sources.js"), encoding="utf-8") as f:
+            sources_js = f.read()
         self.assertIn('<div class="large"><h1>${t("Apps")}</h1>${refresh}</div>', mine)
-        self.assertIn('<label class="searchbox pill">${ic("search")}<input id="mineq"', mine)
-        self.assertIn('placeholder="${t("Search apps")}"', mine)
-        self.assertIn('oninput="this.parentElement.querySelector(\'.clearq\').hidden = !this.value; searchedMine(this.value)"', mine)
+        self.assertNotIn("mineq", mine)
+        self.assertNotIn("searchedMine", mine)
+        self.assertNotIn("mineMatches", mine)
+        self.assertNotIn('t("Search apps")', mine)
+        self.assertNotIn('t("No apps match.")', mine)
+        self.assertIn("const shown = (S.installed || []).slice().sort(byName);", mine,
+                      "the whole installed list, unfiltered")
         self.assertIn('<div id="mineresults">${mineResults(p)}</div>', mine)
-        self.assertIn('morph($("#mineresults"), mineResults(p))', mine)
-        self.assertIn('morph($("#mineresults"), mineResults(p))', store_js)   # the next batch, while typing
-        self.assertIn('t("No apps match.")', mine)
+        self.assertIn('morph($("#mineresults"), mineResults(p))', store_js)   # the next batch
+        self.assertIn('placeholder="${t("Search apps")}"', store_js)
+        self.assertIn('placeholder="${t("Search apps")}"', sources_js)
         self.assertNotIn("appshead", mine)
-        node = shutil.which("node")
-        if not node:
-            self.skipTest("no node")
-        fn = mine.split("function mineMatches(i, q) {", 1)[1].split("\n}\n", 1)[0]
-        script = "function mineMatches(i, q) {" + fn + "\n}\n" + """
-const app = {name: "LiveContainer", bundle_id: "com.kdt.livecontainer.TEAM", original_id: "com.kdt.livecontainer"};
-const cases = [["", true], ["live", true], ["LIVE", true], ["container.team", true],
-               ["com.kdt.livecontainer", true], ["ruby", false], ["  live  ", true]];
-for (const [q, want] of cases) {
-  if (mineMatches(app, q) !== want) { console.error(q, want); process.exit(1); }
-}
-"""
-        out = subprocess.run([node, "-e", script], capture_output=True, text=True)
-        self.assertEqual(out.returncode, 0, out.stderr)
 
     def test_every_field_one_keyboard_and_reveal_after_keyboard(self):
         # Every typed field asks for the one email keyboard (ucoooa,

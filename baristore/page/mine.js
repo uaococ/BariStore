@@ -90,25 +90,12 @@ async function refreshAll(button) {
   if (!r.ok) toast(r.message, true);
   render();
 }
-/** Apps' search (ucoooa, 2026-12-27): Source's pill search box under the title, filtering the
- *  installed apps as it is typed, by name or identifier; the shelves and their order stay,
- *  a shelf with no match is not shown, and module folders and the device matches wait until
- *  the search is cleared. Refresh all sits at the title's right (ucoooa, 2026-12-27) and
- *  refreshes the Apple ID shelves alone, in their shown order (app.refresh_all); a
+/** No search box over Apps (ucoooa, 2027-01-01: the one added 2026-12-27 was of no use):
+ *  every installed app shows. Refresh all sits at the title's right (ucoooa, 2026-12-27)
+ *  and refreshes the Apple ID shelves alone, in their shown order (app.refresh_all); a
  *  certificate app's own pill still refreshes it. */
-function mineMatches(i, q) {
-  q = (q || "").trim().toLowerCase();
-  return !q || [i.name, i.bundle_id, i.original_id].some((x) => (x || "").toLowerCase().includes(q));
-}
-function searchedMine(q) {
-  const p = cur();
-  p.q = q; p.shown = BATCH;
-  morph($("#mineresults"), mineResults(p));
-}
 function mineResults(p) {
-  const list = (S.installed || []).slice().sort(byName);
-  const q = (p.q || "").trim();
-  const shown = q ? list.filter((i) => mineMatches(i, q)) : list;
+  const shown = (S.installed || []).slice().sort(byName);
   // Two shelves (owner, 2026-12-24): the Apple ID's apps above, a
   // certificate's below (the record's signer: an certificate serial,
   // else the Apple ID, as the detail pill tells them apart), each by name
@@ -157,20 +144,18 @@ function mineResults(p) {
   }
   const goneCert = cert.filter((i) => !(S.setup.certificates || []).some((c) => c.serial === i.signer));
   if (goneCert.length) certCards.push({ title: `<span class="ell">${t("Certificate")}</span>`, apps: goneCert });
-  const other = q ? [] : S.other_apps || [];
+  const other = S.other_apps || [];
   const row = (i) => `<div class="li tap cell" data-id="${esc(i.bundle_id)}">${mineRow(i, true)}</div>`;
   const shelf = (title, apps) => apps.length
     ? `<div class="sechead">${title}</div>
        <div class="card apps mine grid">${batched(apps, p, row)}</div>` : "";
-  const folders = q ? "" : moduleFolders();
+  const folders = moduleFolders();
   // No LiveContainer row of its own (owner, 2026-12-24): tapping its app
   // row in the Apple ID shelf opens its page; the long press keeps the menu.
-  if (q && !shown.length)
-    return `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps match.")}</div></div>`;
   return `${cards.map((c) => shelf(c.title, c.apps)).join("")}
     ${certCards.map((c) => shelf(c.title, c.apps)).join("")}${shelf(`<span class="ell">${t("Its own signature")}</span>`, signed)}
     ${folders ? `<div class="card apps mine" style="margin-top:12px">${folders}</div>` : ""}
-    ${!list.length && !folders && !other.length ? `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps installed yet")}</div></div>` : ""}
+    ${!shown.length && !folders && !other.length ? `<div class="card apps mine" style="margin-top:12px"><div class="empty">${t("No apps installed yet")}</div></div>` : ""}
     ${other.length ? otherApps(other, p.otherOpen) : ""}`;
 }
 VIEWS.home_apps = (p) => {
@@ -178,8 +163,6 @@ VIEWS.home_apps = (p) => {
   const refresh = (S.installed || []).some((i) => !i.signer && !i.options.keep_signature)
     ? `<button class="refreshall${refreshingAll ? " spinning" : ""}" ${refreshingAll ? "disabled" : ""} aria-label="${t(refreshingAll ? "Refreshing…" : "Refresh all")}" onclick="refreshAll(this)">${ic("cycle")}</button>` : "";
   return `<div class="large"><h1>${t("Apps")}</h1>${refresh}</div>
-    <label class="searchbox pill">${ic("search")}<input id="mineq" type="text" inputmode="email" enterkeyhint="search" onkeydown="if(event.key==='Enter')this.blur()" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
-      placeholder="${t("Search apps")}" value="${esc(p.q || "")}" oninput="this.parentElement.querySelector('.clearq').hidden = !this.value; searchedMine(this.value)"><button type="button" class="clearq" aria-label="${t("Clear")}" ${p.q ? "" : "hidden"} onclick="const i=this.parentElement.querySelector('input');i.value='';i.dispatchEvent(new Event('input'));i.focus()">${ic("x")}</button></label>
     <div id="mineresults">${mineResults(p)}</div>`;
 };
 /** A home pulled down at its top (owner, 2026-12-23): Apps checks for updates (the sources read
