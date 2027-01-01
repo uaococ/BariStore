@@ -536,6 +536,29 @@ class AnisetteFallback(unittest.TestCase):
                 ask()
             self.assertEqual(str(e.exception), anisette.ALONE_NO_ANSWER % self.down)
 
+    def test_the_client_fingerprint_and_a_saved_identity_s_serial(self):
+        """Since 2027-01-01 Apple refuses BariStore's own name and the all-zero serial with -20970; the sign-in
+        names isideload (iloader 2.4.9) and a new identity is made with its serial. A saved identity still
+        carrying the old serial moves to the new one on load, each account's own; one made without a serial
+        (before 1.7.5.1) stays without."""
+        self.assertEqual(gsa.APP, {"X-Apple-I-Client-Bundle-Id": "me.nabdev.isideload",
+                                   "X-Apple-Client-App-Name": "isideload"})
+        self.assertEqual(anisette.SERIAL, "C02000010000")
+        for ident in ("a" * 16, "b" * 16):
+            a = anisette.Anisette.for_claim(self.ok_url, {"client_info": MAC, "user_agent": "akd/1.0"},
+                                            anisette.CURRENT_MAC, ident)
+            a.adi_pb, a.serial = b"provisioned", anisette.LEGACY_SERIAL
+            a._save()
+            again = anisette.Anisette(self.ok_url, a.info, ident)
+            self.assertEqual((again.serial, again.adi_pb), (anisette.SERIAL, b"provisioned"))
+            again._save()
+            self.assertEqual(anisette.Anisette(self.ok_url, a.info, ident).serial, anisette.SERIAL)
+        a = anisette.Anisette.for_claim(self.ok_url, {"client_info": MAC, "user_agent": "akd/1.0"},
+                                        anisette.CURRENT_MAC, "c" * 16)
+        a.adi_pb, a.serial = b"provisioned", ""
+        a._save()
+        self.assertEqual(anisette.Anisette(self.ok_url, a.info, "c" * 16).serial, "")
+
     def test_manual_asks_only_its_server(self):
         self.assertEqual(anisette.fallbacks(self.down), [self.refusing_url, self.ok_url, self.other_url])
         state.save_settings({"anisette": self.other_url})

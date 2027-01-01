@@ -325,11 +325,13 @@ def advertised_for(client, server, claim, ident):
     raise Unusable(words(first is not None and not isinstance(first, Unanswered))) from first
 
 
-# The serial number a new identity is made with, as iLoader and SideStore's users send it; no real Mac's (the fourth
-# character of one is a letter). Apple refuses most identities made without one (gsa.MISMATCH). Measured by the
-# official author on 2026-12-29 on three servers: 18 of 18 taken with it, 0 of 15 without it or with it at the
-# sign-in only (official 1.7.5).
-SERIAL = "C02000000000"
+# The serial number a new identity is made with, as iLoader sends it; no real Mac's (the fourth character of one is a
+# letter). Apple refuses most identities made without one (gsa.MISMATCH). Measured by the official author on
+# 2026-12-29 on three servers: 18 of 18 taken with the all-zero one, 0 of 15 without it or with it at the sign-in only
+# (official 1.7.5). Since 2027-01-01 Apple refuses the all-zero one too; iLoader 2.4.9 moved to this one, and a saved
+# identity still carrying the old one is moved to it on load, so an upgrade does not keep sending the refused value.
+SERIAL = "C02000010000"
+LEGACY_SERIAL = "C02000000000"
 
 
 def serial_pairs(serial):
@@ -368,6 +370,8 @@ class Anisette:
             if len(d["keychain_identifier"]) == 16 and d["adi_pb"]:
                 self.keychain_id, self.adi_pb = bytes(d["keychain_identifier"]), bytes(d["adi_pb"])
                 self.serial = str(d.get("serial") or "")
+                if self.serial == LEGACY_SERIAL:
+                    self.serial = SERIAL
             if d.get("via") and d["via"] in fallbacks(server):
                 self.via = d["via"]
         except (OSError, ValueError, KeyError, TypeError):
