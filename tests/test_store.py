@@ -3254,11 +3254,14 @@ class PageScripts(unittest.TestCase):
                       "the group title grey and bold, the card's names black (ucoooa, 2027-01-01)")
         self.assertIn("font-weight: 400; color: var(--text); text-align: start; }", css,
                       "a grouped row's name stays black")
-        self.assertIn(".pickcard { background: var(--bg); border-radius: 16px; overflow: hidden; }", css)
+        self.assertIn(".pickcard { background: var(--card); border-radius: 16px; overflow: hidden; }", css,
+                      "the choice cards white, as a page's cards are (ucoooa, 2027-01-02)")
         self.assertIn("min-height: 42px;", css)
-        self.assertIn(".alert.wide:has(.pickgroups) { width: min(300px, 100%); }", css,
-                      "the grouped question drawn smaller, less empty at its right (ucoooa, 2027-01-01)")
-        self.assertIn(".alert.wide:has(.pickgroups) .tx { padding: 16px 14px 14px; }", css)
+        self.assertIn(".alert.wide:has(.pickgroups) { width: min(300px, 100%); background: var(--bg); }", css,
+                      "the grouped question grey behind its white cards, drawn smaller, "
+                      "less empty at its right (ucoooa, 2027-01-01 and 2027-01-02)")
+        self.assertIn(".alert.wide:has(.pickgroups) .tx { padding: 20px 18px 18px; }", css,
+                      "roomier around the choices, the width unchanged (ucoooa, 2027-01-02)")
         with open(os.path.join(root, "dialogs.js"), encoding="utf-8") as f:
             dialogs = f.read()
         self.assertIn("const grouped = html.includes('class=\"pickgroups\"');", dialogs)

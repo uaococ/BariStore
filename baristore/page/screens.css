@@ -238,13 +238,15 @@ body.typing #tabs { visibility: hidden; }
 /* The install question's groups (ucoooa, 2027-01-01): bold grey title, a
    light rounded card, one line a row about 42 px tall, a hairline between
    rows and none after the last. The whole question is drawn smaller than
-   other wide alerts — narrower, tighter padding and gaps, no Cancel row
-   under it — its words the same size (ucoooa, 2027-01-01). */
-.alert.wide:has(.pickgroups) { width: min(300px, 100%); }
-.alert.wide:has(.pickgroups) .tx { padding: 16px 14px 14px; }
+   other wide alerts — narrower, no Cancel row under it — its words the
+   same size (ucoooa, 2027-01-01). As a page is drawn (ucoooa,
+   2027-01-02): the question itself grey, its choice cards white, and
+   roomier padding around them, the width unchanged. */
+.alert.wide:has(.pickgroups) { width: min(300px, 100%); background: var(--bg); }
+.alert.wide:has(.pickgroups) .tx { padding: 20px 18px 18px; }
 .pickgroups { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; text-align: start; }
 .picklab { font-size: 17px; font-weight: 700; color: var(--muted); margin: 0 2px 6px; }
-.pickcard { background: var(--bg); border-radius: 16px; overflow: hidden; }
+.pickcard { background: var(--card); border-radius: 16px; overflow: hidden; }
 .pickrow { position: relative; display: flex; align-items: center; gap: 8px; width: 100%;
   min-height: 42px; padding: 5px 14px; font-size: 16px; font-weight: 400; color: var(--text); text-align: start; }
 .pickrow > span:first-child { min-width: 0; }
