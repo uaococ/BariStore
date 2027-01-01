@@ -3630,6 +3630,12 @@ class PageScripts(unittest.TestCase):
         # (owner, 2026-12-24: at 4 px the titles and Refresh all sat on
         # the screen's edge; 32 lines them up with the rows, as .lab is).
         self.assertIn("margin: 16px 32px 8px; font-size: 15px; font-weight: 700; color: var(--muted); line-height: 20px; }", page["base.css"])
+        # The first shelf head's top margin matches Source's search box
+        # and Setting's first card under their titles (6 px; ucoooa,
+        # 2027-01-01), the 16 px between shelves unchanged.
+        self.assertIn("#mineresults > .sechead:first-child { margin-top: 6px; }", page["base.css"])
+        self.assertIn('.searchbox.pill { height: 44px; margin: 6px 16px 8px;', page["screens.css"])
+        self.assertIn('<div class="card ics" style="margin-top:6px">', page["setting.js"])
         self.assertIn("install.shelf(e) == \"certificate\"", app_py)
         # AltStore's refreshing pill: saturated fill in the days' colour,
         # white iOS activity wheel (owner, 2026-12-24).
