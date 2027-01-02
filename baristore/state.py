@@ -135,7 +135,7 @@ def read_text(name, default=""):
 DEFAULTS = {"theme": "system", "oled": True, "increased_memory": False,
             "remove_extensions": False, "file_access": False, "remove_watch": False, "install_main_profile": "",
             "anisette": "", "anisette_servers": [], "fallback_auto": True, "fallback_manual": False,
-            "jit_scripts": {}}
+            "jit_scripts": {}, "endpoint": ""}
 
 _settings_lock = threading.Lock()
 

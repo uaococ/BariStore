@@ -565,7 +565,7 @@ addEventListener("popstate", async (e) => {
  *  typed password are not). */
 const KEPT = { app: ["key", "v", "offer"], sources: ["q"], source: ["url"],
 addipa: ["url"], local: ["ipa"], certificates: [], certificate_add: [],
-  appids: ["account"], account: ["adding", "loginAsked"], pairing: [], install: [], appearance: [],
+  appids: ["account"], account: ["adding", "loginAsked"], pairing: [], endpoint: [], install: [], appearance: [],
   shortcuts: [], storage: [], certs: [], anisette: [], home: [], lcapps: [],
   lcapp: ["id"], scripts: [], modules: [], module: ["id"], modfolder: ["id"],
   moddevice: ["module", "id"], devices: [], repositories: [], catalogue: ["url"],
@@ -653,7 +653,7 @@ const TITLES = {
   modules: () => t("Modules"), module: () => t("Module settings"), repositories: () => t("Module repositories"),
   catalogue: p => p.url?t("Module repositories"):t("Community Modules"), modulesource: () => t("Module sources"),
   sources: () => t("Sources"), appids: () => t("App IDs"), local: () => t("Add IPA"), addipa: () => t("Download from a link"),
-  account: () => t("Apple ID"), pairing: () => t("Pairing and loopback"), install: () => t("Install options"), appearance: () => t("Appearance"),
+  account: () => t("Apple ID"), pairing: () => t("Pairing and loopback"), endpoint: () => t("Remote endpoint"), install: () => t("Install options"), appearance: () => t("Appearance"),
   shortcuts: () => t("Shortcuts"), storage: () => t("Storage"),
   lcapps: () => t("In LiveContainer"), scripts: () => t("JIT scripts"), certificates: () => t("Certificates"), certs: () => t("Apple certificates"), anisette: () => t("Anisette server"),
   certificate_add: () => t("Add a certificate"), devices: () => t("Other devices"),
@@ -861,6 +861,26 @@ const typable = (el) => !!el?.matches?.("input:not([type=checkbox]):not([type=ra
 function checkTyping() {
   const a = document.activeElement, typing = typable(a) && a.isConnected;
   document.body.classList.toggle("typing", typing);
+  fitView(typing);
+}
+/** BariStore's own view ends at the keyboard's top. On an iPhone where room stays under it with no field typed in
+ *  (official issue 185: a bar of a-Shell's keyboard that iOS still counts), the bridge takes it down to the screen's
+ *  bottom, and back to the keyboard's top while a field has the focus. */
+let fitTimer = 0, fitted = null;      // what the bridge was asked last: typing or not; null: nothing yet
+const roomBelow = () => Math.round((innerWidth < innerHeight ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height)) - innerHeight);
+function fitView(typing) {
+  if (!S?.bridge?.own || !/iPhone/.test(navigator.userAgent)) return;
+  if (S.bridge.pinned || fitted != null) { if (typing !== (fitted ?? false)) askFit(typing); return; }
+  clearTimeout(fitTimer);
+  // Not as a keyboard goes or the device turns: room that stays.
+  if (!typing && roomBelow() > 20) fitTimer = setTimeout(() => {
+    if (!document.hidden && !typable(document.activeElement) && roomBelow() > 20) askFit(false);
+  }, 1200);
+}
+function askFit(typing) {
+  const was = fitted;
+  fitted = typing;
+  act("fit", { typing }).then((r) => { if (!r.ok || !r.message) fitted = was; });
 }
 document.addEventListener("focusin", checkTyping);
 document.addEventListener("focusout", () => setTimeout(checkTyping, 0));
@@ -872,7 +892,7 @@ visualViewport?.addEventListener("resize", checkTyping);
  *  overflow, so the reveal always has somewhere to scroll to. */
 addEventListener("resize", () => requestAnimationFrame(() => {
   const a = document.activeElement;
-  if (!typable(a)) return;
+  if (!typable(a)) { fitView(false); return; }
   const r = a.getBoundingClientRect();
   if (r.top < 0 || r.bottom > innerHeight)
     a.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });

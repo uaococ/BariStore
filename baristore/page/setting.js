@@ -246,8 +246,40 @@ VIEWS.pairing = (p) => {
     ${st.devmode === false ? `<div class="notice">${t("Developer Mode is off: turn it on in {0} (the device restarts).", t("Settings › Privacy & Security › Developer Mode"))}</div>` : ""}
     <div class="card ics" style="margin-top:22px">
       ${st.paired ? `<button class="li tap act" onclick="exportPairing()">${sq("share")}<span class="grow t">${t("Export remote pairing file")}</span></button>` : ""}
-      <button class="li tap act" onclick="startPairing()">${sq("refresh")}<span class="grow t">${t(st.paired ? "Redo remote pairing" : "Pair remotely on this device")}</span></button></div>`);
+      <button class="li tap act" onclick="startPairing()">${sq("refresh")}<span class="grow t">${t(st.paired ? "Redo remote pairing" : "Pair remotely on this device")}</span></button></div>
+    <div class="card ics" style="margin-top:22px">${navRow("push({kind:'endpoint'})", sq("globe"), t("Remote endpoint"),
+      S.settings.endpoint ? `<bdi dir="ltr">${esc(S.settings.endpoint)}</bdi>` : t("Off"))}</div>`);
 };
+/** A reflector on another machine in place of the loopback VPN (official issue 179): kept once the device is
+ *  reached through it. Set, every device connection goes through it and never falls back to the loopback;
+ *  removed, the loopback is used again. */
+VIEWS.endpoint = (p) => {
+  const now = S.settings.endpoint, busy = p.busy ? "disabled" : "";
+  const error = p.error ? `<div class="notice bad">${esc(tr(p.error))}</div>` : "";
+  const about = foot(t("For a loopback that runs on another machine, such as a router or a server reached over a VPN. It has to hand back every TCP port to this device, not one alone. The device still needs Wi-Fi."));
+  if (now) return pageHtml(t("Remote endpoint"), `<div class="card ics"><div class="li">${sq("globe")}
+      <div class="grow ell"><bdi dir="ltr">${esc(now)}</bdi></div>
+      <button class="get iconbtn danger" aria-label="${t("Remove")}" ${busy} onclick="setEndpoint('')">${ic("trash")}</button></div></div>${about}${error}`);
+  return pageHtml(t("Remote endpoint"), `<div class="card"><input class="field" id="endpoint" autocapitalize="none" autocorrect="off" spellcheck="false"
+      inputmode="email" dir="ltr" placeholder="100.64.0.5:49152" aria-label="${t("Remote endpoint")}" ${busy} value="${esc(p.address || "")}"
+      oninput="cur().address = this.value" onkeydown="if(event.key==='Enter')setEndpoint(this.value)"></div>
+    ${foot(t("The port is optional: BariStore finds it."))}${about}${error}
+    <div class="btns"><button class="btn" ${busy} onclick="setEndpoint($('#endpoint').value)">${p.busy ? t("Checking…") : t("Connect")}</button></div>`);
+};
+async function setEndpoint(address) {
+  const p = cur();
+  if (p.busy) return;
+  letFocusGo();
+  p.busy = true;
+  p.error = "";
+  render();
+  const r = await act("endpoint", { address });
+  p.busy = false;
+  if (r.ok) p.address = "";
+  else p.error = r.message;
+  if (r.message && (r.ok || cur() !== p)) toast(r.message, !r.ok);
+  render();
+}
 function removePairing(kind) {
   ask({ title: kind === "classic" ? t("Remove the classic pairing?") : t("Remove the remote pairing?"),
     message: kind === "classic"
@@ -370,7 +402,7 @@ VIEWS.shortcuts = (p) => {
     : `<li class="plain"><div class="muted small">${t("Install an app first.")}</div></li>`;
   const picker = pick ? `<select class="pick" onchange="cur().app=this.value;render()" aria-label="${t("App")}">${opts(apps)}
     ${inLc.length ? `<optgroup label="${t("In LiveContainer")}">${opts(inLc)}</optgroup>` : ""}</select>${profile(pick.id)}` : "";
-  return pageHtml(t("Shortcuts"), `<div class="sclist">
+  return pageHtml(t("Shortcuts"), `<p class="foot" style="padding-top:0">${t("These are guides, not settings: nothing here turns on by itself. Make each one in the Shortcuts app.")}</p><div class="sclist">
     ${moduleShortcuts(card, runLong)}
         ${card("home", t("BariStore on the Home Screen"), esc(APP),
       `${vpn(t("Optional: then it needs no tap. Set VPN: Connect, your loopback VPN."))}${run("baristore", "Yes")}`,

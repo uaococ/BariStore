@@ -25,6 +25,7 @@ import json
 import os
 import plistlib
 import re
+import secrets
 import threading
 import time
 import uuid
@@ -325,13 +326,18 @@ def advertised_for(client, server, claim, ident):
     raise Unusable(words(first is not None and not isinstance(first, Unanswered))) from first
 
 
-# The serial number a new identity is made with, as iLoader sends it; no real Mac's (the fourth character of one is a
-# letter). Apple refuses most identities made without one (gsa.MISMATCH). Measured by the official author on
-# 2026-12-29 on three servers: 18 of 18 taken with the all-zero one, 0 of 15 without it or with it at the sign-in only
-# (official 1.7.5). Since 2027-01-01 Apple refuses the all-zero one too; iLoader 2.4.9 moved to this one, and a saved
-# identity still carrying the old one is moved to it on load, so an upgrade does not keep sending the refused value.
-SERIAL = "C02000010000"
-LEGACY_SERIAL = "C02000000000"
+# A Mac sends its serial number with its identity, and Apple refuses most identities made without one (gsa.MISMATCH).
+# Every sideloader sent the same one until Apple stopped taking it at a sign-in (by 2027-01-01, official issues 188 and
+# 190: -20970 for every account). So each identity has one of its own, made up in the form Macs have had since 2021,
+# and keeps it. Measured by the official author on 2027-01-01 on three servers: 12 of 12 identities made so were
+# taken. One made with a shared number is taken with another number, so nobody signs in again for it (renew_serial);
+# SHARED holds both shared numbers this fork's saved identities may carry: the all-zero one every sideloader sent,
+# and the one 1.7.6.8 moved to before this.
+SHARED = ("C02000000000", "C02000010000")
+
+
+def new_serial():
+    return "".join(secrets.choice("0123456789CDFGHJKLMNPQRTVWXY") for _ in range(10))
 
 
 def serial_pairs(serial):
@@ -348,11 +354,18 @@ class Headers:
                 ("X-Apple-I-MD-M", self.machine_id)] + serial_pairs(self.serial)
 
     def cpd(self):
-        """The cpd ("client provided data") dictionary GrandSlam requests carry."""
+        """The cpd ("client provided data") dictionary GrandSlam requests carry, with what Apple's own sign-in says of
+        the device there. Its routing info stays out: one that is not the identity's own is refused (-22405)."""
         d = {"bootstrap": "true", "icscrec": "true", "loc": "en_US", "pbe": "false", "prkgen": "true",
-             "svct": "iCloud"}
+             "svct": "iCloud", "X-Apple-I-Client-Time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+             "X-Apple-I-TimeZone": "UTC", "X-Apple-Locale": "en_US",
+             "X-Apple-I-MD-LU": local_user(uuid.UUID(self.device_id).bytes)}
         d.update(dict(self.pairs()))
         return d
+
+
+def local_user(keychain_id):
+    return hashlib.sha256(keychain_id).hexdigest()
 
 
 class Anisette:
@@ -363,15 +376,13 @@ class Anisette:
         self.info = info
         self.keychain_id = os.urandom(16)
         self.adi_pb = None
-        self.serial = SERIAL      # what it was made with, and signs in with: "" for one from before 1.7.5.1
+        self.serial = new_serial()      # "": an identity from before 1.7.5.1, which Apple takes without one
         try:
             with open(self.state_path(), "rb") as f:
                 d = plistlib.load(f)
             if len(d["keychain_identifier"]) == 16 and d["adi_pb"]:
                 self.keychain_id, self.adi_pb = bytes(d["keychain_identifier"]), bytes(d["adi_pb"])
                 self.serial = str(d.get("serial") or "")
-                if self.serial == LEGACY_SERIAL:
-                    self.serial = SERIAL
             if d.get("via") and d["via"] in fallbacks(server):
                 self.via = d["via"]
         except (OSError, ValueError, KeyError, TypeError):
@@ -394,11 +405,19 @@ class Anisette:
         return str(uuid.UUID(bytes=self.keychain_id))
 
     def local_user(self):
-        return hashlib.sha256(self.keychain_id).hexdigest()
+        return local_user(self.keychain_id)
 
-    def forget(self, serial=SERIAL):
-        """The next one is made with `serial`."""
-        self.keychain_id, self.adi_pb, self.serial = os.urandom(16), None, serial
+    def renew_serial(self):
+        """Gives an identity made with a shared number a number of its own: whether it had one. Each account's
+        identity is its own file (state_path), so each is renewed on its own."""
+        if self.serial not in SHARED:
+            return False
+        self.serial = new_serial()
+        self._save()
+        return True
+
+    def forget(self):
+        self.keychain_id, self.adi_pb, self.serial = os.urandom(16), None, new_serial()
         try:
             os.remove(self.state_path())
         except OSError:

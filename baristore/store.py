@@ -856,6 +856,18 @@ def whole_zip(path):
     return found[1] < size if found[0] == "zip64" else found[1] + found[2] <= size
 
 
+def _web_page(path):
+    """What to say of a download that is a web page: a file host answers its limits and its questions with one, HTTP
+    200 (official issue 177). None for anything else."""
+    with open(path, "rb") as f:
+        head = f.read(65536).lstrip(b"\xef\xbb\xbf \t\r\n")
+    if not re.match(rb"<(!doctype html|html|head|!--)", head, re.I):
+        return None
+    if b"Google Drive - Quota exceeded" in head:
+        return "Google Drive's download limit for this file is reached. Try again in a day."
+    return "The download is a web page, not an IPA. Tell the source's owner."
+
+
 def download(v, progress):
     """Downloads `v` into ~/.baristore/ipas/, reusing a complete earlier
     copy; streamed to disk a mebibyte at a time, never whole in memory.
@@ -899,6 +911,10 @@ def download(v, progress):
         if length is not None and done != length:
             log("store: %s: %d of %d bytes" % (v["url"], done, length))
             raise RuntimeError("The download broke off (%d of %d MB)." % (done // 1000000, length // 1000000))
+        page = _web_page(partial)
+        if page:
+            log("store: %s: a web page of %d bytes, not an IPA" % (v["url"], done))
+            raise RuntimeError(page)
         if v["sha256"] and h.hexdigest() != v["sha256"].lower():
             raise RuntimeError("The download does not match its published SHA-256.")
         if not whole_zip(partial):

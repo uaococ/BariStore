@@ -64,7 +64,7 @@ class Apple:
     def __init__(self, password, status=None, protocol="s2k", key_on_hash=False, numbers=(), no_devices=False):
         self.password, self.status, self.protocol, self.key_on_hash = password, status or {}, protocol, key_on_hash
         self.numbers, self.no_devices = list(numbers), no_devices
-        self.calls, self.code, self.refuse_send = [], "123456", None
+        self.calls, self.code, self.refuse_send, self.refuses = [], "123456", None, False
         self.ident = "a" * 16
         self.http = self
 
@@ -88,8 +88,10 @@ class Apple:
             sealed = AESGCM(self.SESSION_KEY).encrypt(b"n" * 16, token, b"XYZ")
             return {"Status": {"ec": 0}, "et": b"XYZ" + b"n" * 16 + sealed}
         # As Apple since 2026-12-25: an exchange that does not name its app is turned away, whatever the account.
-        if not (extra or {}).get("X-Apple-Client-App-Name") or r["u"] == "nobody@example.com":
+        if not (extra or {}).get("X-Apple-Client-App-Name") or r["u"] == "nobody@icloud.com" or self.refuses:
             return {"Status": {"ec": -20970, "em": "Your account information was entered incorrectly."}}
+        if r["u"] == gsa.NOBODY:
+            return {"Status": {"ec": -1, "em": "An unknown error occurred."}}
         if r["o"] == "init":
             self.email = r["u"]
             self.salt, iterations = os.urandom(16), 1000
@@ -179,8 +181,16 @@ class SignIn(unittest.TestCase):
 
     def test_an_unknown_address_is_not_called_a_wrong_password(self):
         with self.assertRaises(gsa.UnknownAccount) as e:
-            gsa.srp_login(Apple("right"), "nobody@example.com", "right")
+            gsa.srp_login(Apple("right"), "nobody@icloud.com", "right")
         self.assertIn("Check the email address", str(e.exception))
+
+    def test_a_refusal_every_address_gets(self):
+        apple = Apple("right")
+        self.assertFalse(gsa.refuses_all(apple))
+        apple.refuses = True
+        self.assertTrue(gsa.refuses_all(apple))
+        apple.plist_post = lambda *a: (_ for _ in ()).throw(RuntimeError("closed"))
+        self.assertFalse(gsa.refuses_all(apple))        # not asked: the account's own answer stands
 
     def test_what_comes_next(self):
         self.assertEqual(self.login(Apple("right", {"au": "trustedDeviceSecondaryAuth"}))[::2],
@@ -536,28 +546,34 @@ class AnisetteFallback(unittest.TestCase):
                 ask()
             self.assertEqual(str(e.exception), anisette.ALONE_NO_ANSWER % self.down)
 
-    def test_the_client_fingerprint_and_a_saved_identity_s_serial(self):
-        """Since 2027-01-01 Apple refuses BariStore's own name and the all-zero serial with -20970; the sign-in
-        names isideload (iloader 2.4.9) and a new identity is made with its serial. A saved identity still
-        carrying the old serial moves to the new one on load, each account's own; one made without a serial
-        (before 1.7.5.1) stays without."""
-        self.assertEqual(gsa.APP, {"X-Apple-I-Client-Bundle-Id": "me.nabdev.isideload",
-                                   "X-Apple-Client-App-Name": "isideload"})
-        self.assertEqual(anisette.SERIAL, "C02000010000")
-        for ident in ("a" * 16, "b" * 16):
+    def test_each_identity_has_a_serial_of_its_own(self):
+        """Official 1.7.7: BariStore's own name stays; each identity's serial is its own. A saved identity still
+        carrying either shared number (the all-zero one, or 1.7.6.8's) is renewed in place, each account's own;
+        one made without a serial (before 1.7.5.1) stays without."""
+        self.assertEqual(gsa.APP, {"X-Apple-I-Client-Bundle-Id": "io.github.barismd.baristore",
+                                   "X-Apple-Client-App-Name": "BariStore"})
+        self.assertEqual(anisette.SHARED, ("C02000000000", "C02000010000"))
+        renewed = []
+        for ident, shared in (("a" * 16, anisette.SHARED[0]), ("b" * 16, anisette.SHARED[1])):
             a = anisette.Anisette.for_claim(self.ok_url, {"client_info": MAC, "user_agent": "akd/1.0"},
                                             anisette.CURRENT_MAC, ident)
-            a.adi_pb, a.serial = b"provisioned", anisette.LEGACY_SERIAL
+            a.adi_pb, a.serial = b"provisioned", shared
             a._save()
             again = anisette.Anisette(self.ok_url, a.info, ident)
-            self.assertEqual((again.serial, again.adi_pb), (anisette.SERIAL, b"provisioned"))
-            again._save()
-            self.assertEqual(anisette.Anisette(self.ok_url, a.info, ident).serial, anisette.SERIAL)
+            self.assertTrue(again.renew_serial())
+            self.assertRegex(again.serial, "^[0-9CDFGHJKLMNPQRTVWXY]{10}$")
+            self.assertNotIn(again.serial, anisette.SHARED)
+            self.assertEqual(anisette.Anisette(self.ok_url, a.info, ident).serial, again.serial)
+            self.assertFalse(again.renew_serial())
+            renewed.append(again.serial)
+        self.assertNotEqual(*renewed)
         a = anisette.Anisette.for_claim(self.ok_url, {"client_info": MAC, "user_agent": "akd/1.0"},
                                         anisette.CURRENT_MAC, "c" * 16)
         a.adi_pb, a.serial = b"provisioned", ""
         a._save()
-        self.assertEqual(anisette.Anisette(self.ok_url, a.info, "c" * 16).serial, "")
+        again = anisette.Anisette(self.ok_url, a.info, "c" * 16)
+        self.assertEqual(again.serial, "")
+        self.assertFalse(again.renew_serial())
 
     def test_manual_asks_only_its_server(self):
         self.assertEqual(anisette.fallbacks(self.down), [self.refusing_url, self.ok_url, self.other_url])
@@ -588,7 +604,7 @@ class AnisetteFallback(unittest.TestCase):
 
     def test_an_identity_apple_calls_a_mismatch_is_made_anew(self):
         """-29004 stays with an identity: each is forgotten and another made, 5 on each of two servers, twice as
-        many on a chosen one; the first two are made with the serial number, the next without (official 1.7.5);
+        many on a chosen one, each with a serial number of its own (official 1.7.7);
         the one Apple takes is kept."""
         from unittest.mock import patch
         used, bags, serials = [], [], []
@@ -634,7 +650,29 @@ class AnisetteFallback(unittest.TestCase):
                             self.assertIn("Your Apple ID is fine", str(e.exception))
                 self.assertEqual((len(used), len(set(used)), bags), (tries, tries, where))
                 self.assertEqual(said[1], "Signing in to Apple (attempt 2)")
-                self.assertEqual(serials[:4], [anisette.SERIAL, anisette.SERIAL, "", ""][:len(serials)])
+                self.assertEqual(len(set(serials)), len(serials))
+
+    def test_a_sign_in_apple_refuses_whoever_asks(self):
+        """Official issues 188, 190: -20970 for every address is not the address. Each client is tried with an
+        identity of its own, and the page says so; an address Apple does not know ends at once."""
+        from unittest.mock import patch
+        used = []
+
+        def login_on(gs, email, password, ask):
+            used.append(gs.anisette.keychain_id)
+            gsa.check({"Status": {"ec": -20970, "em": "Your account information was entered incorrectly."}})
+
+        class Gs:
+            def __init__(self, server, adv, claim, ident):
+                self.anisette_lock, self.info = threading.Lock(), anisette.claim_info(claim, adv)
+                self.anisette = anisette.Anisette.for_claim(server, adv, claim, ident)
+        anisette.SERVERS = [self.ok_url, self.other_url, self.down]
+        for all_of_them, tries, error in ((True, 4, gsa.RequestRefused), (False, 1, gsa.UnknownAccount)):
+            used.clear()
+            with patch.object(gsa, "GrandSlam", Gs), patch.object(gsa, "login_on", login_on), \
+                    patch.object(gsa, "refuses_all", lambda gs: all_of_them), self.assertRaises(error):
+                gsa.login("a" * 16, "someone@example.com", "password", None, lambda s: None)
+            self.assertEqual((len(used), len(set(used))), (tries, tries))
 
     def test_a_sign_in_without_apple_s_url_bag_says_so(self):
         gsa.URL_BAG, anisette.SERVER_LIST = closed_port(self) + "/lookup", closed_port(self) + "/servers.json"

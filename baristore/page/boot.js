@@ -185,6 +185,7 @@ function readLast() {
   await fresh;
   checkConnection();
   act("front");
+  checkTyping();
   // Keep the elapsed time moving even when iOS sends no new percentage.
   function tick() {
     const active = S?.task && !S.task.done && !closed;

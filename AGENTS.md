@@ -306,6 +306,14 @@ Pair flow, `netinfo.py`); `lang/` (Simplified Chinese only); `certs/`, `logo.png
   lands (the three checks run side by side), and never re-checks by itself while open (ucoooa,
   2026-12-24); a channel row tapped checks again. The direct probe dials plain twice (3 s each),
   on Wi-Fi and Personal Hotspot alike.
+- **Remote endpoint** (official 1.7.7 item 3, ucoooa 2027-01-02): Setting › Pairing and loopback's last row; a
+  reflector on another machine (his router) in place of the loopback VPN. Tried before it is kept; set, every
+  device connection goes through it (direct classic too is skipped) and never falls back; removed, the loopback
+  again. Wi-Fi only, its dynamic ports are never searched.
+- **Each anisette identity has a serial number of its own** (official 1.7.7 item 1, ucoooa 2027-01-02): the shared
+  numbers (`anisette.SHARED`, both the all-zero one and 1.7.6.8's) are refused since 2027-01-01; a saved identity
+  carrying one is renewed in place per account (`renew_serial`), nobody signs in again. BariStore's own app name
+  stays; 1.7.6.8's isideload name is gone.
 - **The Shortcuts** begin with iOS's **Set VPN: Connect, your loopback VPN** (no Wait: a task asks the loopback for up to
   5 s, `session.VPN_WAIT`). Refresh all is Execute Long Command `baristore refresh` and Show Notification; Open an
   app with JIT and the Home Screen one are Execute Command with Open the app: Yes. Setting › Shortcuts and the

@@ -987,7 +987,7 @@ class App:
     def check_route(self, airplane=False, force=False, loopback=False):
         """Wi-Fi (or Airplane Mode, with `airplane`: JIT) and the loopback VPN,
         noted for the page. Direct classic needs neither VPN."""
-        if not loopback and not airplane and flow.load_classic_record() and netinfo.direct_candidates():
+        if not loopback and not airplane and not session_mod.remote() and flow.load_classic_record() and netinfo.direct_candidates():
             with self.lock:
                 self.i["setup"]["vpn"] = True
             return
@@ -1192,10 +1192,11 @@ class App:
 
     @staticmethod
     def page_task(asked):
-        """Whether `asked` (a task's request) is one the page started: a
-        Shortcut's command and an overridden endpoint ask for Wi-Fi."""
+        """Whether `asked` (a task's request) is one the page started and may
+        wait for the user: a Shortcut's command and another endpoint than the
+        loopback VPN's ask for Wi-Fi."""
         return bool(isinstance(asked, dict) and asked.get("action") and not asked.get("command")
-                    and not session_mod.override_endpoint())
+                    and not session_mod.override_endpoint() and not session_mod.remote())
 
     def mobile_data(self, near=False):
         """Off Wi-Fi, mobile data is simply used (ucoooa, 2026-12-24: no
@@ -1334,7 +1335,7 @@ class App:
             known = bool(self.i["setup"]["udid"]) and self.i["setup"]["devmode"] is not False
         if not known or not self.page_task(self.task_request) or not flow.load_record():
             return False
-        if flow.load_classic_record() and netinfo.direct_candidates():
+        if not session_mod.remote() and flow.load_classic_record() and netinfo.direct_candidates():
             return False
         if session_mod.route() != session_mod.NO_VPN:
             return False
@@ -1357,7 +1358,7 @@ class App:
         (JIT, pairing) never uses direct. The caller owns it and
         closes it when done; a task's sessions are all closed when
         the task ends, however it ends."""
-        classic = None if loopback or airplane or session_mod.override_endpoint() else flow.load_classic_record()
+        classic = None if loopback or airplane or session_mod.override_endpoint() or session_mod.remote() else flow.load_classic_record()
         candidates = netinfo.direct_candidates() if classic else []
         if not (classic and candidates):
             self.check_route(airplane, force, loopback=True)
@@ -1468,7 +1469,8 @@ class App:
                 if t and not t["done"]:
                     t["step"], t["progress"] = session_mod.SEARCHING % pct, pct
         where = session_mod.endpoint(searching, wait)
-        return _bounded(lambda: session_mod.Session(record, where), 45, session_mod.NO_ANSWER,
+        elsewhere = session_mod.remote() is not None
+        return _bounded(lambda: session_mod.Session(record, where, elsewhere=elsewhere), 45, session_mod.NO_ANSWER,
                         lambda late: late.close())
 
     def _direct_failed(self, session, error):
@@ -1824,6 +1826,27 @@ class App:
             return {"extensions": 0, "removable": 0}       # a LiveContainer copy has none
         extensions, removable = bundle.extension_counts(store.ipa_names(v))
         return {"extensions": extensions, "removable": removable}
+
+    def set_endpoint(self, address):
+        """Setting › Pairing and loopback › Remote endpoint: kept once the device is
+        reached through it (before pairing: its pairing service); "" goes back to
+        the loopback VPN."""
+        address = address.strip()
+        if address:
+            try:
+                host, port = session_mod.remote_address(address)
+            except ValueError:
+                raise TaskError("Enter an IPv4 address or a name, such as 100.64.0.5 or 100.64.0.5:49152.")
+            if self.busy():
+                raise TaskError("BariStore is busy with another task: try again once it ends.")
+            try:
+                _bounded(lambda: session_mod.try_remote(host, port, flow.load_record()), 45, session_mod.NO_ENDPOINT)
+            except session_mod.OpenError as e:
+                raise TaskError(str(e))
+            log("device: a remote endpoint in place of the loopback VPN")
+        self._close_open_sessions()
+        state.save_settings({"endpoint": address})
+        return "The remote endpoint is connected." if address else ""
 
     def set_anisette(self, url):
         """Setting › Anisette server: "" for automatic, else one of

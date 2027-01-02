@@ -210,6 +210,12 @@ def direct_candidates():
     return out
 
 
+def owns(addr):
+    """Whether `addr` is one of this device's own."""
+    ifaces, _ = _snapshot()
+    return bool(ifaces) and any(e["addr"] == addr for i in ifaces for e in i["inet"])
+
+
 def beside(wifi, addr):
     """Whether `addr` is another device's on the network of `wifi` (discover's)."""
     try:

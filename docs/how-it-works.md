@@ -182,6 +182,15 @@ Tailscale's or WireGuard's own app ([a GL.iNet router](https://github.com/Patric
 connection in a stack of its own and opens another one from there cannot: the device never sees the packet. Loon
 does so with a remote node, and without its IP rewrite.
 
+A reflector that answers at an address of its own, rather than at `10.7.0.1`, is named in **Setting › Pairing and
+loopback › Remote endpoint**: an IPv4 address or a name, with the RemotePairing port if it is known. BariStore then
+uses it in place of the loopback VPN (and of the direct connection), for the pairing service and for the tunnel.
+Each session's tunnel has a port the device picks anew, so the endpoint must carry every TCP port unchanged: one
+forwarded port is not enough. It is kept only once the device was reached through it. The device still needs Wi-Fi.
+
+A VPN must not give the device `10.7.0.1` as its **own** address: what is sent there then never leaves the device, and
+its services refuse it. LocalDevVPN's tunnel IP is `10.7.1.1`, its device IP `10.7.0.1`.
+
 Before each connection BariStore checks both: Wi-Fi from one `getifaddrs` snapshot (`en0` up and running
 with an IPv4 address; the same snapshot judges hotspot, VPN, cellular, broadcast and IPv6, interface state
 included, so a stale address on a down interface counts for nothing), then, at once,
